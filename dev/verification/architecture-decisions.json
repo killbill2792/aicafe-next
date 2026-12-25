@@ -35037,6 +35037,849 @@
           ]
         }
       ]
+    },
+    {
+      "id": "one-decision-card-20261225",
+      "title": "Answers open with the employee's verdict, and one decision card answers everything everywhere and at once",
+      "owner": "presentation",
+      "necessity": "The owner asked on Dec 24, 2026 for answers that can be read at a glance, one look for every decision, an immediate reaction to a tap, the live computer on its card, and nothing that moves or draws while idle.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI tool approvals",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Used for every choice and for the line to write on, in the conversation, on Home and in Work. The app adds the card around them and the short reaction to a tap."
+        },
+        {
+          "name": "Assistant UI generative UI vocabulary",
+          "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
+          "result": "Used for figures, charts, tables, steps and folding. It has no part for the employee's own answer with a face, so Verdict is added in the documented way, with its schema and render under one name."
+        },
+        {
+          "name": "generative-frame spec guidance (customRules) and catalog checks",
+          "reference": "https://www.npmjs.com/package/generative-frame",
+          "result": "Used. customRules carry only the look the owner chose for every answer, in one paragraph, never per question; the library alone decides what is valid, and an answer built another way is shown. Its rule to point at earlier tool results is left out, because the owner's page never receives them; values are checked again after formulas and references are filled in."
+        },
+        {
+          "name": "OpenAI Agents session items",
+          "reference": "https://github.com/openai/openai-node/tree/v7.77.0/src/resources/beta/agents/sessions",
+          "result": "Used newest first, so an answer finds its open request in the last page and not after the whole history."
+        },
+        {
+          "name": "OpenAI SDK retries with an idempotency key",
+          "reference": "https://github.com/openai/openai-node/tree/v7.77.0#retries",
+          "result": "Used for an owner's answer to a question, as for steering. The browser sends the same request again only where no SDK reaches: between the owner's phone and the app."
+        },
+        {
+          "name": "Vercel waitUntil",
+          "reference": "https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package#waituntil",
+          "result": "Used to hand an approved plan over after the decision is saved, so the owner does not wait for it."
+        }
+      ],
+      "ownership": "Presentation: verdict.tsx, decision-card.tsx, needs-you.tsx, rich.tsx, live-browser.tsx, home.tsx, work.tsx. Application: generative-ui.ts, conversation-contract.ts, conversations.ts, workforce.ts, plan-words.ts. Integration: business-mcp.ts.",
+      "capabilities": [
+        "conversation-presentation",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No new store, table, route, tool or schedule. The plan route takes one more action, reply. The instruction to always answer with a card is replaced, not added to. Three separate decision layouts are removed.",
+      "authorization": "Owner in the project chat, Dec 25, 2026, after the full list of changes: \"Yes, go ahead and do it.\"",
+      "evidence": [
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Blank figures, empty charts and a trend without a meaning are sent back to the employee."
+        },
+        {
+          "path": "src/application/conversation-contract.test.ts",
+          "observation": "Who an exchange was started by, through replies; words about a plan decide nothing."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "An answer is sent again after a lost connection, a 503 and a provider limit; a refusal comes back at once; nothing is sent after signing out."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Cards are refused while a colleague waits for the employee's words. Saying a computer request is done never lets a page send."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Words about a plan reach its employee and settle the ask; a note goes with a declined email and routine; an approved plan says what is the app's to do."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The card says so within half a second, leaves before a slow server answers, is sent again by itself while the app fails, and comes back with the words only when it was refused; every kind of card on phone and computer."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "59ee030dc233deaf48c21d0806b3c1387864f8bc06563925b1f1c0c03050482a",
+          "after": "5be9cff4b5488aca1b19b6c71aa7536d44c2605bd04764bb080e992fea6f2e2f",
+          "locations": [
+            "ARCHITECTURE.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/connector-only-review.md",
+          "before": "6fa3b37d4d3d37274a92dd6d21a588b61206b6be7214ac8fc947301c4c598298",
+          "after": "112c261f356711314717213b8a6a915e177ab2a66a3a30a5e86aa3cc5505ee1b",
+          "locations": [
+            "docs/connector-only-review.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
+          "after": "462ddab9ffefa48aee636900cd8b4b646644477abbddc9cbca8ce9509dc3f3a3",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "59ee030dc233deaf48c21d0806b3c1387864f8bc06563925b1f1c0c03050482a",
+          "after": "5be9cff4b5488aca1b19b6c71aa7536d44c2605bd04764bb080e992fea6f2e2f",
+          "locations": [
+            "ARCHITECTURE.md"
+          ]
+        },
+        {
+          "id": "artifact:DESIGN.md",
+          "before": "2c913edb0e5a50931c2d1b08b8eaa580ebd819642970a1b9d0a0c26591f10851",
+          "after": "5cfab792ccfa8c3838f08a963ec163970ec607b1706e5edde574fd7d7126e11b",
+          "locations": [
+            "DESIGN.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "794a2eeadc008aee9564d342dde13cd78c2ca8d9cd284cf91e39aa2501374a93",
+          "after": "e6e9fbae5dcbc8ac71386593f17d59bbf8f08e1e7b59b3c536145e1f1fd730fb",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "6ac82f9d0f4facc66a034231e4e799d55d83061977808dfc6644622cf811c93e",
+          "after": "54a4afc22409323c4ebe94d4cfe92e1af476c55318dc406afcbad006b9868525",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/connector-only-review.md",
+          "before": "6fa3b37d4d3d37274a92dd6d21a588b61206b6be7214ac8fc947301c4c598298",
+          "after": "112c261f356711314717213b8a6a915e177ab2a66a3a30a5e86aa3cc5505ee1b",
+          "locations": [
+            "docs/connector-only-review.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
+          "after": "462ddab9ffefa48aee636900cd8b4b646644477abbddc9cbca8ce9509dc3f3a3",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "3d7c38d9d420b47d5e7c07540c74ffe9f9881322190aa6d70decd7ac43e7e3ae",
+          "after": "4188dec8deec6d43f5b53704455fa3b8e162b0f7097edeb1e5509fc35d506850",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.test.ts",
+          "before": "b71e8497df54818eeba64ec5fdbbf3c8d7eb17bc19a171b650e092e9ba62db50",
+          "after": "4ae06b03f6c8bd3e320734e23e1c47d28d47dbec6542f507aad8cd5103b097d8",
+          "locations": [
+            "src/application/conversation-contract.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "26dcc5369f69f930ea6e312f72e084d5483f98d95dcfa18ff98b494d29f7d993",
+          "after": "d3a44b87b89777e49d96f9c1d69502c35ff8abc78f102765d628782f7f86a242",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "b7c7fca02a20028763b30973d294742af9b2e58cf2970d46f7bea75121bf0a6c",
+          "after": "7a31113f7f31d6033cf17bae2a2205b40f078051f274497ec7c99de37f314bc4",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "0fc56ed2c61584968d5391f8655650e78d8f50da4d23450597a184869a967c2b",
+          "after": "500e429343253945ab97363b27ec75d12471537817d65a277971649031ed2d9c",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "f154202d4628133c1e239718d6c13a2140c2eda9928a018f9bd9de29919a4aee",
+          "after": "51aa8d6a06526240c0cf34ddc15ba89c3a710b5be9ffafa3211ba5cd9f35fe37",
+          "locations": [
+            "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "c0729049c88a7a22a7d6cd9637870ccb8516dc43fb17587419743569cf8c5076",
+          "after": "3ccf2654bc8374457b4c6aa54a417029b56c1b0662d8dbc9b01b706731198cbb",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/plan-words.test.ts",
+          "before": "18cd57338b28bd74a21c601b0ab3cfdf8c85381ebe3d39eb1bef1b3b7dde3ce0",
+          "after": "9d555ace2d9d5c8d5ae4198cad8a86fe7d0dd731ac0f21548612e7da3d262f2a",
+          "locations": [
+            "src/application/plan-words.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/plan-words.ts",
+          "before": "4d2108a960958721025d7b0986119893d91f53fdb4923e6126311676b477e28d",
+          "after": "fc9222476797e9c41f16ee55924eb10aa5845e5a4f1151075a1d8c874aa8f5bd",
+          "locations": [
+            "src/application/plan-words.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "f03dbaf979ea0e75637383b261cccc3deccd554ca77bbfaa4cded324347b2b18",
+          "after": "6745c63910b53ffbddf1bb25379cec1363f35e5b879a4e72d60876fb1e6cd31c",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "1a44e7e9fe179c75d3deda4f70d233996ecaacddca5dc9de936887ff2c311d37",
+          "after": "9b03bb0218506f4718014e6f60cebff053b7438326f394c7259341cf5374e9e8",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "c7930ec3b29a17b2b0145c107932029e3c45238c0672cdb87e2662ceb61afa6e",
+          "after": "ce03a9873be7fabc286af4ab903f4200f328f26adda29d603dfdc8317be69a4e",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "f2e414d9c0f8e4e4184341ab8e1fde5b377f04dee8a38d21e162398863478fa3",
+          "after": "d355ca2ccbd6e31db42054e4a7b5b7f49247d3431d308dcbdba389754374ef25",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "8237f15a15d21d9a6c583d5ac1b62b92fb994ecf51ec381ba8a42ec70c8f0f48",
+          "after": "15f58d678d749c58dabbe755d57bc0d386c970c744c4ba1efc990048604d43bd",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "c169df0a57f4ccde166747d083949ff2866b9b90711517a4b6f20aa239d8d4c7",
+          "after": "4ae16579bdb1ab39ac78f95391a2e2b7da51f22f51e7c57db5546688c9e900c9",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "8b9de568db992b37d33b4bc29d86d3dbaf0d3a94b82c159814ea714a4a4f0c12",
+          "after": "009d0cbe02a7b5faf726044a5d1660627a08abe6cd2ab0771fe0429a63a0a5f5",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "758773641a01f8c29ad6d90be577db9ee3de4e4435686dee613c50a03cfed481",
+          "after": "35c186f9b85fe84cebfe809da0c5cae85c81422ebc5816b01258559510d5e26e",
+          "locations": [
+            "src/presentation/assistant-ui/elements/thread.aui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+          "before": "598dcabc44e3b3022d7e6a14f65b8c6e8546b5ef127c13d9775314666ef7d7c0",
+          "after": "b7a44b41051c35aab0ef72e0ecd3be2acdabc21c9ecaa30a09f315f5c819c2d2",
+          "locations": [
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+          "before": "bfa8610c5830d30f2a86a0a73508540e7aa9cfe81e5843ef34b7e1fbfc803b71",
+          "after": "252b911a0922d84ae068c61a3f9ef72f75cee1f3fb75abf82a065dbd6b0f4707",
+          "locations": [
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/avatar.tsx",
+          "before": "cbc3d90f8210d95bf81b5e97fdad0d7ae26d54a50ff499f67554fb64a5c99a8d",
+          "after": "70c5b1989fc2097b9c5dfec02ba856bde4bb383f6defd872e41db8e26d8c4c32",
+          "locations": [
+            "src/presentation/avatar.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/decision-card.tsx",
+          "before": null,
+          "after": "bbe887cea40569e994a3955306904a733ff3b90551bce0c2d01f841438450adb",
+          "locations": [
+            "src/presentation/decision-card.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "4c3be4f08382a58ed076373f190adb359fea2c28eeaa8af3c92e87b2f9a50657",
+          "after": "a35dde80737b07b2fb01711a49f94bbcc3a216629bf2f67e1628d60fb598cb18",
+          "locations": [
+            "src/presentation/design/generative-ui-tokens.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "54eebc7d2953ab4281417a508dd8fb113bd18b1e642088e694e45435984562df",
+          "after": "a39c59959ab24986755a608af1b811ce53e8f6f458c0e5d33acd9e293a10fae1",
+          "locations": [
+            "src/presentation/design/index.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "415f5343de22eda860074932d412a797b111cdffd0987ca8ddb8ebddb42cf749",
+          "after": "c1fc910a13776a76cf148c8d20f84c709043060e6dd73357a96fbd5cd14b8bed",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "36c1deeafd7143b6ed0f00203a5c652043f0a27684a775c42c4adc670b89cbf3",
+          "after": "26d845de04ffd0b7fdc18b57ece384bbd1b88bcb31a8eff487873a3ec6d5a59b",
+          "locations": [
+            "src/presentation/home.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.tsx",
+          "before": "47744af5109b71775027d90f9b61fc581057d7a01a05412259cc27926e8e926c",
+          "after": "fc89ff1f50172c920151befe6545acd254bca6b810ed1a1b13868fc2b0779e14",
+          "locations": [
+            "src/presentation/live-browser.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "aeb513b57221a3e08d3e9a7e71ca5215dca83275da40948a42b2bac36928c93b",
+          "after": "e5523a1add8982762f9e7d3b4b7e9191b729a55dbd09fe07881dc22a4620da82",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "3ed15b0d9c78b0085b3347faec19dd2835a3338a1005def1fb5f7341ea07fb83",
+          "after": "955820f62af59a4cd018f475b0bc2858956a6ecd9919e5434851108e9e4287ca",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/needs-you.tsx",
+          "before": null,
+          "after": "1e971a7c7c90d8e376aad91a5fe9c671fb97c25825420f1f0ea5c6a11309bd65",
+          "locations": [
+            "src/presentation/needs-you.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "578b06feb59ef111a81fc57009c85e1ae66a8a3444b8c5049bd74142effe70b9",
+          "after": "7115a81969202f5049f86814db5a92f6c1aed390fcfaacce47eb4dafa0722b70",
+          "locations": [
+            "src/presentation/rich.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "0555b7bb37ef1a32ff221b1c5d6db37854acebee4f3e28936b379c256febf4fd",
+          "after": "b57bb73c1d9f14d6cc5711bae2c6e734d990ebf9ccd2b5b62dafcd3d74754a22",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "d1be1f5d27edb7f365dffac9d8ef97c81661974487891c7d7e0d94c9c829256a",
+          "after": "0cc31af206a779a7a76017474129dbc71a72103cf6be89b52c44f70efdc1ea8a",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/verdict.tsx",
+          "before": null,
+          "after": "dcb652e67e07d973725048fb49adc0b47a2515b1ed82e4abd9522b327e8694d5",
+          "locations": [
+            "src/presentation/verdict.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": "7235fbbf7b92e2f215b104b521af6f61fafcc5c228cae85f907b5a7075c78ed0",
+          "after": "9fdc03e07bf24b0fed5b08dfd64eb435bff3767391de8b8cd0ec45f62c54cf0b",
+          "locations": [
+            "src/presentation/work.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "9ed773f64a7a54ca9a495a5120a762af914736d50e3de740d0b5474b568bc741",
+          "after": "e00adab182ee07ddbb9291ceb392fc1bb77cbcaa084590fb27c0bcd6cbd8e2af",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "f541d632bf8c40acfbe33218cb16a64240b08d4b8f164562fa5fa253abb34c0d",
+          "after": "ccd4c34b6fab00680afe084520e19f77b83f9189eae284db1759964dfd4013ba",
+          "locations": [
+            "src/presentation/workspace-data.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "a9fcb7da6e2c7e451e418ad7e51b6092b34635a76b05170edaa36380cb050d8a",
+          "after": "43c43199a073173e2313cb7a3462d2afd3699a1d0c6b2cd485c9353a46819509",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "ea60c0f53ad7b9cdad534689a406252d301b4fceff8b51168634b594e36f816f",
+          "after": "9d1d859dec554c0d04bac90eabc60b08cf2074ac66d639eae41bbad5b7e01e9a",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:integration->src/application/conversation-contract.ts",
+          "before": null,
+          "after": "df98e04183c20f8a2079cd0174790cb35162de0c6e0e34b4a95b2966ac16d416",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "3bdb77320a12e9bac87be45bba6922147d45e4ff755265bf6c313a5c93e4834c",
+          "after": "2167ad29c7cac1dd66c0bd36efd3626244eca6df05bf4858db455221c7bd4260",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/generative-ui.ts",
+          "before": "1767be50e220d484adf73e21efdc8d326066b5ee6556b527d6ee3037d2682a99",
+          "after": "52ebd61a7a8247f4faed3df7e2232a05831918e38acc50c660540beca2c27dd3",
+          "locations": [
+            "src/presentation/rich.tsx",
+            "src/presentation/verdict.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "3c91a22b50b790bf2db5ccae48c1c331c715ea32f01aab38a6bbaf7eb6dee1bc",
+          "after": "592bdd20cbf9d470885e7f314b92107caab652fa615568a1cd4889a71ef9c3df",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:application:generative-frame/spec",
+          "before": null,
+          "after": "5b5b61cc37b20998401754096746e49bf649689c5a739a35c0f687d5eae6f11f",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:node:util",
+          "before": "a6a74bc9debe2c0dd26fd4e759596a3f1dae15ba888390035e4adb414320c3a8",
+          "after": "4f606b19845f7f0a40892b47212c0dfb75f5bc6c854c2b124ac6eb2bd0c72898",
+          "locations": [
+            "src/application/conversations.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
+          "before": "0a8254bf176b945050cbc07d91fe53aff64b7c54c29a314b30f6ac8dffd9424d",
+          "after": "b378042baeb1b6f30a8638d9b0bcf354c5c810e36de989dd26f50e51ca1cdc1b",
+          "locations": [
+            "src/presentation/assistant-ui/elements/generative-ui.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "ddd3f7efd32017ea0249096ee5a066ba5ffa52418f6340586d109ff3347d8f6a",
+          "after": "6175854fcd6735755a2723fd5fbb347b4135f5de6b2a93403c51e030ebe993e9",
+          "locations": [
+            "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+            "src/presentation/assistant-ui/elements/attachment-state.ts",
+            "src/presentation/assistant-ui/elements/attachment.aui.tsx",
+            "src/presentation/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.aui.tsx",
+            "src/presentation/assistant-ui/elements/file.tsx",
+            "src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+            "src/presentation/assistant-ui/elements/image.tsx",
+            "src/presentation/assistant-ui/elements/markdown-text.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+            "src/presentation/assistant-ui/elements/task-card.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+            "src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+            "src/presentation/assistant-ui/registry-control.test.tsx",
+            "src/presentation/assistant-ui/utils/task.ts",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/document-attachment.ts",
+            "src/presentation/documents.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "44d6af2cfa341e971d3c9eadcb6b0008f6bc25b822f66e987ea230ca9a75dd03",
+          "after": "f5efd820c0d12ec4c653742526eb1b4ff75dc4946c945f437148e89c61ec31e8",
+          "locations": [
+            "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+            "src/presentation/assistant-ui/elements/agent-status.tsx",
+            "src/presentation/assistant-ui/elements/approval-card.tsx",
+            "src/presentation/assistant-ui/elements/artifact-card.tsx",
+            "src/presentation/assistant-ui/elements/attachment.aui.tsx",
+            "src/presentation/assistant-ui/elements/canvas-split.tsx",
+            "src/presentation/assistant-ui/elements/command-palette.tsx",
+            "src/presentation/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+            "src/presentation/assistant-ui/elements/computer-use.tsx",
+            "src/presentation/assistant-ui/elements/connection-state.tsx",
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/file-tree.tsx",
+            "src/presentation/assistant-ui/elements/file.tsx",
+            "src/presentation/assistant-ui/elements/image.tsx",
+            "src/presentation/assistant-ui/elements/markdown-text.tsx",
+            "src/presentation/assistant-ui/elements/media-player.tsx",
+            "src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.tsx",
+            "src/presentation/assistant-ui/elements/task-card.tsx",
+            "src/presentation/assistant-ui/elements/terminal-block.tsx",
+            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-timeline.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/icons.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/meeting.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "ff5bc5e6a30f4efe3211486c30e3aae4f00c0f4be7a4f5948a9478c5bc83c862",
+          "after": "a104df3915777f826e399937380a60de5818c7025e1fc1928eb272915165e39b",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+            "src/presentation/assistant-ui/elements/agent-status.tsx",
+            "src/presentation/assistant-ui/elements/approval-card.tsx",
+            "src/presentation/assistant-ui/elements/artifact-card.tsx",
+            "src/presentation/assistant-ui/elements/attachment.aui.tsx",
+            "src/presentation/assistant-ui/elements/canvas-split.tsx",
+            "src/presentation/assistant-ui/elements/collapsible-root.tsx",
+            "src/presentation/assistant-ui/elements/command-palette.tsx",
+            "src/presentation/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+            "src/presentation/assistant-ui/elements/computer-use.tsx",
+            "src/presentation/assistant-ui/elements/connection-state.tsx",
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.aui.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.tsx",
+            "src/presentation/assistant-ui/elements/file-tree.tsx",
+            "src/presentation/assistant-ui/elements/file.tsx",
+            "src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+            "src/presentation/assistant-ui/elements/generative-ui.tsx",
+            "src/presentation/assistant-ui/elements/geo-map.tsx",
+            "src/presentation/assistant-ui/elements/image.tsx",
+            "src/presentation/assistant-ui/elements/markdown-text.tsx",
+            "src/presentation/assistant-ui/elements/media-player.tsx",
+            "src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.tsx",
+            "src/presentation/assistant-ui/elements/receipt-focus.ts",
+            "src/presentation/assistant-ui/elements/surfaces.tsx",
+            "src/presentation/assistant-ui/elements/task-card.aui.tsx",
+            "src/presentation/assistant-ui/elements/task-card.tsx",
+            "src/presentation/assistant-ui/elements/terminal-block.tsx",
+            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+            "src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+            "src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+            "src/presentation/assistant-ui/hooks/use-copy-to-clipboard.ts",
+            "src/presentation/assistant-ui/ui/avatar.tsx",
+            "src/presentation/assistant-ui/ui/badge.tsx",
+            "src/presentation/assistant-ui/ui/button.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/assistant-ui/ui/input.tsx",
+            "src/presentation/assistant-ui/ui/popover.tsx",
+            "src/presentation/assistant-ui/ui/textarea.tsx",
+            "src/presentation/assistant-ui/ui/tooltip.tsx",
+            "src/presentation/assistant-ui/utils/task.ts",
+            "src/presentation/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+            "src/presentation/avatar.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/documents.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/meeting.tsx",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace-data.tsx",
+          "before": "1d1a00d3f78ff28ed2a64342f633e168b9e765705e7dd34b3f6527808f607e22",
+          "after": "b2c7c704ea79204e2f03d56a040ee48ecad72336eccb200bd904b6ebb7ba48cf",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "12636d44be92413c0f6f032a44c3d5f849205f48c0075ba58efd8b963a6dc028",
+          "after": "87702792fb554e6a7cd1962a052edf5e05d633cad1550a01108c62619b514d62",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "7e67da84c5cf6e2c620d3ec2965da75e3c04f25ca7c1f617c84c61d26d71cf42",
+          "after": "c7000991be2364de1a5ab3e207794d67ce58735673a58108258084d5b8d84e3f",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "20848f35bfdf1903a6f622e317c29082b3fc40cb0e808d38885203902071ba47",
+          "after": "334b1eebe3b48594471853fcec297ac1630616a1cc54651c1c72c3c90fef6883",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "6a0f7320ef11428bd43011da59105bbfb3b98309e2c3f044234c95410e8ffbf8",
+          "after": "2478f4bf510e0216c949c4852f20446deb26ad0efcab8058ed8f73faf99952ea",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "4d69932f3c23b839bbd4370314f6aeb8fd2d1b7c4de515de7eb0be271a8cedd4",
+          "after": "3eef1cc8cad520779e2c57f66efa777c5de3bf0599277f46cab652e21fcfd0ee",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "5ff8367935b4fc2df01dcd93b234f7af829614afb4553ec1b669153f820fbdf2",
+          "after": "a2d88ddc24eeb93a16d7a26cc3cd6b3f5fbf82d765e697ddd9112cbd7cb1c4d5",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "92d5aa54d14e1d0c522c1d7d6574d606738ada45ad5710b6c9a1184e6c728314",
+          "after": "fe0aaa44796e4b5477d56b8a278747481e9883f911b0cf1eb52179242534b059",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/application/generative-ui.test.ts",
+          "before": "9c4aafff3e76beae13ddb422688172bd367e5eff1bccbd9541492fae03c395ea",
+          "after": "169fa986518e5b177f4fa038f12c536fd0d375b490162e2ea851124eeb7f9588",
+          "locations": [
+            "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/generative-ui.ts",
+          "before": "f3ed780e28624379805e2ef51ad32789b93033d5248c783ed2bb4caec96efd30",
+          "after": "ac5baa4ad829e5d7abed45a9a94c23b123cf9125915674b38f9a455bad058534",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/managed-conversation-adapter.ts",
+          "before": "0e263eecd0da78f7063793ddeaf59e7cb179e54c5de5a8d09bab158681eb556f",
+          "after": "2136b697b27f34f871026616dcc091847ebb547b54190cbc7944327d501a965c",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/needs-you.tsx",
+          "before": null,
+          "after": "3cb0967bf21be5239b435551f439bd748c5566010267eaa1cd95e2d3320e9b3c",
+          "locations": [
+            "src/presentation/needs-you.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/rich.tsx",
+          "before": "1468936b7196ccadfbf3b1e20531f0fdc8417c56521a1c1b415adf9575f52b0a",
+          "after": "dc4ccfd946683df1f5db5d59c5e161f875552f21500bda9c530a0de77a643f49",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/work.tsx",
+          "before": "9e5fab4a9de2623e6ff2e30a47690935b2703331475c920e0a561a4c28cd5503",
+          "after": "2cde412b80cbe7dfceceae3dd74dceed3cedd868f7d65f3fa6d28ce4020c7888",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:DESIGN.md",
+          "before": "84f4e223a0779420bb3152352da9fa3020fcfc197d9f4591b8f0417440b9ba22",
+          "after": "ee70d479f1a5b40bb9c662476b7acecc063b37f1abb203c1374560ed439a4801",
+          "locations": [
+            "DESIGN.md"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "3d74b8ca4f5970ebf8a60de33377df5ed4695d159d67e6540f87cfa9497b4dfb",
+          "after": "00cdf7f754be0f172ac632eac04c923feb3ba432d7b6287b11d302be90d9af51",
+          "locations": [
+            "src/presentation/design/generative-ui-tokens.css"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "ec92642e09de53660ec4ab80f5ffde8870b65e4df85071a22e4955083d04cd66",
+          "after": "3300fa504fc53c134232f70dafccdd8ab7f7da5ea1c7880908c23f58a699290d",
+          "locations": [
+            "src/presentation/design/index.css"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "efa8e5a8d97097bbfa034bbd729839e5700798a97aa6dcd19482275c640a3210",
+          "after": "9446d4488aa7ef7885ac70c9a1be47fcdd782c5d320fbd5b96f5a968462094fa",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        }
+      ]
     }
   ]
 }

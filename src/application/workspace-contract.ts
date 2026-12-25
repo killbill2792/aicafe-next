@@ -13,7 +13,8 @@ export type FollowUp={kind:string;title:string;assignment?:boolean;fields:{
 export type Report={kind:string;values:Record<string,string|number>;date:string;source:string;
   revision:number;summary:string;id:string;basis:{id:string;revision:number};stale?:boolean};
 
-export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
+/** `reply` sends the owner's words about a plan to its employee and decides nothing. */
+export type PlanAction = "reply" | "accept" | "decline" | "retry" | "observed" | "unimplemented";
 /** What the owner may change before accepting. The app works out when it is checked from the last day. */
 export type ReviewGoal = {target:number; direction:"at_least"|"at_most"; period:{from:string;through:string}};
 export type ReviewEntry = {
@@ -24,6 +25,10 @@ export type ReviewEntry = {
   /** The picture of that piece once it is made. */
   image?:string;
   problem?:string; goalWords?:string; doing:string; next?:string; happened?:string; result?:string;
+  /** The number the card shows first: the goal of a plan to approve, or what was found of one that was checked. */
+  figure?: {value:string; note:string};
+  /** What a staff member was asked, and their answer once they gave one. */
+  thread?: {name:string; said?:string};
   /** What the owner wrote when they said yes or no. */
   note?:string;
   /** Checked, and nobody has said whether it was put in place: the owner is asked. */
@@ -37,6 +42,8 @@ export type ReviewEntry = {
   of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
+  /** The version of the owner's own report of whether it was done, which a new answer replaces. */
+  reported?:number;
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
 

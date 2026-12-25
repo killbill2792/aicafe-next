@@ -2,8 +2,9 @@ import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
+import { colleagueReads } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
-import { postNativeToolResult } from "./managed-conversation-adapter";
+import { keepSending, postNativeToolResult } from "./managed-conversation-adapter";
 import {
   conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
@@ -223,10 +224,12 @@ it("projects an open routine request once as an Add or Dismiss decision, and clo
   const item: ConversationItem = { id:"routine-item",type:"function_call",name:"request_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{schedule} };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"approval:routine:turn:call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”"}}
+    {type:"tool-call",toolCallId:"call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”"}}
   ]);
   const decided = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"created"}} as ConversationItem]});
-  expect(JSON.stringify(decided)).not.toContain("approval:routine:turn:call");
+  // The same part shows what came of it, so the card stays where it was answered.
+  expect(decided.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([{type:"tool-call",toolCallId:"call",result:{status:"created"}}]);
+  expect(JSON.stringify(decided)).not.toContain("routine:turn:call");
 });
 
 it("projects an open email request once as a Send or Discard decision, and closes it with its result", () => {
@@ -234,13 +237,13 @@ it("projects an open email request once as a Send or Discard decision, and close
   const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:expect.stringMatching(/^approval:email:turn:call:/),toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”"}}
+    {type:"tool-call",toolCallId:"call",toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”"}}
   ]);
   const edited = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,arguments:{...email,body:"Different message"}} as ConversationItem]});
-  const decision = (messages: unknown) => JSON.stringify(messages).match(/approval:email:[^"]+/)?.[0];
+  const decision = (messages: unknown) => JSON.stringify(messages).match(/email:turn:call:[^"]+/)?.[0];
   expect(decision(edited)).not.toEqual(decision(rows));
   const sent = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"sent"}} as ConversationItem]});
-  expect(JSON.stringify(sent)).not.toContain("approval:email:turn:call");
+  expect(JSON.stringify(sent)).not.toContain("email:turn:call");
 });
 
 it("round-trips composer quotes, images and text files through native input", () => {
@@ -484,6 +487,29 @@ it("returns a live question's seal with the answer, never what was asked in the 
   const sent: unknown[] = [], call = { type: "function_call", id: "item", call_id: "c", turn_id: "t", arguments: { questions: [] }, asked: "sealed" };
   await postNativeToolResult((async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(null, { status: 202 }); }) as never, "/chat", "c", call, { answers: {} });
   expect(sent).toEqual([{ callId: "c", turnId: "t", output: { answers: {} }, asked: "sealed" }]);
+});
+
+it("sends an owner's answer again while the app or its services fail, and hands back only a refusal", async () => {
+  vi.useFakeTimers();
+  try {
+    const answers: (() => Response)[] = [() => { throw new TypeError("Failed to fetch"); }, () => new Response(null, { status: 503 }),
+      () => Response.json({ error: "rate_limit", provider: { status: 429 } }, { status: 429 }), () => new Response(null, { status: 202 })];
+    const sent: unknown[] = [], next = async (_url: string, init?: RequestInit) => { sent.push(init?.body); return answers.shift()!(); };
+    const saved = keepSending(next as never)("/chat/tool-results", { method: "POST", body: "yes" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await saved).status).toBe(202);
+    expect(sent).toEqual(["yes", "yes", "yes", "yes"]);
+    // Something changed, or OpenAI will never take it: the owner hears why, at once.
+    for (const refusal of [() => Response.json({ error: "The dates of this plan have passed." }, { status: 409 }),
+      () => Response.json({ error: "Gmail is limiting how much this account can send right now." }, { status: 429 }),
+      () => Response.json({ error: "invalid_request", provider: { status: 400 } }, { status: 503 })]) {
+      answers.push(refusal);
+      expect((await keepSending(next as never)("/chat/approvals")).ok).toBe(false);
+    }
+    expect(sent).toHaveLength(7);
+    // Signed out meanwhile: nothing goes out under another account.
+    await expect(keepSending((async () => { throw new Error("Sign in to continue."); }) as never)("/chat/approvals")).rejects.toThrow("Sign in");
+  } finally { vi.useRealTimers(); }
 });
 
 it("keeps an owner request open after its turn ends until the owner answers or writes again", () => {
@@ -808,7 +834,11 @@ it("keeps the last usable card across a failed patch, duplicate snapshot and ful
     .flatMap(p=>p.type==="tool-call"?[[p.toolCallId,p.toolName,p.isError??false]]:[]);
   const prior=[["first","render_spec",false],["bad","presentation_error",true]];
   expect(parts([root,bad,bad])).toEqual(prior);
-  expect(parts([root,bad,recovered,recovered])).toEqual([...prior,["next","render_spec",false]]);
+  // Once corrected, the owner sees the card and no trace of the attempt.
+  expect(parts([root,bad,recovered,recovered])).toEqual([prior[0],["next","render_spec",false]]);
+  // A card drawn for a colleague was never the owner's to miss.
+  const refused={...card("refused",{spec:{root:"fact",elements:{}}}),output:colleagueReads} as ConversationItem;
+  expect(parts([refused])).toEqual([]);
 });
 
 it("shows a pending browser handoff only through its handoff card, never a second Allow or Deny", () => {

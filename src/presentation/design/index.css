@@ -176,16 +176,22 @@
   .aui-kit [data-slot="approval-card"] > div:last-child { gap: 8px; }
   .aui-kit [data-slot="approval-card"] button { min-height: 44px; height: auto; white-space: normal; padding: 8px 16px; font-size: 14px; }
   .aui-kit [data-slot="approval-card"] button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-  .plan-review { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-block: 12px 20px; }
-  .plan-review textarea { display: block; width: 100%; margin-top: 8px; }
-  .plan-review [data-slot="approval-card"] { max-width: none; padding: 16px; border-color: var(--line); background: var(--surface); }
-  .email-draft:not(.expanded-labels) [data-slot="approval-card"] > dl > div { grid-template-columns: 2rem minmax(0,1fr); }
-  .email-draft [data-slot="approval-card"] > div:last-child { padding-top: 12px; border-top: 1px solid var(--line); }
   .aui-kit [data-slot="approval-card"] button { scroll-margin-bottom: 10rem; }
   @media (max-width: 40rem) {
-    .owner-request:not(.owner-settled):has([data-slot="approval-card"]) { gap: 8px; padding: 12px; }
     .aui-kit [data-slot="approval-card"] { gap: 10px; }
     .aui-kit [data-slot="approval-card"] > dl { padding: 10px; }
-    .email-draft [data-slot="approval-card"] > div:last-child { padding-top: 8px; }
-  }
+    }
+}
+
+/* A decision's choices and its one line to write on (decision-card.tsx): Assistant UI's own approval controls. */
+@layer utilities {
+  .decision [data-slot="tool-fallback-approval-options"]{align-items:stretch;gap:10px}
+  .decision [data-slot="tool-fallback-approval-options"]>button{flex:1 1 8rem;height:auto;min-height:46px;padding:8px 14px;border:0;border-radius:14px;background:var(--raised);color:var(--fg);font-size:15.5px;font-weight:560;white-space:normal;line-height:1.25;flex-direction:column;gap:1px;box-shadow:none}
+  .decision [data-slot="tool-fallback-approval-options"]>button[data-kind="allow-once"]{flex-grow:1.5;background:var(--accent);color:#fff}
+  .decision [data-slot="tool-fallback-approval-line"]{align-items:center;border-bottom:1.5px solid var(--line-strong);padding-bottom:5px}
+  .decision [data-slot="tool-fallback-approval-line"]:focus-within{border-color:var(--accent)}
+  .decision [data-slot="tool-fallback-approval-line"] textarea{min-height:0;padding:7px 2px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;resize:none;font-size:15px;line-height:1.4;field-sizing:content;max-height:9rem}
+  .decision [data-slot="tool-fallback-approval-line"] button{flex:none;width:34px;height:34px;background:var(--accent);color:#fff}
+  .decision [data-slot="tool-fallback-approval-line"] button:disabled{background:var(--fg-3);opacity:.45}
+  .decision [data-slot="tool-fallback-approval-dismiss"]{padding-inline:0;color:var(--fg-2);font-weight:450}
 }

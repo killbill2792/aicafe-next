@@ -1,5 +1,5 @@
 import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
-import { goalWords, nextWords } from "./plan-words";
+import { cardFigure, goalWords, nextWords } from "./plan-words";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
@@ -182,13 +182,14 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
       }
       if (operation === "decision" && request.method === "POST") {
-        const { id,revision,action,note,goal } = await input(request,z.object({
+        const { id,revision,action,note,goal,reported } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
           goal:z.object({target:z.number(),direction:z.enum(["at_least","at_most"]),
             period:z.object({from:z.iso.date(),through:z.iso.date()}).strict()}).strict().optional(),
-          action:z.enum(["accept","decline","retry","observed","unimplemented"]), note:text.optional(),
+          action:z.enum(["reply","accept","decline","retry","observed","unimplemented"]), note:text.optional(),
+          reported:z.number().int().positive().optional(),
         }).strict());
-        const saved = await workforce.planAction(owner,{id,revision},action,note,goal);
+        const saved = await workforce.planAction(owner,{id,revision},action,note,goal,waitUntil,reported);
         if (action === "accept" || action === "decline") waitUntil(answerDecidedPlan(workforce,owner,saved));
         return json({id:saved.id,revision:saved.revision});
       }
@@ -280,9 +281,12 @@ export async function workforceRequest(request: Request, path: string[]) {
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
             const person = whoActs(review.who,people);
-            const {adoption,happened} = planAdoption(decision,records,await workforce.staffAnswer(owner,decision,people,connection));
+            const staff = await workforce.staffAnswer(owner,decision,people,connection), amount = evidence && result?.evidence?.measurement?.amount;
+            const {adoption,happened} = planAdoption(decision,records,staff);
             const measure = {...review,period:period ?? review.period};
             (pending ? plans : entries).push({
+              ...(typeof amount === "number" ? {figure:cardFigure(amount,review.unit,review.target)} : pending && review.direction ? {figure:cardFigure(review.target,review.unit,review.direction)} : {}),
+              ...(staff ? {thread:{name:staff.name,...(staff.words ? {said:staff.words} : {})}} : {}),
               ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),
               ...(pending ? {goal:{target:review.target,unit:review.unit},...(review.of ? {of:review.of} : {})} : {}),
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
@@ -291,7 +295,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
               ...(choice?.note ? {note:choice.note} : {}), ...(choice?.accepted && happened ? {happened} : {}), ...(evidence ? {result:evidence.comparison} : {}),
               ...(!evidence && !(choice && !choice.accepted) ? {next:nextWords(dueAt*1000,timeZone,pending ? {name:person?.name ?? "",kind:person?.kind} : undefined)} : {}),
-              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption,
+              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption, ...(implementation ? {reported:implementation.revision} : {}),
             });
           }
           const reports=records.flatMap(row=>row.evidence?.report && row.author_id===owner.userId ?

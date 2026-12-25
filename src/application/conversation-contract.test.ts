@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteFirst, oneQuestion, openOwnerRequests, ownerSaid, planChoice, promptAnswer, promptControls, promptWords, recordWork, type ConversationHistory } from "./conversation-contract";
+import { answersColleague, colleaguePrefix, oneQuestion, openOwnerRequests, ownerSaid, planChoice, plansWrittenAbout, promptAnswer, promptControls, promptWords, recordWork, type ConversationHistory } from "./conversation-contract";
 
 const plan = "11111111-1111-4111-8111-111111111111";
 const proposal = { title: "Mocha sign", questions: [{ id: "go", prompt: "Shall we try it?", options: [{ id: "yes", label: "Yes, put the sign up", proposal: { id: plan, revision: 1 } }] }] };
@@ -9,8 +9,7 @@ const open = { questions: [{ id: "count", prompt: "How many cups are left?" }] }
 describe("one tap answers a question", () => {
   it("decides a plan with Assistant UI's own Approve and Decline, whatever the employee called its choices, with an optional note", () => {
     const controls = promptControls(proposal);
-    expect(controls).toEqual({ prompt: noteFirst, allowFreeform: true, options: [{ id: "yes", kind: "allow-once", label: "Approve" }, { id: "Decline", kind: "reject-once", label: "Decline" }] });
-    expect(promptControls({ questions: proposal.questions })).toMatchObject({ prompt: "Shall we try it?\n" + noteFirst });
+    expect(controls).toEqual({ display: "select", prompt: "Shall we try it?", allowFreeform: true, options: [{ id: "yes", kind: "allow-once", label: "Approve" }, { id: "Decline", kind: "reject-once", label: "Decline" }] });
     expect(promptAnswer(proposal, { optionId: "yes" })).toEqual({ answers: { go: { question: "Shall we try it?", optionIds: ["yes"], chosen: ["Yes, put the sign up"] } } });
     expect(promptAnswer(proposal, { optionId: "Decline", text: " Too busy " })).toMatchObject({ answers: { go: { optionIds: ["Decline"], text: "Too busy" } } });
   });
@@ -21,7 +20,7 @@ describe("one tap answers a question", () => {
     expect(promptControls({ questions: [both] })).toMatchObject({ options: [{ id: "yes", kind: "allow-once", label: "Approve" }, { id: "stay", kind: "reject-once", label: no.label }] });
     expect([planChoice(question, "yes"), planChoice(question, "Decline"), planChoice(both, "stay")]).toEqual([{ ref, accept: true }, { ref, accept: false }, { ref, accept: false }]);
     // What the employee says a no means is on the card too.
-    expect(promptControls({ title: "Cups", questions: [{ ...question, options: [yes, { ...no, description: "Same cups, $62 a case" }] }] })).toMatchObject({ prompt: no.label + ": Same cups, $62 a case\n" + noteFirst });
+    expect(promptControls({ title: "Cups", questions: [{ ...question, options: [yes, { ...no, description: "Same cups, $62 a case" }] }] })).toMatchObject({ options: [{ id: "yes" }, { id: "stay", description: "Same cups, $62 a case" }] });
     // Beside another choice everything is shown as it was offered, and only a marked choice decides the plan.
     expect(promptControls({ questions: [several] })).toMatchObject({ display: "select", allowFreeform: true, options: [{ id: "yes", label: yes.label }, other] });
     expect([planChoice(several, "later"), planChoice(several, "Decline"), planChoice(three, "stay"), planChoice({ ...both, multiple: true }, "yes")]).toEqual([undefined, undefined, { ref, accept: false }, undefined]);
@@ -39,8 +38,16 @@ describe("one tap answers a question", () => {
   });
   it("keeps Send only where there is something to fill in", () => {
     const several = { questions: [...choice.questions, ...open.questions] }, many = { questions: [{ ...choice.questions[0], multiple: true }] };
-    for (const args of [several, many, open]) expect(promptControls(args)).toMatchObject({ display: "questions", dismissible: true });
+    for (const args of [several, many]) expect(promptControls(args)).toMatchObject({ display: "questions", dismissible: true });
   });
+});
+
+it("sends the owner's words about a plan without deciding it", () => {
+  const written = promptAnswer(proposal, { text: "Make it Friday" });
+  expect(plansWrittenAbout(proposal, written)).toEqual([{ id: plan, revision: 1 }]);
+  for (const decided of [promptAnswer(proposal, { optionId: "yes", text: "Good" }), promptAnswer(proposal, { approved: false })]) expect(plansWrittenAbout(proposal, decided)).toEqual([]);
+  expect(plansWrittenAbout(choice, promptAnswer(choice, { text: "Friday" }))).toEqual([]);
+  expect(promptControls(open)).toEqual({ display: "text", prompt: "How many cups are left?", dismissible: true, allowFreeform: true });
 });
 
 it("carries an answer to someone who asked the same thing in other words, and never a yes to a plan", () => {
@@ -76,4 +83,20 @@ it("leaves one card to answer when an employee asks about a corrected plan", () 
   // can be one held back as already asked, which nobody sees.
   expect(open(card("first", a, 1), card("repeat", a, 1))).toEqual(["first", "repeat"]);
   expect(open(card("first", a, 1), card("second", b, 1), question, card("third", a, 2, { status: "in_progress" }))).toEqual(["first", "second", "other"]);
+});
+
+describe("who an employee's words are for", () => {
+  const input = (text: string) => ({ type: "message", role: "user", content: [{ type: "input_text", text }] });
+  const from = (messageId: string, replyTo?: string) => input(colleaguePrefix + JSON.stringify({ messageId, ...(replyTo ? { replyTo } : {}), message: "Milk?" }));
+  const sent = (requestId: string, replyTo?: string) => ({ type: "mcp_call", name: "message_coworker", arguments: JSON.stringify({ requestId, ...(replyTo ? { replyTo } : {}) }) });
+  const reads = (...oldestFirst: unknown[]) => answersColleague((async function* () { yield* oldestFirst.toReversed() as never[]; })());
+  it("follows an exchange back to whoever started it", async () => {
+    expect(await reads(input("How much milk is left?"))).toBe(false);
+    expect(await reads(input("How much milk is left?"), from("m1"))).toBe(true);
+    // The owner asked, the employee checked with a colleague, and the colleague replied: the owner is waiting.
+    expect(await reads(input("How much milk is left?"), sent("m2"), from("m3", "m2"))).toBe(false);
+    // A colleague asked, and answered the question that came back: the colleague is waiting.
+    expect(await reads(from("m1"), sent("m2", "m1"), from("m3", "m2"))).toBe(true);
+    expect(await reads(from("m1"), { type: "function_call_output", call_id: "q" })).toBe(false);
+  });
 });

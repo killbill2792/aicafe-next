@@ -8,6 +8,7 @@ import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { computerTool, computerAction, desktopError, sharedImage, shellAction, shellLimit, shellTool, uploadsFolder, downloadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
+import { colleagueReads } from "../application/conversation-contract";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
@@ -50,6 +51,8 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
 export type EmployeeTools = {
   /** Only present for a verified native session binding. */
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
+  /** A colleague, not the owner, reads what this turn says. */
+  answersColleague?: () => Promise<boolean>;
   toast?: ToastLiveTools;
   desktop?: DesktopTools;
   knowledge?: CafeKnowledgeTools;
@@ -111,7 +114,7 @@ const planReview = z.object({
   method: label.describe("How you will get the figure: its source, dates and cutoffs. For your own check; the owner does not see it"),
   problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
   doing: label.describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
-  who: label.optional().describe("Name of the one person here who does that: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen, or it is someone from outside"),
+  who: label.describe("Name of the one person here who does that: a staff member, the owner or an employee, who may be you. For someone who is not here: outside"),
   material: label.optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
   image: z.uuid().toLowerCase().optional().describe("imageId of that piece once create_image has made it. The owner and whoever does this are shown the picture"),
   aim: label.describe(goalPieces.aim), direction: z.enum(["at_least","at_most"]), target: z.number(),
@@ -430,13 +433,17 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),
       annotations: { readOnlyHint: true },
     }, async args => {
+      // Cards are the owner's; a colleague receives the message alone, so a card would answer nobody.
+      const reader = tool.name === "read_me" ? undefined : tools.answersColleague?.();
       // The MCP SDK validates the schema specific to this upstream executor.
       if (tools.presentationHistory && (tool.name === "show_widget" || tool.name === "edit_widget" || tool.name === "render_spec")) {
         return result(async () => {
-          const restored = await restorePresentationTools(await tools.presentationHistory!());
+          const [toColleague, restored] = await Promise.all([reader, tools.presentationHistory!().then(restorePresentationTools)]);
+          if (toColleague) return colleagueReads;
           return restored[tool.name as "show_widget" | "edit_widget" | "render_spec"].execute(args as never);
         });
       }
+      if (await reader) return result(async () => colleagueReads);
       const output = await tool.execute(args as never);
       return { content: [{ type: "text" as const, text: typeof output === "string" ? output : JSON.stringify(output) }] };
     });

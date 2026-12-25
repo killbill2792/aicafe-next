@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { answerDecidedPlan, prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
-import { conversationPreview, handoverTurns, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
+import { conversationPreview, emailApprovalId, handoverTurns, routineApprovalId, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -249,7 +249,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       session: async () => session,
-      async *items() { itemReads++; yield* saved; },
+      async *items(_id: string, _signal?: AbortSignal, order?: string) { itemReads++; yield* order === "desc" ? [...saved].reverse() : saved; },
       async *turns() { yield turn; },
       async *subscribe() {
         yield { type: "agent.session.turn.item.done", item: prompt };
@@ -257,6 +257,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     },
     submitToolResult,
     recordChoice: vi.fn(async () => []),
+    plansUnderWay: async () => undefined,
     settleOwnerQuestion,
     ownerQuestionHeld,
     ownerQuestionSettled: async () => false,
@@ -274,8 +275,8 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   ]);
   expect(JSON.stringify(frames)).not.toContain("private payload");
 
-  const send = (callId: string) => managedConversationRequest(new Request("https://example.test/tool-results", {
-    method: "POST", body: JSON.stringify({ callId, turnId: turn.id, output: answer }),
+  const send = (callId: string, output: unknown = answer) => managedConversationRequest(new Request("https://example.test/tool-results", {
+    method: "POST", body: JSON.stringify({ callId, turnId: turn.id, output }),
   }), [session.id, "tool-results"]);
   expect((await send(unrelated.call_id)).status).toBe(409);
   const ownerReply = { type: "message", id: "owner-reply", role: "user", turn_id: "later", status: "completed", content: [{ type: "input_text", text: "Use Wednesday instead" }] };
@@ -292,8 +293,14 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),
   });
   // The answer settles the question on the owner's account, so its other copies stop waiting on every device.
-  expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, expect.objectContaining({ call_id: prompt.call_id }));
-  expect((await send(prompt.call_id)).status).toBe(409);
+  expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, expect.objectContaining({ call_id: prompt.call_id }), answer);
+  // The confirmation was lost, so the app sends the same answer again: it is confirmed and what follows from it completed,
+  // without giving it to the employee twice. Another answer is refused.
+  expect((await send(prompt.call_id)).status).toBe(202);
+  expect(submitToolResult).toHaveBeenCalledTimes(1);
+  expect(settleOwnerQuestion).toHaveBeenCalledTimes(2);
+  expect((await send(prompt.call_id, { answers: {} })).status).toBe(409);
+  expect(settleOwnerQuestion).toHaveBeenCalledTimes(2);
   expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
     { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
     { type: "function_call", id: unrelated.id, call_id: unrelated.call_id },
@@ -319,7 +326,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
     employee: async () => ({}), withEmployeeRead: async (_: unknown, _id: string, read: () => unknown) => read(),
     withEmployeeEvidence: async (_: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => { const value = await read(); emit(value); return value; },
     readConversation: async (_: unknown, id: string, read: (...args: unknown[]) => unknown) => read({ id, status: "in_progress" }, { id: "of-" + id }),
-    ownerQuestionHeld: async () => false, submitToolResult, recordChoice, separateQuestion,
+    ownerQuestionHeld: async () => false, submitToolResult, recordChoice, plansUnderWay: async () => undefined, separateQuestion,
     sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
     ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
     settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
@@ -340,8 +347,9 @@ it("takes an answer given while the employee is still writing, once, and passes 
     { asked: seal("peer") }, { asked: seal("chat", "made-up") }, { asked: seal("chat", "asked", "live", { businessId: "biz", userId: "someone" }) }]) expect((await send(refused)).status).toBe(409);
   expect(recordChoice).not.toHaveBeenCalled();
   expect((await send({ asked })).status).toBe(202);
-  expect(recordChoice).toHaveBeenCalledWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything());
-  expect((await send({ asked })).status).toBe(409);
+  expect(recordChoice).toHaveBeenCalledWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything(), expect.any(Function));
+  // Until the turn is saved nobody can tell whether a repeat is the same answer, so the app keeps it and asks again.
+  expect((await send({ asked })).status).toBe(503);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
   await vi.waitFor(() => expect(settled.size).toBe(3));
   // The chat that decided is not told again.
@@ -377,7 +385,7 @@ it("answers the chat question about a plan the owner already decided in Work, an
     conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
     ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
     questionCopies: async () => [],
-    submitToolResult, settleOwnerQuestion, recordChoice,
+    submitToolResult, settleOwnerQuestion, recordChoice, plansUnderWay: async () => undefined,
   } as unknown as Parameters<typeof answerDecidedPlan>[0];
   const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
   // The app added the plan's measure after the question was asked, so the owner decided revision 3 of the plan asked about.
@@ -727,6 +735,46 @@ it("accepts a native preview result only for the current pending function, not a
  turn.status="in_progress";expect((await send(call.call_id)).status).toBe(202);
  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner,employee.id,session.id,{callId:call.call_id,turnId:turn.id,output:JSON.stringify(result)});
  expect((await send(call.call_id)).status).toBe(409);
+});
+
+it("confirms a decision sent again after its confirmation was lost, and refuses a different one", async () => {
+  const owner = { businessId: "biz", userId: "owner" }, turn = { id: "asked", status: "completed", subagent_id: null };
+  const session = { id: "chat", status: "idle", environment: { type: "none" }, agent: { tools: [] }, metadata: { kind: "conversation" }, required_actions: [] };
+  const routine = { schedule: { name: "Count milk", expression: "0 9 * * *", timezone: "UTC", instructions: "Count it" } };
+  const email = { to: ["supplier@example.test"], subject: "Milk", body: "Two crates" };
+  const call = (id: string, name: string, args: unknown, output?: object) => [{ type: "function_call", id: "item-" + id, call_id: id, turn_id: "asked", name, status: "completed", arguments: args },
+    ...(output ? [{ type: "function_call_output", id: "out-" + id, call_id: id, turn_id: "asked", status: "completed", error: null, output: JSON.stringify(output) }] : [])];
+  const saved: unknown[] = [...call("routine", "request_routine", routine, { status: "created", ownerNote: "After opening" }),
+    ...call("email", "send_email", email, { status: "discarded" }), ...call("screen", "request_desktop_handoff", { reason: "Sign in" }, { status: "done" }), ...call("open", "request_desktop_handoff", { reason: "Sign in" })];
+  const refused = vi.fn(async (): Promise<never> => { throw new AccessError(409, "No longer waiting."); });
+  const workforce = {
+    conversation: async () => ({ session, employee: { id: "employee", state: "active" } }),
+    readConversation: async (_: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, { id: "employee" }),
+    agents: { session: async () => session, async *items() { yield* saved; }, async *turns() { yield turn; } },
+    decideRoutineRequest: refused, decideEmailRequest: refused, decidePublication: refused, desktopRequest: refused,
+  } as unknown as Workforce;
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const send = async (operation: string, body: object) => {
+    const response = await managedConversationRequest(new Request("https://example.test/" + operation, { method: "POST", body: JSON.stringify(body) }), ["chat", operation]);
+    return [response.status, (await response.json()).status];
+  };
+  const add = { requestId: routineApprovalId("asked", "routine"), decision: "approve", note: "After opening" };
+  expect(await send("approvals", add)).toEqual([200, "created"]);
+  expect((await send("approvals", { ...add, decision: "deny" }))[0]).toBe(409);
+  expect((await send("approvals", { ...add, note: "Before opening" }))[0]).toBe(409);
+  const mail = { requestId: emailApprovalId("asked", "email", email), decision: "deny" };
+  expect(await send("approvals", mail)).toEqual([200, "discarded"]);
+  // An email that was discarded is never reported as sent.
+  expect((await send("approvals", { ...mail, decision: "approve" }))[0]).toBe(409);
+  const screen = (type: string, callId = "screen") => send("desktop", { action: { type }, callId });
+  expect((await screen("done"))[0]).toBe(200);
+  expect((await screen("allow"))[0]).toBe(409);
+  expect((await screen("reopen"))[0]).toBe(409);
+  // OpenAI saves a turn's items when it ends. Before that the app keeps the answer; afterwards the record decides.
+  turn.status = "in_progress";
+  expect((await screen("done", "open"))[0]).toBe(503);
+  turn.status = "completed";
+  expect((await screen("done", "open"))[0]).toBe(409);
 });
 
 it("discovers native MCP App metadata only for actual successful authorized provider calls", async()=>{

@@ -16,7 +16,9 @@ export type View =
 
 export type Panel =
   | { kind: "computer"; conversationId: string; expanded?: boolean; take?: number }
-  | { kind: "document"; title: string; byline?: string; markdown: string; plainText?: boolean; expanded?: boolean }
+  | { kind: "document"; title: string; byline?: string; markdown: string; plainText?: boolean; readOnly?: boolean; expanded?: boolean }
+  /** A draft the owner and an employee revise together. `id` is the draft's own, the same for every version. */
+  | { kind: "draft"; id: string; title: string; byline?: string; expanded?: boolean }
   | { kind: "file"; conversationId: string; artifactId: string; name: string }
   | { kind: "routine"; employeeId: string; routineId: string }
   | { kind: "connection"; id: string };
@@ -61,11 +63,11 @@ export function hashToView(hash: string): View {
 }
 
 /** Employee mark with its stored appearance and the owner's family preference. */
-export function EmployeeMark({ employee, size = 28, state, status, halo }: {
-  employee: Pick<EmployeeSummary, "id" | "appearance"> & Partial<Pick<EmployeeSummary, "state">>; size?: number; state?: Parameters<typeof Mark>[0]["state"]; status?: boolean; halo?: boolean;
+export function EmployeeMark({ employee, size = 28, state, status, halo, speaks }: {
+  employee: Pick<EmployeeSummary, "id" | "appearance"> & Partial<Pick<EmployeeSummary, "state">>; size?: number; state?: Parameters<typeof Mark>[0]["state"]; status?: boolean; halo?: boolean; speaks?: boolean;
 }) {
   const { family } = useNav();
-  return <Mark id={employee.id} appearance={employee.appearance} family={family} size={size} state={employee.state === "paused" ? "paused" : state} status={status} halo={halo} />;
+  return <Mark id={employee.id} appearance={employee.appearance} family={family} size={size} state={employee.state === "paused" ? "paused" : state} status={status} halo={halo} speaks={speaks} />;
 }
 
 /* ---------------- ambient light (opening screen) ---------------- */
@@ -75,42 +77,21 @@ export function Ambient() {
     const c = canvas.current;
     const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let w = 0, h = 0, raf = 0;
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    type Mote = { x: number; y: number; r: number; v: number; ph: number; sw: number; life: number };
-    let motes: Mote[] = [];
-    const tint = (): [string, number] => {
-      const cs = getComputedStyle(document.documentElement);
-      return [cs.getPropertyValue("--mote").trim(), parseFloat(cs.getPropertyValue("--mote-a")) || .3];
-    };
-    let [rgb, alpha] = tint();
-    const spawn = (any: boolean): Mote => ({ x: w * (.15 + Math.random() * .7), y: any ? Math.random() * h * .55 : h * (.42 + Math.random() * .14), r: .5 + Math.random() * 1.3, v: .08 + Math.random() * .22, ph: Math.random() * 6.28, sw: 6 + Math.random() * 14, life: 0 });
-    const size = () => {
-      const r = c.getBoundingClientRect(); w = r.width; h = r.height;
+    // Drawn once per size and theme, never as a running film: an open Home costs the phone nothing.
+    const draw = () => {
+      const { width: w, height: h } = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      const cs = getComputedStyle(document.documentElement), rgb = cs.getPropertyValue("--mote").trim(), alpha = parseFloat(cs.getPropertyValue("--mote-a")) || .3;
       c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      motes = Array.from({ length: Math.round(Math.min(70, w * h / 11000)) }, () => spawn(true));
-    };
-    const draw = (t: number) => {
-      ctx.clearRect(0, 0, w, h);
-      for (const m of motes) {
-        if (!still) { m.y -= m.v; m.life += 1; if (m.y < -10) Object.assign(m, spawn(false)); }
-        const x = m.x + Math.sin(t / 2600 + m.ph) * m.sw;
-        const fade = Math.min(1, m.y / (h * .3)) * Math.max(0, Math.min(1, (h * .56 - m.y) / (h * .12)));
-        const a = alpha * fade * Math.min(1, m.life / 120 + (still ? 1 : 0)) * (.55 + .45 * Math.sin(t / 900 + m.ph * 3));
-        if (a <= .01) continue;
-        ctx.beginPath(); ctx.arc(x, m.y, m.r, 0, 6.283); ctx.fillStyle = `rgba(${rgb},${a.toFixed(3)})`; ctx.fill();
+      for (let n = Math.round(Math.min(70, w * h / 11000)); n > 0; n--) {
+        const x = w * (.15 + Math.random() * .7), y = Math.random() * h * .55;
+        const fade = Math.min(1, y / (h * .3)) * Math.max(0, Math.min(1, (h * .56 - y) / (h * .12)));
+        ctx.beginPath(); ctx.arc(x, y, .5 + Math.random() * 1.3, 0, 6.283); ctx.fillStyle = `rgba(${rgb},${(alpha * fade * (.3 + .7 * Math.random())).toFixed(3)})`; ctx.fill();
       }
-      if (!still) raf = requestAnimationFrame(draw);
     };
-    size(); raf = requestAnimationFrame(draw);
-    const ro = new ResizeObserver(size); ro.observe(c);
-    const vis = () => { cancelAnimationFrame(raf); if (!document.hidden) raf = requestAnimationFrame(draw); };
-    const retint = () => { [rgb, alpha] = tint(); };
-    const mo = new MutationObserver(retint); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener("change", retint);
-    document.addEventListener("visibilitychange", vis);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); mq.removeEventListener("change", retint); document.removeEventListener("visibilitychange", vis); };
+    const ro = new ResizeObserver(draw); ro.observe(c);
+    const mo = new MutationObserver(draw); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener("change", draw);
+    return () => { ro.disconnect(); mo.disconnect(); mq.removeEventListener("change", draw); };
   }, []);
   return <div className="ambient" aria-hidden="true"><div className="glow g1" /><div className="glow g2" /><div className="glow g3" /><canvas ref={canvas} /></div>;
 }

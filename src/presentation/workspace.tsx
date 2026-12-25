@@ -9,7 +9,7 @@ import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
-import { Markdown } from "./rich";
+import { DraftPanel, Markdown } from "./rich";
 import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { TeamMeeting } from "./meeting";
@@ -339,6 +339,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [setDrawer]);
   const selectedView = useManagedConversationView(conversation?.id ?? "");
+  const isDocument = panel?.kind === "document" || panel?.kind === "draft";
   // The one café computer, in the panel of the conversation or Ongoing work thread that is open.
   const computerView = selectedView?.history.ownerBrowser ? selectedView : undefined;
   useEffect(() => {
@@ -422,14 +423,15 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         </CanvasSplitThread>
 
         {panel && (panel.kind !== "computer" || (isThread && computerView?.id === panel.conversationId)) && (
-          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || isDocument ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : isDocument || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
-              <div className="t"><b>{panel.kind === "document" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
-              {(panel.kind === "computer" || panel.kind === "document") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
+              <div className="t"><b>{panel.kind === "document" || panel.kind === "draft" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{(panel.kind === "document" || panel.kind === "draft") && panel.byline && <small>{panel.byline}</small>}</div>
+              {(panel.kind === "computer" || panel.kind === "document" || panel.kind === "draft") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
-            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
+            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} readOnly={panel.readOnly} />}
+            {panel.kind === "draft" && <DraftPanel key={panel.id} panel={panel} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} />}

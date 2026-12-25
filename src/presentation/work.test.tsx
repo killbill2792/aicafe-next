@@ -22,8 +22,9 @@ it("shows the most recently active conversations first in Work", () => {
     loaded: true,
     catalog: "confirmed",
     recordedQuestions: [],
+    questions: [],
     conversations,
-    decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true },
+    answers: new Map(), decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true },
     employees: [],
     pending: [],
     titleOf: (conversation) => conversation.title ?? "Conversation",
@@ -31,7 +32,7 @@ it("shows the most recently active conversations first in Work", () => {
   const nav: Nav = { view: { name: "work" }, panel: null, family: "pantry", go: vi.fn(), openPanel: vi.fn(), toast: vi.fn(), openSettings: vi.fn(), openSearch: vi.fn() };
 
   const html = renderToStaticMarkup(<NavContext.Provider value={nav}><Work /></NavContext.Provider>);
-  const recentActivity = html.split('aria-label="Recent activity"')[1];
+  const recentActivity = html.split('aria-label="Finished"')[1];
 
   expect(recentActivity?.match(/(?:Oldest|Newest|Middle) update/g)).toEqual([
     "Newest update", "Middle update", "Oldest update",

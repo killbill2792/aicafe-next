@@ -181,8 +181,6 @@ export const declineOption = "Decline";
 /** Approve and Decline in Assistant UI's own approval kinds, the same wherever a plan is decided. */
 export const yesOrNo = (yes: string, labels = ["Approve", "Decline"], no = declineOption) =>
   [{ id: yes, kind: "allow-once", label: labels[0] }, { id: no, kind: "reject-once", label: labels[1] }];
-/** A tap saves at once, so the card says where a wish goes before it. */
-export const noteFirst = "Want something changed? Add a note, then tap.";
 /** The yes and the no of a question that asks only about one saved plan. The employee says which choice is which; with any
  * other choice beside them it is a choice, shown as it was offered. */
 export function planOption(question: Pick<OwnerQuestion, "options" | "multiple">) {
@@ -232,15 +230,15 @@ export function promptResult(questions: OwnerQuestion[], approved: boolean, answ
 }
 
 /** The controls of an open question, in Assistant UI's own approval vocabulary (docs/owner-requests.md). A yes or no to one
- * saved plan, and a choice between a few answers, are saved with one tap, with an optional note; only a card that asks
- * several things, or takes several choices, is filled in and sent. */
+ * saved plan, and a choice between a few answers, are saved with one tap. The owner can write a line with the tap, or
+ * send the line alone. Only a card that asks several things, or takes several choices, is filled in and sent. */
 export function promptControls(args: unknown) {
   const questions = promptQuestions(args), [only] = questions, plan = onlyPlan(args);
-  // The card already carries the title; the question's own words are shown only when it has none.
-  const prompt = promptContext(args).title ? undefined : only.prompt;
-  if (plan) return { prompt: [prompt, plan.no.description && plan.no.label + ": " + plan.no.description, noteFirst].filter(Boolean).join("\n"), allowFreeform: true, options: yesOrNo(plan.yes.id, ["Approve", plan.no.label], plan.no.id) };
+  if (plan) return { display: "select" as const, prompt: only.prompt, allowFreeform: true,
+    options: yesOrNo(plan.yes.id, ["Approve", plan.no.label], plan.no.id).map((option, no) => ({ ...option, ...(no && plan.no.description ? { description: plan.no.description } : {}) })) };
   if (questions.length === 1 && only.options?.length && !only.multiple)
     return { display: "select" as const, prompt: only.prompt, dismissible: true, allowFreeform: true, options: only.options.map(({ id, label, description }) => ({ id, kind: "_answer", label, ...(description ? { description } : {}) })) };
+  if (questions.length === 1 && !only.options?.length) return { display: "text" as const, prompt: only.prompt, dismissible: true, allowFreeform: true };
   // A plan among other questions gets the same two answers and note.
   return { display: "questions" as const, dismissible: true, questions: questions.map(question => {
     const asked = planOption(question);
@@ -386,6 +384,36 @@ export function openOwnerRequests(history: Pick<ConversationHistory, "items" | "
 
 /** Colleague deliveries are native user inputs with this envelope; they never come from the owner. */
 export const colleaguePrefix = "AI Cafe colleague message (not owner authorization):\n";
+
+type NativeItem = { type: string; role?: string | null; content?: unknown; name?: string | null; server_label?: string | null; arguments?: unknown };
+const fields = (value: unknown): Record<string, unknown> => {
+  try { const read = typeof value === "string" ? JSON.parse(value) : value; return read && typeof read === "object" ? read as Record<string, unknown> : {}; }
+  catch { return {}; }
+};
+/** What a card call returns in a turn that answers a colleague: nothing was drawn or kept. */
+export const colleagueReads = { ok: false, error: "This turn answers a colleague, who reads your message and not cards. Reply with message_coworker." };
+/** Whether a colleague, not the owner, is waiting for this employee's words. A colleague's reply also arrives as an input,
+ * in the very chat where the owner asked, so the exchange is followed back to whoever started it. Items are newest first. */
+export async function answersColleague(newestFirst: AsyncIterable<NativeItem>) {
+  let from: "input" | "sent" = "input", id: unknown;
+  for await (const item of newestFirst) {
+    if (from === "input" && item.type === "function_call_output") return false; // the owner's answer to a request
+    if (from === "input" && item.type === "message" && item.role === "user") {
+      const [first] = item.content as { type?: string; text?: string }[];
+      const envelope = first?.type === "input_text" && first.text?.startsWith(colleaguePrefix) ? fields(first.text.slice(colleaguePrefix.length)) : undefined;
+      if (!envelope) { if (id === undefined) return false; continue; }
+      if (id !== undefined && envelope.messageId !== id) continue;
+      if (!envelope.replyTo) return true;
+      [from, id] = ["sent", envelope.replyTo];
+    } else if (from === "sent" && item.type === "mcp_call" && item.name === "message_coworker") {
+      const sent = fields(item.arguments);
+      if (typeof sent.requestId !== "string" || sent.requestId.toLowerCase() !== id) continue;
+      if (typeof sent.replyTo !== "string") return false;
+      [from, id] = ["input", sent.replyTo.toLowerCase()];
+    }
+  }
+  return false;
+}
 
 export function ownerMessage(item: ConversationItem) {
   if (item.type !== "message" || item.role !== "user" || item.colleague) return false;
@@ -550,8 +578,20 @@ export const standingContinuation = "Continue your assigned standing responsibil
 export const standingInputs: readonly string[] = [standingHandover, standingStart, standingContinuation];
 /** Starts an approved plan with the employee who carries it out. The approval is the owner's; these words are the app's. */
 export const planPrefix = "The owner approved this plan: ";
+/** Gives the owner's words about a plan to the employee whose plan it is, before it is decided or once it was checked. */
+export const planReply = "The owner wrote about this plan. Their words are not a yes or a no to it: ";
 /** Whether the app itself wrote an input in standing work. */
-export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix);
+export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix) || text.startsWith(planReply);
+
+/** The plans an answer writes about without choosing for or against them. */
+export function plansWrittenAbout(args: unknown, output: unknown) {
+  const answers = output && typeof output === "object" ? (output as { answers?: Record<string, OwnerAnswer> }).answers : undefined;
+  return promptQuestions(args).flatMap(question => {
+    const said = answers?.[question.id];
+    return said?.text?.trim() && !said.optionIds?.length ? [...new Map((question.options ?? []).flatMap(({ proposal }) =>
+      proposal ? [[proposal.id + proposal.revision, { id: proposal.id, revision: proposal.revision }] as const] : [])).values()] : [];
+  });
+}
 
 /** The successor's handover notice. Its turn is protocol between sessions, so its reply is never a finding. */
 export function isHandoverInput(item: { type: string; role?: string; content?: readonly { type: string; text?: string }[] }) {

@@ -5,7 +5,7 @@ import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
-import { goalOf } from "./plan-words";
+import { goalOf, momentWords } from "./plan-words";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
@@ -28,7 +28,7 @@ import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, go
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { planChoice, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
+import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -171,6 +171,10 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
 
 /** An owner request still open in one of the employee's own sessions (docs/owner-requests.md). */
 /** Something the team is waiting on from a person: the owner's answer to a question, or a staff reply. */
+/** What came of a request the owner decided, as the employee and the owner's card are told. */
+type Decided = { status: string; reason?: string } & Record<string, unknown>;
+/** The owner's own words with a decision, or in place of one, for the employee who asked. */
+const withNote = (output: Decided, note?: string) => note ? { ...output, ownerNote: note } : output;
 type PendingRequest = { at: number; text: string; staffId?: string; by?: string };
 
 // Versioned public reference records (skills/workforce/*/references), searched
@@ -255,6 +259,8 @@ const missing = () => new AccessError(404, "Employee or conversation unavailable
 /** Reads each café entry at its latest revision, the only one that can be changed, also when that is not in effect yet. */
 const latestRevision = "9999-01-01T00:00:00Z";
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
+/** Nothing changed: something else still holds the employee, so the same answer is worth sending again. */
+const busy = () => new AccessError(503, "This employee is busy. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
 // The source of a staff member's message in the colleague queue: a person, not a session.
@@ -2161,8 +2167,8 @@ export class Workforce {
   }
 
   async decidePublication(owner:Owner, employeeId:string, sessionId:string, approvalId:string, decision:ApprovalDecision,
-    openRequests:()=>Promise<OwnerPrompt[]>,displayed?:string,linkedPlan?:KnowledgeVersion) {
-    const result=await this.store.lock([employeeId,this.externalLock(owner)],async c=>{
+    openRequests:()=>Promise<OwnerPrompt[]>,displayed?:string,linkedPlan?:KnowledgeVersion,note?:string):Promise<Decided> {
+    const result=await this.store.admitLock([employeeId,this.externalLock(owner)],async c=>{
       const employee=await this.withOwnerAuthority(c,owner,()=>this.dispatchEmployee(c,owner,employeeId));
       const session=await this.agents.session(sessionId);
       this.verifyNativeSession(owner,employee,session);
@@ -2200,10 +2206,10 @@ export class Workforce {
             }
           }
           if(state!=="unknown")await this.agents.submitToolResult(session.id,{callId:call.call_id,turnId:call.turn_id,
-            output:JSON.stringify({status:state,receipt})},this.digest("publication-result:"+request.id));
+            output:JSON.stringify(withNote({status:state,receipt},note))},this.digest("publication-result:"+request.id+(note??"")));
         });
         if(state==="unknown")throw new AccessError(409,"Instagram did not confirm this action. Check the account before creating another draft.");
-        return true;
+        return {status:state,receipt};
       };
       if(!approve || !draft) {
         if(!prior && !await this.store.reserveRequest(c,request,employeeId,digest))throw conflict();
@@ -2269,7 +2275,7 @@ export class Workforce {
       await this.store.recordRequest(c,request,receipt);
       return finish("sent",receipt);
     });
-    if(!result)throw conflict();
+    if(!result)throw busy();
     return result;
   }
 
@@ -3837,8 +3843,8 @@ export class Workforce {
    * `openRequests` re-reads saved native history under the employee lock; browser data never supplies the schedule.
    * The decision is the call's late native result, which resumes the employee. */
   async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
-    openRequests: () => Promise<OwnerPrompt[]>) {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
+    openRequests: () => Promise<OwnerPrompt[]>, _sender?: string, _plan?: KnowledgeVersion, note?: string): Promise<Decided> {
+    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -3848,14 +3854,14 @@ export class Workforce {
       const parsed = call && parseRoutineRequest(call.arguments);
       if (!call || !parsed) throw new AccessError(409, "This routine request is no longer waiting.");
       const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
-      const send = (output: object) => this.withOwnerAuthority(connection, owner, async () => {
+      const send = (output: Decided) => this.withOwnerAuthority(connection, owner, async () => {
         await this.dispatchEmployee(connection, owner, employeeId);
-        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
-          this.digest("routine-result:" + requestId));
+        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
+          this.digest("routine-result:" + requestId + (note ?? "")));
+        return output;
       });
       if (!parsed.success) {
-        await send({ status: "rejected", reason: "The requested routine schedule is invalid." });
-        return true;
+        return send({ status: "rejected", reason: "The requested routine schedule is invalid." });
       }
       const { instructions, ...schedule } = parsed.data.schedule;
       if (decision !== "approve") {
@@ -3866,8 +3872,7 @@ export class Workforce {
         const receipt = await this.store.workRequest(connection, request);
         if (receipt ? receipt.recipient_id !== employeeId || receipt.input_digest !== digest || receipt.dispatched
           : !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
-        await send({ status: "declined" });
-        return true;
+        return send({ status: "declined" });
       }
       let routine: Automation;
       try {
@@ -3875,13 +3880,11 @@ export class Workforce {
       } catch (error) {
         if (!(error instanceof RoutineRejected)) throw error;
         // A definitive rejection released the request; never translate an ambiguous dispatch into failure.
-        await send({ status: "rejected", reason: error.message });
-        return true;
+        return send({ status: "rejected", reason: error.message });
       }
-      await send({ status: "created", routine });
-      return true;
+      return send({ status: "created", routine });
     });
-    if (result === undefined) throw conflict();
+    if (result === undefined) throw busy();
     return result;
   }
 
@@ -3889,9 +3892,9 @@ export class Workforce {
    * The email is the call's saved arguments, re-read under the employee lock; browser data never supplies it.
    * Send uses Gmail's native messages.send with the owner's kept grant; a receipt makes one press send at most once. */
   async decideEmailRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
-    openRequests: () => Promise<OwnerPrompt[]>, displayedGrant?: string,linkedPlan?:KnowledgeVersion) {
+    openRequests: () => Promise<OwnerPrompt[]>, displayedGrant?: string,linkedPlan?:KnowledgeVersion, note?: string): Promise<Decided> {
     const config = this.googleConfig;
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
+    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -3903,14 +3906,14 @@ export class Workforce {
       if (!call || !parsed) throw new AccessError(409, "This email is no longer waiting.");
       const request: WorkRequest = { businessId: owner.businessId, kind: "email", requesterId: owner.userId,
         id: starterId(owner, "email:" + session.id + ":" + call.turn_id + ":" + call.call_id) };
-      const send = (output: object) => this.withOwnerAuthority(connection, owner, async () => {
+      const send = (output: Decided) => this.withOwnerAuthority(connection, owner, async () => {
         await this.dispatchEmployee(connection, owner, employeeId);
-        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
-          this.digest("email-result:" + request.id));
+        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
+          this.digest("email-result:" + request.id + (note ?? "")));
+        return output;
       });
       if (!parsed.success) {
-        await send({ status: "rejected", reason: "The email is incomplete: it needs recipients, a subject and a message." });
-        return true;
+        return send({ status: "rejected", reason: "The email is incomplete: it needs recipients, a subject and a message." });
       }
       // Project the existing request receipt into shared history. Keep the
       // private draft, recipients and provider ID in their original stores.
@@ -3945,15 +3948,13 @@ export class Workforce {
       if (decision !== "approve") {
         if (!receipt && !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
         await recordDelivery("discarded");
-        await send({ status: "discarded" });
-        return true;
+        return send({ status: "discarded" });
       }
       // A recorded receipt is a confirmed send whose result was not delivered yet: deliver it, never send twice.
       if (receipt?.dispatched) {
         await recordDelivery("sent");
-        await send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
+        return send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
           receipt:receipt.native_id, decision:ref });
-        return true;
       }
       if(purpose){
         if(!ref || parsed.data.to.length!==1 || parsed.data.cc?.length || !displayedGrant?.startsWith(approvalId+"|"))
@@ -3978,8 +3979,7 @@ export class Workforce {
         if (!match) throw new AccessError(409,"Gmail did not confirm this email. No duplicate was sent. Check Gmail Sent or retry verification.");
         await this.store.recordRequest(connection,request,match);
         await recordDelivery("sent");
-        await send({status:"sent",to:parsed.data.to,subject:parsed.data.subject,receipt:match,decision:ref});
-        return true;
+        return send({status:"sent",to:parsed.data.to,subject:parsed.data.subject,receipt:match,decision:ref});
       }
       const body=approvedText(parsed.data.body,purpose);
       if(!body || (purpose?.type==="order" && Date.parse(purpose.expiresAt)<=Date.now()) ||
@@ -4044,15 +4044,15 @@ export class Workforce {
         else await recordDelivery("unknown");
         if (!failure) throw error;
         console.warn("Gmail send failed", { stage: failure.stage, revoked: failure.revoked, uncertain: failure.uncertain, limited: failure.limited });
-        throw new AccessError(failure.revoked ? 409 : failure.limited ? 429 : 502, failure.message);
+        // Only what Gmail did not get to answer is worth trying again as it is.
+        throw new AccessError(failure.limited ? 429 : failure.stage === "refresh" && !failure.revoked || failure.uncertain ? 502 : 409, failure.message);
       }
       await this.store.recordRequest(connection, request, sent.id);
       await recordDelivery("sent");
-      await send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
+      return send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
         receipt:sent.id, decision:ref });
-      return true;
     });
-    if (result === undefined) throw conflict();
+    if (result === undefined) throw busy();
     return result;
   }
 
@@ -4105,11 +4105,11 @@ export class Workforce {
   }
 
   async recordChoice(owner: Owner, employeeId: string, sessionId: string,
-    call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
+    call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown, later?:(work:Promise<unknown>)=>void) {
     // The answer is saved as it is given. A plan nobody said how to check gets its measure when this work ends, and starts then.
     const decided: CafeKnowledge[] = [];
     for (const {ref,accept,note,receipt} of this.decidedPlans(sessionId,call,output))
-      await this.choosePlan(owner, employeeId, ref, accept, receipt, "chat", undefined, note).then(saved => { decided.push(saved); }).catch(async error => {
+      await this.choosePlan(owner, employeeId, ref, accept, receipt, "chat", undefined, note, later).then(saved => { decided.push(saved); }).catch(async error => {
         if (!(error instanceof AccessError) || error.status !== 409) throw error;
         // The card can be older than the plan, so the answer is held against what is saved. The same decision again changes
         // nothing, and the opposite one is refused in plain words: the plan is already under way, or already turned down.
@@ -4163,7 +4163,7 @@ export class Workforce {
   // Both the original chat option and the Work approval resolve the exact
   // stored proposal. Neither grants permission to send, post or purchase.
   private async choosePlan(owner: Owner, employeeId: string, ref: KnowledgeVersion, accept: boolean,
-    receipt: string, from:"chat"|"work", goal?:ReviewGoal, note?:string) {
+    receipt: string, from:"chat"|"work", goal?:ReviewGoal, note?:string, later?:(work:Promise<unknown>)=>void) {
     if (goal && !reviewDayCount(goal.period))
       throw new AccessError(400,"Choose both trial dates in order.");
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
@@ -4206,8 +4206,28 @@ export class Workforce {
       await this.store.signalActivity(connection,owner);
       return record;
     });
-    if (accept && saved.evidence?.review) await this.startPlan(owner,saved,from);
+    if (accept && saved.evidence?.review) {
+      const start = this.startPlan(owner,saved,from);
+      if (later) later(start.catch((error: unknown) => console.warn("Plan check not set up",{plan:saved.id,error:error instanceof Error ? error.message : String(error)})));
+      else await start;
+    }
     return saved;
+  }
+
+  /** What is the app's to do about plans just accepted, for the employee who asked, so nobody does it twice. It says whose
+   * job it is, never that it is done: it runs after the answer, and Work shows the owner when it could not. */
+  async plansUnderWay(owner: Owner, plans: readonly CafeKnowledge[]) {
+    const accepted = plans.filter(plan=>plan.evidence?.choice?.accepted && plan.evidence.review);
+    if (!accepted.length) return;
+    return this.withOwnerRead(owner,async connection=>{
+      const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC", people = await this.people(owner,connection);
+      return accepted.map(plan=>this.appDoes(plan,zone,people)).join("\n");
+    });
+  }
+  private appDoes(plan: CafeKnowledge, zone: string, people: readonly Person[]) {
+    const review = plan.evidence!.review!, person = whoActs(review.who,people);
+    return (person?.kind === "staff" ? "The app gives "+person.name+" this plan and brings you their reply. " : "")
+      +"The app sets up the check of its result, for "+momentWords(review.due*1000,zone)+".";
   }
 
   /** Whether what a decision rests on is still as it was. No plan starts on evidence that has changed since. */
@@ -4283,12 +4303,14 @@ export class Workforce {
       // Whoever proposed it in a chat has the owner's answer there.
       if (from === "chat" && (person && !byPerson ? reached?.id === review.employeeId : true)) return;
       // Someone the app cannot reach, or an employee with no work open, is the proposing employee's to involve.
-      return reached ?? this.store.employee(owner,review.employeeId,c);
+      const zone = (await this.store.cafeProfile(owner.businessId,c))?.timezone ?? "UTC";
+      const employee = reached ?? await this.store.employee(owner,review.employeeId,c);
+      return employee && {...employee,appDoes:this.appDoes(decision,zone,people)};
     });
     if (ready(target) && target.work_session_id) {
       const {metric,unit,direction,target:amount,period} = review, note = decision.evidence?.choice?.note;
       await this.submitConversation(owner,target.id,target.work_session_id,[{type:"input_text",text:planPrefix+decision.lesson+"\n"+
-        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(review.image ? {imageId:review.image} : {}),...(note ? {ownerNote:note} : {})})}],
+        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(review.image ? {imageId:review.image} : {}),...(note ? {ownerNote:note} : {}),appDoes:target.appDoes})}],
         // An input key is good for a day and one session: a later repeat, or one after the work moved, tells them again.
         this.digest(JSON.stringify(["plan",owner,decision.id,decision.revision,target.work_session_id,new Date().toISOString().slice(0,10)])));
     }
@@ -4688,14 +4710,16 @@ export class Workforce {
     });
   }
 
-  async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal) {
+  /** The owner's answer to a plan outside its conversation. `later` takes the work that need not hold up that answer. */
+  async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal, later?:(work:Promise<unknown>)=>void, reported = 0) {
     const row = await this.withOwnerRead(owner,c=>this.store.knowledgeVersion(owner.businessId,ref,c,undefined,owner.userId));
     const review = row?.evidence?.review;
     if (!row || !review || row.role || row.kind !== "decision") throw missing();
     if (action === "accept" || action === "decline")
       return this.choosePlan(owner,review.employeeId,ref,action === "accept",
-        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),"work",goal,note?.trim() || undefined);
+        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),"work",goal,note?.trim() || undefined,later);
     if (goal) throw conflict();
+    if (action === "reply") return this.replyToPlan(owner,row,note?.trim() ?? "");
     const accepted = await this.withOwnerRead(owner,async c=>{
       const employee = await this.dispatchEmployee(c,owner,review.employeeId);
       const decision = (await this.currentEvidence(employee,c,[ref.id],action!=="retry")).get(ref.id);
@@ -4709,8 +4733,15 @@ export class Workforce {
       const found = await this.store.cafeKnowledge(owner.businessId,{ids:[id],reviewHistory:true,asOf:new Date().toISOString()},c);
       const prior = (Array.isArray(found) ? found : found.knowledge)[0];
       if (prior && (prior.author_id !== owner.userId || !prior.evidence?.implementation)) throw conflict();
-      if (prior?.evidence?.implementation?.adoption === action && prior.lesson === lesson) return prior;
-      // The owner can change their answer: the new one takes its place, and what it said before is kept.
+      const says = (saved?: CafeKnowledge) => saved?.evidence?.implementation?.adoption === action && saved.lesson === lesson;
+      // The owner can change their answer: the new one takes the place of the one they were shown (`reported`), and what it
+      // said before is kept. One that was saved already and arrives again never replaces an answer given after it.
+      if ((prior?.revision ?? 0) !== reported) {
+        const saved = await this.store.knowledgeVersion(owner.businessId,{id,revision:reported+1},c,undefined,owner.userId);
+        if (saved && says(saved)) return saved;
+        throw new AccessError(409,"You have given another answer to this since.");
+      }
+      if (prior && says(prior)) return prior;
       const value: CafeKnowledgeInput = {subject:decision.subject,topic:"Implementation",lesson,source:"Owner report",
         effectiveFrom:new Date().toISOString(),status:"confirmed",evidence:{basis:[ref],implementation:{decision:ref,adoption:action}}};
       const actor = {kind:"owner" as const,id:owner.userId};
@@ -4725,12 +4756,35 @@ export class Workforce {
     return accepted;
   }
 
-  /** Answers an employee's `prompt_user` call under the same authority as owner input. */
-  submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
-    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.agents.submitToolResult(sessionId, result, undefined, revalidate));
+  /** The owner wrote about a plan without deciding it. The words go to the employee whose plan it is, who changes it or asks
+   * again; until then it is with them, not with the owner. */
+  private async replyToPlan(owner: Owner, plan: CafeKnowledge, words: string) {
+    if (!words) throw new AccessError(400,"Write something to send.");
+    const ref = {id:plan.id,revision:plan.revision}, employeeId = plan.evidence!.review!.employeeId;
+    const employee = await this.withOwnerRead(owner,c=>this.dispatchEmployee(c,owner,employeeId));
+    if (!employee.work_session_id) throw new AccessError(409,"This employee has no work open. Write to them in their chat.");
+    await this.submitConversation(owner,employeeId,employee.work_session_id,[{type:"input_text",text:planReply+plan.lesson+"\n"+JSON.stringify({decision:ref,ownerWords:words})}],
+      this.digest(JSON.stringify(["plan-reply",owner,ref,employee.work_session_id,words])));
+    await this.settlePlanAsk(owner,employeeId,ref);
+    return plan;
+  }
+  /** A plan the owner has written about no longer waits for them, on any device. A changed plan is a new one to decide. */
+  private settlePlanAsk(owner: Owner, employeeId: string, ref: KnowledgeVersion) {
+    return this.withEmployeeRead(owner,employeeId,async (_employee,c)=>{
+      await this.store.settleOwnerQuestion(owner,employeeId,planAsk(ref),planAsk(ref),planAsk(ref),Date.now(),c);
+      await this.store.signalActivity(c,owner);
+    });
   }
 
-  /** Native MCP approvals carry a decision only. */
+  /** Answers an employee's `prompt_user` call under the same authority as owner input. */
+  submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
+    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.agents.submitToolResult(sessionId, result,
+      this.digest(JSON.stringify(["owner-answer", sessionId, result.callId, result.output])), revalidate));
+  }
+
+  /** Native MCP approvals carry a decision only, and OpenAI keeps no record of it to read back. So the decision is noted right
+   * before it is sent, with the receipt messages already use: when the same one arrives again and the request no longer
+   * waits, that note says it was this decision that settled it. */
   async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     if (requestId.startsWith("routine:")) throw new AccessError(409, "This routine request is answered from its conversation.");
     return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
@@ -4738,12 +4792,28 @@ export class Workforce {
       this.verifyNativeSession(owner, employee, session);
       // The provider's current required_actions is authoritative; never resolve
       // a stale approval or an approval belonging to a different native session.
+      const noted = (given: ApprovalDecision, retry: boolean) => this.store.admitInput(
+        this.digest(JSON.stringify(["owner-approval", sessionId, requestId, given])),
+        this.digest(JSON.stringify([owner.businessId, owner.userId, employeeId, sessionId, requestId, given])), retry);
       if (!session.required_actions.some(action => action.type === "mcp_approval_request" && action.request_id === requestId)) {
+        const sent: ApprovalDecision[] = [];
+        for (const given of ["approve", "deny", "cancel"] as const) if (await noted(given, true)) sent.push(given);
+        // Two different decisions were sent, or the work was stopped: nobody can say which one settled it.
+        if (sent.length === 1 && sent[0] === decision && !await this.stopped(sessionId)) return;
         throw new AccessError(409, "This approval is no longer waiting.");
       }
       await revalidate();
-      return this.agents.answerApproval(sessionId, requestId, decision, revalidate);
+      return this.agents.answerApproval(sessionId, requestId, decision, async () => {
+        await revalidate();
+        await noted(decision, false);
+      });
     });
+  }
+
+  /** Whether the conversation's latest work was stopped, which closes its requests without an answer. */
+  private async stopped(sessionId: string) {
+    for await (const turn of this.agents.turns(sessionId, "desc")) if (!turn.subagent_id) return turn.status === "cancelled";
+    return false;
   }
 
   private async submitOwnerInput<T>(owner: Owner, employeeId: string, sessionId: string,
@@ -5044,6 +5114,7 @@ export class Workforce {
     const input = z.object({ action: z.object({ type: z.string() }).passthrough(), callId: z.string().optional() }).safeParse(body);
     if (!input.success) throw new AccessError(400, "Invalid browser operation.");
     const { action, callId } = input.data;
+    const note = typeof action.note === "string" ? action.note.trim().slice(0, 4000) : undefined;
     return this.readConversation(owner, id, async (session, employee) => {
       // A conversation or the employee's Ongoing work: an unattended routine's request reaches the owner in Work.
       if (session.metadata.requester !== owner.userId || !["conversation", "work"].includes(session.metadata.kind) ||
@@ -5055,12 +5126,13 @@ export class Workforce {
       if(starting && (session.status!=="idle" || callId || session.required_actions?.length ||
           session.metadata.aicafe_hosted_parent))throw conflict();
       if (action.type === "reopen" && !callId) throw missing();
-      if ((callId || pending && ["allow", "release", "stop", "decline", "forget"].includes(action.type)) &&
+      if ((callId || pending && ["allow", "done", "release", "stop", "decline", "forget"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
         throw new AccessError(409, "This browser request has already changed.");
       let result: Record<string, unknown>;
-      if (action.type === "decline" && callId) {
-        result = { declined: true };
+      // Neither touches the computer. Done says what the owner did; it never lets a page send anything, which only Allow does.
+      if ((action.type === "decline" || action.type === "done") && callId) {
+        result = action.type === "done" ? { done: true } : { declined: true };
       } else {
         // A café without access does not start its computer; one that is on can still be handed back or turned off.
         const access = ["start", "reopen"].includes(action.type) ? (await this.store.cafeAccess(owner.businessId))?.state : "open";
@@ -5077,7 +5149,7 @@ export class Workforce {
           if (start.success) result = { ...result, restart: start.data.url };
         }
       }
-      if (pending?.type === "function_call" && (result.allowed || result.released || result.stopped || result.declined || result.forgotten)) {
+      if (pending?.type === "function_call" && (result.allowed || result.released || result.stopped || result.done || result.declined || result.forgotten)) {
         await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
           const fresh = await this.agents.session(id);
           this.verifyNativeSession(owner, current, fresh);
@@ -5086,7 +5158,7 @@ export class Workforce {
             a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
           await revalidate();
           await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
-            output: JSON.stringify({ status: result.allowed ? "allowed" : result.released ? "control_returned" : "cancelled" }) },
+            output: JSON.stringify(withNote({ status: result.allowed ? "allowed" : result.done ? "done" : result.released ? "control_returned" : "cancelled" }, note)) },
             this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
         });
       }
@@ -5475,9 +5547,10 @@ export class Workforce {
   }
 
   /** The owner answered or dismissed an authorized question: older copies stop waiting on every device. */
-  settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, call: Pick<OwnerPrompt, "call_id" | "arguments">) {
-    return this.withEmployeeRead(owner, employeeId, (_employee, connection) => this.store.settleOwnerQuestion(owner, employeeId,
+  async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, call: Pick<OwnerPrompt, "call_id" | "arguments">, output?: unknown) {
+    await this.withEmployeeRead(owner, employeeId, (_employee, connection) => this.store.settleOwnerQuestion(owner, employeeId,
       sessionId, call.call_id, questionKey(employeeId, call.arguments), Date.now(), connection));
+    for (const ref of plansWrittenAbout(call.arguments, output)) await this.settlePlanAsk(owner, employeeId, ref);
   }
 
   claimReminders(owner: Owner, calls: Parameters<WorkforceStore["claimReminders"]>[1]) {
@@ -5607,8 +5680,8 @@ export class Workforce {
       const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
       if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
       // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.
-      const team = who ? await people() : [], person = who ? whoActs({name:who},team) : undefined;
-      if (who && !person) throw new ToolFailure("who is not one person here: "+team.map(one=>one.name+" ("+one.role+")").join(", ")+". Give the full name of the one who does what doing says. For someone else, leave who out and name them in doing.");
+      const outside = !who || who.trim().toLowerCase() === "outside", team = outside ? [] : await people(), person = outside ? undefined : whoActs({name:who},team);
+      if (!outside && !person) throw new ToolFailure("who is not one person here: "+team.map(one=>one.name+" ("+one.role+")").join(", ")+". Give the full name of the one who does what doing says. When two people share it, name the one who answers for it. For someone who is not listed, use: outside, and name them in doing.");
       evidence.review = {...measure,...goal!,employeeId:employee.id,due:at,...(period ? {period} : {}),...(person ? {who:{id:person.id,name:person.name}} : {})};
     }
     if (outcome) {
@@ -5711,7 +5784,7 @@ export class Workforce {
     } : undefined;
     return {
       ...(desktopTools ? { desktop: desktopTools } : {}),
-      ...(history ? { presentationHistory: history, createImage: async ({ description, size, usePhotos, revises, piece }) => {
+      ...(history ? { presentationHistory: history, answersColleague: async () => answersColleague(this.agents.items((await boundSession!()).id, undefined, "desc")), createImage: async ({ description, size, usePhotos, revises, piece }) => {
         const employee = await current();
         const references: { data: Buffer; type: string }[] = [];
         if (revises) {

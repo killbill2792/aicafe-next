@@ -7,7 +7,7 @@ import {
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
+import { answersComputer, conversationEndpoint, keepSending, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -209,6 +209,9 @@ type State = {
   histories: Record<string, HistoryEntry>;
 };
 
+/** One answered card: whether it has left the screen, was saved, is taking long, or came back and why. */
+export type CardAnswer = { to?: string | undefined; left?: boolean; saved?: boolean; late?: boolean; returned?: string };
+
 export class RequestFailure extends Error {
   constructor(public readonly status: number, message: string, public readonly retryAfter?: string | null) {
     super(message);
@@ -290,12 +293,6 @@ export function reconciledAcknowledgements(
   return next.size === current.size ? current : next;
 }
 
-/** A decision can be answered only while its saved copy is confirmed: a copy that is behind (unreadable on the latest
- * refresh, or older than known native activity) may show a question the session has since settled. */
-export function canAnswer(decisions: Pick<Decisions, "unchecked" | "reconciling">, pending: PendingItem) {
-  return !decisions.unchecked.includes(pending.conversationId) && !decisions.reconciling.includes(pending.conversationId);
-}
-
 /** What may honestly be said about waiting decisions. Nothing is called clear, and no team is called
  * empty, unless every source was confirmed on the latest refresh. */
 export type DecisionSummary =
@@ -314,11 +311,6 @@ export type Coverage = "complete" | "refreshing" | "incomplete";
 export function decisionCoverage(decisions: Decisions, catalog: Certainty): Coverage {
   if (decisions.complete) return "complete";
   return !failed(catalog) && decisions.unchecked.length === 0 ? "refreshing" : "incomplete";
-}
-
-export function canAnswerDecision(conversationId: string, decisions: Decisions, catalog: Certainty) {
-  return catalog === "confirmed" && !decisions.unchecked.includes(conversationId)
-    && !decisions.reconciling.includes(conversationId);
 }
 
 /** `plans` are the proposals waiting for a yes: undefined while they are read, null when they could not be. */
@@ -700,9 +692,10 @@ function useWorkspaceState(account: Account) {
   const [employeeStatePending, setEmployeeStatePending] = useState<Record<string, "active" | "paused" | undefined>>({});
   const [seen, setSeen] = useState<Record<string, number>>(() => readLocal("aicafe:seen", {}));
 
-  const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> => {
-    const { json: body, ...rest } = init ?? {};
-    const response = await fetchAuthorized(path, {
+  const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown; answer?: boolean }): Promise<T> => {
+    // An answer of the owner's is sent until the app has it.
+    const { json: body, answer, ...rest } = init ?? {};
+    const response = await (answer ? keepSending(fetchAuthorized) : fetchAuthorized)(path, {
       ...rest,
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
     });
@@ -971,7 +964,7 @@ function useWorkspaceState(account: Account) {
     histories.current.invalidateCatalog();
     setState((s) => ({ ...s, catalog: s.catalog === "confirmed" ? "refreshing" : s.catalog,
       superseded: histories.current.superseded().filter((cid) => s.conversations.some((c) => c.id === cid)) }));
-    void load();
+    return load();
   }, [load]);
 
   /** After the owner changes something, the catalog is refreshing until a read that began afterwards. */
@@ -999,14 +992,27 @@ function useWorkspaceState(account: Account) {
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
+  // What the owner answered on a card, by the card's key. It is kept here because an answer goes on being sent while they
+  // look at another page, where the same card must not ask again.
+  const [answers, setAnswers] = useState<ReadonlyMap<string, CardAnswer>>(new Map());
+  const markAnswer = useCallback((key: string, change: Partial<CardAnswer> | null, start = false) => setAnswers(current => {
+    const known = current.get(key);
+    if (!known && !(start && change)) return current;
+    const next = new Map(current);
+    if (change) next.set(key, start ? change : { ...known, ...change });
+    else next.delete(key);
+    return next;
+  }), []);
+
+  // The server checks every answer against the live session, so one can be given while the lists here are still being read.
+  // Refused, the lists are read first: a decision that no longer waits is gone, any other comes back as it stands now.
   /** Answers a `prompt_user` call outside its conversation (Home), as the call's native tool result. */
   const respond = useCallback(async (conversationId: string, call: { call_id: string; turn_id: string; arguments?: unknown }, output: unknown) => {
-    if (histories.current.catalogSuperseded() || histories.current.superseded().includes(conversationId)
-      || !canAnswerDecision(conversationId, decisions, state.catalog)) {
-      throw new Error("Refresh this decision before answering.");
-    }
     const response = await postNativeToolResult(fetchAuthorized, conversationEndpoint(conversationId), call.call_id, call, output);
-    if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
+    if (!response.ok) {
+      await invalidate(conversationId);
+      throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
+    }
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
     const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;
@@ -1015,8 +1021,27 @@ function useWorkspaceState(account: Account) {
       const same = state.questions.find(q => q.conversationId === conversationId && q.callId === call.call_id)?.same;
       setAnswered(current => ({ ...current, [key]: at, ...(same ? { [same]: at } : {}) }));
     }
-    invalidate(conversationId);
-  }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations, state.questions]);
+    void invalidate(conversationId);
+  }, [invalidate, fetchAuthorized, state.conversations, state.questions]);
+
+  /** Answers a waiting approval outside its conversation, and says what came of it. */
+  const decide = useCallback(async (conversationId: string, approval: ConversationApproval, response: { approved?: boolean; reason?: string; text?: string }) => {
+    const result = await postApproval(fetchAuthorized, conversationEndpoint(conversationId), approval.id, response)
+      .catch(async (error: unknown) => { await invalidate(conversationId); throw error; });
+    setAcknowledged((current) => new Set(current).add(pendingKey({ conversationId, employeeId: "", kind: "approval", approval })));
+    void invalidate(conversationId);
+    return result;
+  }, [invalidate, fetchAuthorized]);
+  /** The café computer as one conversation's waiting request sees it. A choice that ends the request takes it off the list. */
+  const computer = useCallback(async (conversationId: string, approval: ConversationApproval, action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
+    const result = await postComputer(fetchAuthorized, conversationEndpoint(conversationId), action, callId, signal)
+      .catch(async (error: unknown) => { if (answersComputer(action)) await invalidate(conversationId); throw error; });
+    if (answersComputer(action) || ["release", "stop"].includes(String(action.type))) {
+      setAcknowledged((current) => new Set(current).add(pendingKey({ conversationId, employeeId: "", kind: "approval", approval })));
+      invalidate(conversationId);
+    }
+    return result;
+  }, [fetchAuthorized, invalidate]);
 
   const remind = useCallback(async (calls: ReminderClaim[]) => {
     const response = await fetchAuthorized(conversationEndpoint("question-reminders"), {
@@ -1130,7 +1155,7 @@ function useWorkspaceState(account: Account) {
     ? state.recordedQuestions?.filter(q => state.employees.some(e => e.id === q.employeeId && e.state === "active")) ?? [] : [];
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, decide, computer, answers, markAnswer, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

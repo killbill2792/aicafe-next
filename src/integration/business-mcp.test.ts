@@ -150,11 +150,11 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["edit_widget"]));
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["preview_widget"]));
       const saved: AgentSessionItem[] = [];
-      let historyReads=0;
+      let historyReads=0, toColleague=false;
       const scoped = new Client({name:"scoped-native-presentation",version:"1.0.0"});
       await scoped.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {fetch: async (url, options)=>{
         const request=new Request(url,options);
-        return request.method==="POST"?serveBusinessMcp(request,{...tools,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
+        return request.method==="POST"?serveBusinessMcp(request,{...tools,answersColleague:async()=>toColleague,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
       }}));
       try {
         expect((await scoped.listTools()).tools.map(t=>t.name)).toContain("edit_widget");
@@ -164,6 +164,12 @@ describe("business MCP over the official HTTP transport", () => {
         expect(await scoped.callTool({name:"read_me",arguments:{modules:["spec"]}})).toMatchObject({content:[{type:"text",text:await native.read_me.execute({modules:["spec"]})}]});
         expect(await scoped.callTool({name:"render_chart",arguments:chart})).toMatchObject({content:[{type:"text",text:JSON.stringify(await native.render_chart.execute(chart))}]});
         expect(historyReads).toBe(0);
+        // While a colleague waits for the employee's words, nothing is drawn: the owner is not in that exchange.
+        toColleague=true;
+        for (const [name,args] of [["render_spec",spec],["render_chart",chart],["show_widget",widget]] as const)
+          expect(await scoped.callTool({name,arguments:args})).toMatchObject({content:[{type:"text",text:expect.stringContaining("Reply with message_coworker")}]});
+        expect(await scoped.callTool({name:"read_me",arguments:{modules:["spec"]}})).not.toMatchObject({content:[{text:expect.stringContaining("message_coworker")}]});
+        toColleague=false; historyReads=0;
         const call=async(name:string,args:Record<string,unknown>)=>{
           const output=await scoped.callTool({name,arguments:args});
           saved.push({type:"mcp_call",server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify(output),error:null} as AgentSessionItem);
@@ -736,6 +742,13 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+  // Saying it is done answers the request without giving any page permission to send.
+  control.mockClear();
+  await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "done" } })).rejects.toThrow();
+  expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "done" } })).toEqual({ done: true });
+  expect(control).not.toHaveBeenCalled();
+  expect(submitToolResult).toHaveBeenLastCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function));
 });
 
 // OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it
@@ -780,7 +793,7 @@ it("refuses a field a form does not have and names it, instead of saving the res
   const id = "00000000-0000-4000-8000-000000000001";
   const note = { subject: "Counter sign", topic: "Sales", lesson: "Sam puts up the sign", source: "Owner", effectiveFrom: "2026-12-24", kind: "decision" };
   const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", effectiveFrom: "2026-12-24", problem: "No samosas were sold", aim: "Sell",
-    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales" };
+    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam" };
   try {
     // An employee who fills in a plan's goal on the form for notes hears that it is not there, so the goal is never lost unsaid.
     for (const [name, input, field] of [
@@ -788,6 +801,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
       ["revise_cafe_knowledge", { id, revision: 1, replacement: { ...note, review: {} } }, "review"],
       ["propose_plan", { ...plan, direction: "at_least", budget: 5 }, "budget"],
       ["propose_plan", plan, "direction"],
+      // Somebody is always named, or said to be from outside, so an approved plan never tells nobody.
+      ["propose_plan", { ...plan, direction: "at_least", who: undefined }, "who"],
       // The app writes the goal from its pieces: a whole sentence has no field that takes it.
       ["propose_plan", { ...plan, direction: "at_least", goal: "Sell at least 1 samosa on POS business date 20261224" }, "goal"],
       ["cafe_knowledge", { search: "sign", kind: "playbook" }, "kind"],

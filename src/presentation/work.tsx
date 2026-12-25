@@ -2,9 +2,9 @@
 
 import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
-import { noteFirst, yesOrNo } from "../application/conversation-contract";
-import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
+import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { CardPlaceContext } from "./decision-card";
+import { NeedsYou, PlanReview, StillSending, useNeeds } from "./needs-you";
 import { PlanFacts } from "./rich";
 import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -19,10 +19,9 @@ export function useWorkRows() {
   const nav = useNav();
   const rows: Row[] = [];
   const { actionable, paused: pausedDecisions } = data.decisions;
-  for (const p of [...actionable, ...pausedDecisions]) {
-    const paused = pausedDecisions.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
-    const why = paused ? `Waiting · ${paused.name} is paused`
-      : p.kind === "approval" ? "Waiting for your approval to continue" : "Waiting for your answer";
+  // What the owner can answer now is a card (NeedsYou). A paused employee's waits, and says so.
+  for (const p of pausedDecisions) {
+    const why = `Waiting · ${data.employees.find((e) => e.id === p.employeeId)?.name ?? "This employee"} is paused`;
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
   // Work spans employees and session types; the shared catalog order is not recency.
@@ -169,61 +168,6 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;fol
   });
 }
 
-/** One plan the owner can decide or report on, the same on Home and in Work. Assistant UI's own approval controls save a
- * tap at once, with an optional note, and open again if it could not be saved. */
-export function PlanReview({entry, refresh, within}: {entry:ReviewEntry; refresh:()=>void; within?:"stack"|"record"}) {
-  const {request, employees} = useWorkspace();
-  const {toast} = useNav();
-  const [amount,setAmount] = useState(entry.goal ? String(entry.goal.target) : "");
-  const [direction,setDirection] = useState<string>(entry.direction ?? "");
-  const [from,setFrom] = useState(entry.period?.from ?? "");
-  const [through,setThrough] = useState(entry.period?.through ?? "");
-  const name = employees.find(e=>e.id===entry.employeeId)?.name ?? "Your team";
-  const passed = entry.state === "Dates have passed", deciding = entry.actions.includes("accept"), pending = !!entry.goal;
-  const changed = pending && (amount !== String(entry.goal!.target) || direction !== (entry.direction ?? "") ||
-    from !== (entry.period?.from ?? "") || through !== (entry.period?.through ?? ""));
-  async function act(action: PlanAction, note?: string) {
-    const goal = changed && action === "accept" ? {direction,target:Number(amount),period:{from,through}} : undefined;
-    if (goal && (!direction || !amount.trim() || !Number.isFinite(goal.target) || !from || !through || from>through))
-      throw new Error("Choose a goal, and the first and last day in order.");
-    if (passed && action === "accept" && !goal) throw new Error("Choose new dates first.");
-    try {
-      await request(workspaceEndpoints.plan,{method:"POST",json:{id:entry.id, revision:entry.revision, action, goal, note:note?.trim() || undefined}});
-      toast(action === "accept" ? "Approved. "+name+" is on it." : action === "decline" ? "Declined" : action === "retry" ? "The check is set up" : "Saved");
-    } finally { refresh(); }
-  }
-  const controls = (id: string, options: ReturnType<typeof yesOrNo>, yes: PlanAction, no: PlanAction, prompt?: string) =>
-    <ToolFallback.Approval key={id} status={{type:"requires-action",reason:"tool-calls"}} approval={{id, prompt, options, allowFreeform:true}}
-      respondToApproval={response => act("optionId" in response && response.optionId === yes ? yes : no, "text" in response ? response.text : undefined)} />;
-  const answer = entry.actions.includes("observed") && controls("done:"+entry.id+entry.revision+entry.adoption, yesOrNo("observed",["Yes, it was done","No"]), "observed", "unimplemented");
-  return <section className={within ? "plan-review" : "owner-request plan-review"} aria-label={entry.doing}>
-    {!within && <p className="owner-ask">{pending ? name+" suggests a plan" : name+" checked a plan"}</p>}
-    {within !== "record" && <PlanFacts plan={entry} />}
-    {pending && !deciding && <p role="status">{entry.state}</p>}
-    {deciding && <>
-      <details open={passed || undefined}>
-        <summary>{passed ? "The dates have passed. Choose new ones" : "Change the goal or dates"}</summary>
-        <fieldset className="review-goal">
-          <label>Goal is<select className="input" value={direction} onChange={event=>setDirection(event.target.value)}>
-            <option value="">Choose…</option><option value="at_least">At least</option><option value="at_most">At most</option>
-          </select></label>
-          <label>Number ({entry.goal?.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
-          <label>First day<input className="input" type="date" value={from} onChange={event=>setFrom(event.target.value)} /></label>
-          <label>Last day<input className="input" type="date" min={from || undefined} value={through} onChange={event=>setThrough(event.target.value)} /></label>
-        </fieldset>
-      </details>
-      {controls("plan:"+entry.id+entry.revision, yesOrNo("accept"), "accept", "decline", noteFirst)}
-    </>}
-    {entry.actions.includes("retry") && <button className="btn" onClick={()=>act("retry").catch((error: unknown)=>toast(error instanceof Error ? error.message : "That wasn’t saved. Try again."))}>Set up the check again</button>}
-    {answer && (entry.adoption === "unknown" ? <><p className="owner-title">Did you put this plan in place?</p>{answer}</>
-      : <details><summary>Change this answer</summary><p>Was this plan put in place?</p>{answer}</details>)}
-  </section>;
-}
-
-/** What waits for the owner among plans: those to approve, and those checked without anyone saying they were done. */
-export const plansToDecide = (brief: Brief | null | undefined) => ({
-  proposals: (brief?.plans ?? []).filter(plan => plan.actions.includes("accept")), asks: (brief?.entries ?? []).filter(entry => entry.ask) });
-
 function DailySummary({reviews}:{reviews:ReviewEntry[]}){
   const attention=reviews.filter(r=>r.ask || r.needsSource || r.actions.includes("retry") || r.deliveries.some(d=>d.state==="unknown"));
   const results=reviews.filter(r=>r.result && !r.ask);
@@ -259,7 +203,8 @@ export function Work() {
   const nav = useNav();
   const [filter, setFilter] = useState<string>("all");
   const {brief,refresh} = useBrief();
-  const plans = brief?.plans?.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
+  const waiting = useNeeds(brief), needs = waiting.needs.filter(need => filter === "all" || need.employeeId === filter);
+  const plans = brief?.plans?.filter(entry => (filter === "all" || entry.employeeId === filter) && !waiting.plans.includes(entry)) ?? [];
   const reviews = brief?.entries.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const byDay = Map.groupBy(reviews,entry=>entry.day);
   const delivered=new Map((filter==="all"?brief?.daily??[]:[]).map(d=>[d.day,d]));
@@ -281,7 +226,7 @@ export function Work() {
   ].filter(Boolean);
   // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.
   const confirmed = notices.length === 0 && data.catalog === "confirmed" && data.decisions.complete;
-  const groups: Array<[Row["s"], string]> = [["needs", "Needs you"], ["progress", "In progress"], ["routine", "Routines"], ["done", "Recent activity"], ["paused", "Paused routines"]];
+  const groups: Array<[Row["s"], string]> = [["needs", "Waiting for a paused employee"], ["progress", "Working now"], ["routine", "Regular work"], ["done", "Finished"], ["paused", "Paused"]];
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
       <div className="mgmt-h"><h1>Work</h1><p>Everything your team is doing on its own, including routines they set up themselves. Pause or change any of it.</p></div>
@@ -303,9 +248,17 @@ export function Work() {
           <button className="btn" onClick={()=>nav.go({name:"thread",id:h.session})}>Open the work</button>
           <ShareSource handoff={h} refresh={refresh}/>
         </section>)}
-      {brief && plans.length > 0 && <section aria-label="Plans to approve">
-        <h2 className="group-h">Plans to approve</h2>
-        {plans.map(entry=><PlanReview key={entry.id+entry.revision} entry={entry} refresh={refresh} />)}
+      <NeedsYou needs={needs} refresh={refresh} list />
+      <StillSending />
+      {plans.length > 0 && <section aria-label="Plans">
+        <h2 className="group-h">Plans</h2>
+        <ul className="row-list review-list">{plans.map(entry=>{
+          const employee=data.employees.find(e=>e.id===entry.employeeId);
+          return <li key={entry.id+entry.revision}><details>
+            <summary><b>{entry.doing}</b> · {entry.actions.includes("accept") ? "With "+(employee?.name ?? "your team") : entry.state}</summary>
+            <CardPlaceContext.Provider value={{employee}}><PlanReview entry={entry} refresh={refresh}/></CardPlaceContext.Provider>
+          </details></li>;
+        })}</ul>
       </section>}
       {brief && days.map(day => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
@@ -323,7 +276,7 @@ export function Work() {
                 </summary>
                 <PlanFacts plan={entry} />
                 {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "We couldn’t confirm this was sent" : receipt.state === "sent" ? "Sent" : "Not sent"}</p>{!receipt.post && receipt.metrics && <p>{receipt.metrics}</p>}{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
-                {entry.actions.length > 0 && <PlanReview key={entry.revision+entry.adoption} entry={entry} refresh={refresh} within="record"/>}
+                {entry.actions.length > 0 && <CardPlaceContext.Provider value={{employee:data.employees.find(e=>e.id===entry.employeeId)}}><PlanReview key={entry.revision+entry.adoption} entry={entry} refresh={refresh} record/></CardPlaceContext.Provider>}
                 <RecordResult item={entry} brief={brief} refresh={refresh}/>
                 {entry.needsSource && <CheckSource employeeId={entry.employeeId}/>}
               </details>
@@ -344,7 +297,7 @@ export function Work() {
           })}</ul>
         </section>
       )}
-      {data.loaded && !rows.length && brief && !days.length && !plans.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
+      {data.loaded && !rows.length && brief && !days.length && !plans.length && !needs.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);
         if (!list.length) return null;

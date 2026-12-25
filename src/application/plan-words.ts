@@ -22,6 +22,13 @@ export function figure(amount: number, unit: string) {
   return number + " " + (Math.abs(amount) === 1 ? singular(said) : said);
 }
 
+/** The same amount for a card: the number large, and its unit, with what it is measured against, small beside it. */
+export function cardFigure(amount: number, unit: string, beside: "at_least" | "at_most" | number) {
+  const words = figure(amount, unit), at = words.indexOf(" "), value = at < 0 ? words : words.slice(0, at), rest = at < 0 ? "" : words.slice(at + 1);
+  return { value, note: typeof beside === "number" ? [rest, "goal was " + figure(beside, unit).split(" ")[0]].filter(Boolean).join(", ")
+    : [rest, beside === "at_least" ? "or more" : "or less"].filter(Boolean).join(" ") };
+}
+
 /** A goal from the pieces an employee gives, such as "Sell", 20 and "samosas before noon", and the short name of what is
  * counted. The app writes the sentence, so no date, source or record number ends up in the middle of it. */
 export function goalOf({ aim, direction, target, unit }: { aim: string; direction: "at_least" | "at_most"; target: number; unit: string }) {

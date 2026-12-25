@@ -123,10 +123,16 @@ export function AvatarDefs() {
   );
 }
 
-export function Mark({ id, appearance, family, size = 28, state = "idle", status, halo }: {
-  id: string; appearance?: Appearance; family?: AvatarFamily; size?: number; state?: AvatarState; status?: boolean; halo?: boolean;
+/** A mouth for the moment an employee speaks: the hole of a ring, or just under the eyes. */
+function mouth(k: AvatarKind, kindId: string) {
+  const ring = kindId === "donut" || kindId === "bagel", [[x1, y1], [x2, y2]] = k.e;
+  return <ellipse className="mouth" cx={ring ? 32 : (x1 + x2) / 2} cy={ring ? 32.8 : Math.max(y1, y2) + 9} rx={ring ? 6.6 : 3} ry={ring ? 6 : 2.7} fill={ring ? DARK_EYE : k.eye} />;
+}
+
+export function Mark({ id, appearance, family, size = 28, state = "idle", status, halo, speaks }: {
+  id: string; appearance?: Appearance; family?: AvatarFamily; size?: number; state?: AvatarState; status?: boolean; halo?: boolean; speaks?: boolean;
 }) {
-  const { kind: k, fill, accent } = resolveLook(id, appearance, family);
+  const { kindId, kind: k, fill, accent } = resolveLook(id, appearance, family);
   const delay = (hash(id) % 40) / 10;
   const style = { width: size, height: size, "--hue": accent, "--blink-delay": `-${delay}s` } as CSSProperties;
   return (
@@ -140,7 +146,7 @@ export function Mark({ id, appearance, family, size = 28, state = "idle", status
               <circle cx={k.sp[0] + k.sp[2] + 2.4} cy={k.sp[1] + (k.sp[4] < 0 ? -1.6 : 1.6)} r="1.15" fill="#fff" opacity=".7" />
             </g>
           )}
-          {eyeSet(k)}
+          {eyeSet(k)}{speaks && mouth(k, kindId)}
         </g>
       </svg>
       {status ? <i className={"st " + state} /> : null}
