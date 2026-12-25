@@ -16,9 +16,9 @@ export type View =
 
 export type Panel =
   | { kind: "computer"; conversationId: string; expanded?: boolean; take?: number }
-  | { kind: "document"; title: string; byline?: string; markdown: string; plainText?: boolean; expanded?: boolean }
-  /** A draft the owner and an employee revise together. The conversation holds its state and draws it into `host`. */
-  | { kind: "draft"; id: string; title: string; byline?: string; expanded?: boolean; host?: HTMLElement | null }
+  | { kind: "document"; title: string; byline?: string; markdown: string; plainText?: boolean; readOnly?: boolean; expanded?: boolean }
+  /** A draft the owner and an employee revise together. `id` is the draft's own, the same for every version. */
+  | { kind: "draft"; id: string; title: string; byline?: string; expanded?: boolean }
   | { kind: "file"; conversationId: string; artifactId: string; name: string }
   | { kind: "routine"; employeeId: string; routineId: string }
   | { kind: "connection"; id: string };

@@ -1,8 +1,7 @@
 "use client";
 
-import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, type Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
-import { cloneElement, Component, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, unstable_useInteractableState, useAuiState, type Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
+import { cloneElement, Component, isValidElement, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { BrowserControl, ComputerPart, type ComputerAccess, type View } from "./live-browser";
@@ -22,7 +21,7 @@ import {
 import { checkedChart, chartTool, documentComponent, documentDraftTool, verdictComponent } from "../application/generative-ui";
 import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
-import { useNav } from "./ui";
+import { useNav, type Panel } from "./ui";
 import { namesPlan, planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
@@ -46,27 +45,40 @@ function DocumentLink({ title, byline, markdown, open }: { title?: string; bylin
   );
 }
 
+type DocumentDraft = { title: string; byline?: string; markdown: string };
+
 /** A draft both sides revise: a link in the conversation, opened beside it like any other document. */
-function DraftDocument({ id: draft, state, setState, version, streaming }: Unstable_InteractableToolRenderProps<{ title: string; byline?: string; markdown: string }>) {
+function DraftDocument({ id, state, version }: Unstable_InteractableToolRenderProps<DocumentDraft>) {
   const nav = useNav();
-  const part = useId();
-  const readOnly = streaming || (version ? !version.isLatest : false);
-  // An open draft follows its newest version, wherever in the conversation that was written. An older one is opened as itself.
-  const id = readOnly ? part : draft;
-  const shown = readOnly && version ? version.state : state;
+  // An older version opens as it was written; anything else opens the draft itself, which stays current.
+  const older = version && !version.isLatest ? version : undefined;
+  const shown = older?.state ?? state;
   const title = shown.title || "Document";
-  const panel = nav.panel?.kind === "draft" && nav.panel.id === id ? nav.panel : undefined;
-  // The panel shows this draft's own state, so it closes with the conversation that holds it.
-  const close = useRef<() => void>(undefined);
-  close.current = panel ? () => nav.openPanel(null) : undefined;
-  useEffect(() => () => close.current?.(), []);
-  useEffect(() => { if (panel && panel.title !== title) nav.openPanel({ ...panel, title }); }, [panel, title]); // eslint-disable-line react-hooks/exhaustive-deps
   return <>
-    <DocumentLink title={title} byline={shown.byline} open={() => nav.openPanel({ kind: "draft", id, title, byline: shown.byline })} />
-    {version && !version.isLatest && <button className="chip-btn" onClick={version.restore}>Restore this version</button>}
-    {panel?.host && createPortal(<DocumentWorkspace title={title} byline={shown.byline} markdown={shown.markdown ?? ""} readOnly={readOnly}
-      {...(!readOnly ? { onDraftChange: (markdown: string) => setState(previous => ({ ...previous, markdown })) } : {})}/>, panel.host)}
+    <DocumentLink title={title} byline={shown.byline} open={() => nav.openPanel(older
+      ? { kind: "document", title, byline: shown.byline, markdown: shown.markdown ?? "", readOnly: true } : { kind: "draft", id, title, byline: shown.byline })} />
+    {older && <button className="chip-btn" onClick={older.restore}>Restore this version</button>}
   </>;
+}
+
+/** The open draft reads Assistant UI's own state for it, whichever message wrote the newest version. */
+export function DraftPanel({ panel }: { panel: Extract<Panel, { kind: "draft" }> }) {
+  const { openPanel } = useNav();
+  const [saved, { setState }] = unstable_useInteractableState<DocumentDraft>(panel.id);
+  // The state is registered once the draft is written; until then the call that creates it holds the text.
+  const written = useAuiState(s => {
+    for (const message of s.thread.messages) for (const part of message.content)
+      if (part.type === "tool-call" && part.toolCallId === panel.id) return part.args;
+    return undefined;
+  }) as DocumentDraft | undefined;
+  const shown = saved ?? written, title = shown?.title || "Document", byline = shown?.byline;
+  useEffect(() => {
+    // The draft belongs to its conversation, and closes with it.
+    if (!shown) openPanel(null);
+    else if (panel.title !== title || panel.byline !== byline) openPanel({ ...panel, title, byline });
+  }, [shown, panel, title, byline, openPanel]);
+  return shown ? <DocumentWorkspace title={title} byline={byline} markdown={shown.markdown ?? ""} readOnly={!saved}
+    onDraftChange={markdown => setState(previous => ({ ...previous, markdown }))} /> : null;
 }
 
 /**

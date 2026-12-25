@@ -35161,7 +35161,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6ac82f9d0f4facc66a034231e4e799d55d83061977808dfc6644622cf811c93e",
-          "after": "713ba7e3e746bb6002f50b19157a4456f7d3748e6100a2ff3b5d4395a74b74f5",
+          "after": "54a4afc22409323c4ebe94d4cfe92e1af476c55318dc406afcbad006b9868525",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -35425,7 +35425,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0555b7bb37ef1a32ff221b1c5d6db37854acebee4f3e28936b379c256febf4fd",
-          "after": "8f51b792fdf6bb000e137cd83a9dc8cd6c997aad039e708e1d39c34d0eda908c",
+          "after": "b57bb73c1d9f14d6cc5711bae2c6e734d990ebf9ccd2b5b62dafcd3d74754a22",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -35433,7 +35433,7 @@
         {
           "id": "artifact:src/presentation/ui.tsx",
           "before": "d1be1f5d27edb7f365dffac9d8ef97c81661974487891c7d7e0d94c9c829256a",
-          "after": "1ef6563a8dd0c90ad6afec941ad3d436003ed18bc7906c0fd7915821720128da",
+          "after": "0cc31af206a779a7a76017474129dbc71a72103cf6be89b52c44f70efdc1ea8a",
           "locations": [
             "src/presentation/ui.tsx"
           ]
@@ -35481,7 +35481,7 @@
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "ea60c0f53ad7b9cdad534689a406252d301b4fceff8b51168634b594e36f816f",
-          "after": "5c89d32037be9bbb0dceb81024ff36137ebf7f0aa619095d1500cbe5bd097404",
+          "after": "9d1d859dec554c0d04bac90eabc60b08cf2074ac66d639eae41bbad5b7e01e9a",
           "locations": [
             "src/presentation/workspace.tsx"
           ]
@@ -35736,18 +35736,6 @@
           ]
         },
         {
-          "id": "external-interface:presentation:react-dom",
-          "before": "a944c548eb221e14776102a0946c17e6f4a2bc8db30483e0211964dc02421e46",
-          "after": "e21d88f58ab893fc846ed302a9c36e979ec8b97353acf61cc0a5a4cb565a1bc6",
-          "locations": [
-            "src/presentation/assistant-ui/elements/image.tsx",
-            "src/presentation/assistant-ui/elements/media-player.tsx",
-            "src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
-            "src/presentation/rich.tsx",
-            "src/presentation/thread.tsx"
-          ]
-        },
-        {
           "id": "native-capability-candidate:src/presentation/workspace-data.tsx",
           "before": "1d1a00d3f78ff28ed2a64342f633e168b9e765705e7dd34b3f6527808f607e22",
           "after": "b2c7c704ea79204e2f03d56a040ee48ecad72336eccb200bd904b6ebb7ba48cf",
@@ -35806,7 +35794,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "92d5aa54d14e1d0c522c1d7d6574d606738ada45ad5710b6c9a1184e6c728314",
-          "after": "0467594fa30b2e00e98ed054fa10c3ef2f61da3b7a155c0a39c9867c47387d2f",
+          "after": "fe0aaa44796e4b5477d56b8a278747481e9883f911b0cf1eb52179242534b059",
           "locations": [
             "src/presentation/workspace.tsx"
           ]

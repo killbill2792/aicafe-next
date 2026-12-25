@@ -9,7 +9,7 @@ import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
-import { Markdown } from "./rich";
+import { DraftPanel, Markdown } from "./rich";
 import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { TeamMeeting } from "./meeting";
@@ -430,8 +430,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               {(panel.kind === "computer" || panel.kind === "document" || panel.kind === "draft") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
-            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
-            {panel.kind === "draft" && <div key={panel.id} className="contents" ref={host => { if (host && panel.host !== host) setPanel({ ...panel, host }); }} />}
+            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} readOnly={panel.readOnly} />}
+            {panel.kind === "draft" && <DraftPanel key={panel.id} panel={panel} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} />}

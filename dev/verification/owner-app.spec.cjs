@@ -2720,14 +2720,20 @@ test("native Interactables document: create, owner edit, employee update, reload
   await composer.press("Enter");
   await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   const created=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
+  let written;const writing=new Promise(resolve=>{written=resolve;});
+  await page.route("**/tool-results",async route=>{await writing;await route.continue();});
   await composer.fill("Fixture editable document");
   await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeEnabled();
   await composer.press("Enter");
-  expect((await created).status()).toBe(202);
-  // The draft is a link in the conversation, and opens beside it.
+  // The draft is a link in the conversation, and opens beside it while it is still being written.
   const link=name=>page.locator(".artifact-chip").filter({hasText:name}).last();
   await link("Fixture stock draft").click();
   const draft=page.locator(".document-workspace").filter({hasText:"Fixture stock draft"});
+  await expect(draft.getByText("First version",{exact:true})).toBeVisible();
+  await expect(draft.getByRole("button",{name:"Edit draft"})).toBeDisabled();
+  written();
+  expect((await created).status()).toBe(202);
+  // Once written, the document that is already open can be edited.
   await draft.getByRole("button",{name:"Edit draft"}).click();
   // A long document scrolls to its end inside the panel, by the owner's own wheel.
   await draft.getByRole("textbox",{name:"Edit document draft"}).fill(Array.from({length:80},(_,i)=>"Step "+(i+1)).join("\n\n"));
