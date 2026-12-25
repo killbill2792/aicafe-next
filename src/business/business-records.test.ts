@@ -1373,6 +1373,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const kept = await propose(1,coming,ahead) as {effective_from:string};
       expect(new Date(kept.effective_from).getTime()).toBeLessThanOrEqual(Date.now());
       expect(await propose(1,coming,ahead)).toMatchObject({id:coming,revision:1});
+      // Changed, and the changed one sent again.
+      const changed = {...ahead,revision:1,doing:"Put a sign by the door"};
+      expect(await propose(1,coming,changed)).toMatchObject({id:coming,revision:2});
+      expect(await propose(1,coming,changed)).toMatchObject({id:coming,revision:2});
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,coming]);
       // The goal's words are the employee's: what is counted can itself be about a day.
       expect(await propose(1,randomUUID(),{...order,unit:"pairs per business day"})).toMatchObject({evidence:{review:{unit:"pairs per business day"}}});

@@ -35,14 +35,14 @@ describe("a plan in the owner's words", () => {
     expect(foundWords({ ...goalOf({ aim: "Sell", direction: "at_least", target: 20, unit: "samosas" }), direction: "at_least", target: 30, unit: "samosas" }, 24)).toBe("Found 24 samosas. Goal: Sell at least 30 samosas.");
   });
   it("says the plan's days once, however the employee wrote what is counted", () => {
-    const unit = (words: string, from: string, through = from) => goalOf({ aim: "Sell", direction: "at_least", target: 4, unit: words, period: { from, through } }).unit;
-    for (const words of ["samosas on Dec 25", "samosas on Friday, December 25, 2026", "samosas on Fri, Dec 25th"]) expect(unit(words, "2026-12-25")).toBe("samosas");
-    expect(unit("samosas from Dec 24 to Dec 28", "2026-12-24", "2026-12-28")).toBe("samosas");
-    expect(unit("samosas across December 24–28", "2026-12-24", "2026-12-28")).toBe("samosas");
-    // Anything that is not exactly those days says something of its own.
-    for (const words of ["samosas before noon", "samosas on Fridays", "samosas on Friday", "samosas on Dec 26", "samosas between 2 and 4 PM", "guests of May", "samosas on shelf 25", "orders from Dec 25 catering"])
-      expect(unit(words, "2026-12-25")).toBe(words);
-    expect(unit("samosas on Dec 25", "2026-12-25", "2026-12-28")).toBe("samosas on Dec 25");
+    const read = (unit: string, from: string, through = from) => goalWords({ ...goalOf({ aim: "Sell", direction: "at_least", target: 4, unit }), direction: "at_least", target: 4, unit, period: { from, through } }, zone);
+    for (const unit of ["samosas on Dec 25", "samosas on Friday, December 25, 2026", "samosas on Fri, Dec 25th", "samosas on 2026-12-25"]) expect(read(unit, "2026-12-25")).toBe("Sell at least 4 samosas on Fri, Dec 25");
+    for (const unit of ["samosas from Dec 24 to Dec 28", "samosas across December 24–28"]) expect(read(unit, "2026-12-24", "2026-12-28")).toBe("Sell at least 4 samosas from Thu, Dec 24 to Mon, Dec 28");
+    // Anything that is not exactly those days says something of its own, and stays.
+    for (const unit of ["samosas before noon", "samosas on Fridays", "samosas on Dec 26", "samosas on Dec 25, 2027", "samosas on Thu, Dec 25", "samosas between 2 and 4 PM", "samosas on Dec 25 before noon"])
+      expect(read(unit, "2026-12-25")).toBe("Sell at least 4 " + unit + " on Fri, Dec 25");
+    // The saved measure keeps the employee's words.
+    expect(goalOf({ aim: "Sell", direction: "at_least", target: 4, unit: "samosas on Dec 25" })).toMatchObject({ goal: "Sell at least 4 samosas on Dec 25" });
   });
   it("always says who does it, whatever words the plan uses", () => {
     const rows = (who: ReviewEntry["who"], doing: string) => Object.fromEntries(planRows({ who, doing } as ReviewEntry));

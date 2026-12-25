@@ -3790,14 +3790,14 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
 test("the owner's own words about a plan go to its employee and decide nothing; the app resends what failed, and only a refusal brings the card back", async ({ page }, testInfo) => {
   let known; const luna = new Promise(resolve => { known = resolve; });
   const actions = [], settled = [], key = "plan:" + shelfPlan.id + "/1";
-  let failing = true, refused = false, replied = false;
+  let failing = true, refused = false, status = "in_progress";
   const work = (catalog, id) => catalog.conversations.find(c => c.kind === "work" && c.employee.id === id) ?? catalog.conversations.find(c => c.employee.id === id);
   await page.route("**/cafe-knowledge?brief=1", async route => route.fulfill({ json: { plans: [{ ...shelfPlan, employeeId: await luna }], entries: [], timeZone: "UTC" } }));
   await page.route("**/api/managed-conversations", async route => {
     const response = await route.fetch(), catalog = await response.json(), id = catalog.conversations.find(c => c.employee.name === "Luna").employee.id;
     known(id);
     await route.fulfill({ json: { ...catalog, conversations: catalog.conversations.map(c => ({ ...c, ownerActions: { approvals: [], requests: [] },
-      ...(c === work(catalog, id) ? { status: replied ? "idle" : "in_progress", lastActiveAt: Math.ceil(Date.now() / 1000) } : {}) })),
+      ...(c === work(catalog, id) ? { status, lastActiveAt: Math.ceil(Date.now() / 1000) } : {}) })),
       questions: settled.map(settledAt => ({ conversationId: key, callId: key, key, employeeId: id, askedAt: settledAt - 1000, settledAt, reminders: 0, session: work(catalog, id).id })) } });
   });
   await page.route("**/cafe-knowledge/decision", async route => {
@@ -3848,11 +3848,27 @@ test("the owner's own words about a plan go to its employee and decide nothing; 
   await noHorizontalScroll(page);
   await capture(page, "plan-with-employee", testInfo);
   // Luna finished with what the owner wrote and left the plan as it was: it is the owner's to decide again, with a way to her answer.
-  replied = true;
+  const move = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.route(/managed-conversations\?activity/, route => route.fulfill({ json: { activity: "moved" } }));
+  // Waiting for an approval or an answer, it is still hers.
+  status = "requires_action";
   await page.goto(url() + "/#home");
-  await page.reload();
-  await expect(card).toContainText("Put a second pickup shelf by the door?", { timeout: 20_000 });
-  await expect(card).toContainText("Luna answered you");
+  await Promise.all([page.waitForResponse(response => response.url().endsWith("/api/managed-conversations")), move()]);
+  await expect(page.locator(".deck")).toHaveCount(0);
+  status = "idle";
+  await move();
+  await expect(card).toContainText("Put a second pickup shelf by the door?", { timeout: 30_000 });
+  await expect(card).toContainText("You wrote to Luna about this");
+  // Written about again, and answered while the owner is on another page, it is back again.
+  status = "in_progress";
+  await line.fill("How wide is it?");
+  await line.press("Enter");
+  await expect(page.locator(".deck")).toHaveCount(0, { timeout: 15_000 });
+  await page.goto(url() + "/#connections");
+  status = "idle";
+  await Promise.all([page.waitForResponse(response => response.url().endsWith("/api/managed-conversations")), move()]);
+  await page.goto(url() + "/#home");
+  await expect(card).toContainText("You wrote to Luna about this", { timeout: 30_000 });
   await capture(page, "plan-answered", testInfo);
   await card.getByRole("button", { name: "Open chat" }).click();
   await expect(page).toHaveURL(/#chat|#thread/);

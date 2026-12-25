@@ -116,15 +116,17 @@ export function useNeeds(brief: Brief | null | undefined) {
   const waiting = plansToDecide(brief), asked = new Set(openPlanAsks(data.questions).map(q => q.callId));
   const written = new Map(data.questions.flatMap(q => q.employeeId && q.settledAt !== undefined ? [[q.callId, { at: q.settledAt, session: q.session }] as const] : []));
   const wroteAbout = (plan: ReviewEntry) => [plan.revision, plan.of].flatMap(revision => (revision && written.get(planAsk({ id: plan.id, revision }))) || []).sort((a, b) => b.at - a.at)[0];
-  // The employee has it until the conversation the words went to has moved on since and stopped.
+  // The employee has it until the conversation the words went to has moved on since and its work ended. One that waits, for
+  // an approval or an answer, is still theirs. How it ended is in that conversation: here it only says that they wrote.
   const chatAbout = (plan: ReviewEntry) => { const session = wroteAbout(plan)?.session; return session ? data.conversations.find(c => c.id === session) : undefined; };
   const withEmployee = (plan: ReviewEntry) => {
     const wrote = wroteAbout(plan), chat = chatAbout(plan);
-    return !!wrote && (chat ? !chat.status || chat.status === "in_progress" || (chat.lastActiveAt ?? 0) < Math.floor(wrote.at / 1000) : data.catalog !== "confirmed");
+    return !!wrote && (chat ? !chat.status || chat.status === "in_progress" || chat.status === "requires_action" || (chat.lastActiveAt ?? 0) < Math.floor(wrote.at / 1000) : data.catalog !== "confirmed");
   };
   const plans = [...waiting.asks.filter(plan => asked.has(planAsk(plan))),
     ...waiting.proposals.filter(plan => !carded.some(ref => namesPlan(plan, ref)) && !withEmployee(plan))];
-  const planKey = (plan: ReviewEntry) => "plan:" + plan.id + plan.revision + plan.adoption;
+  // A plan that is back after the owner wrote about it waits for a new answer: the last one is not the answer to it.
+  const planKey = (plan: ReviewEntry) => "plan:" + plan.id + plan.revision + plan.adoption + (wroteAbout(plan)?.at ?? "");
   const { answers, markAnswer } = data;
   // An answered card stays away while the app sends the answer, on every page. Once its decision is gone, so is the note of it.
   const answered = (key: string) => { const answer = answers.get(key); return !!answer && answer.returned === undefined; };
@@ -144,7 +146,7 @@ export function useNeeds(brief: Brief | null | undefined) {
       note: [item.kind === "prompt" && questionReminders(item.askedAt) > 0 && "Reminder", at && "since " + relativeTime(at),
         also.length ? also.join(" and ") + " asked too" : copies > 1 && `asked ${copies} times`].filter(Boolean).join(" · ") };
   }), ...plans.map((plan): Need => ({ key: planKey(plan), employeeId: plan.employeeId, plan,
-    ...(!plan.ask && chatAbout(plan) ? { conversationId: chatAbout(plan)?.id, note: (data.employees.find(e => e.id === plan.employeeId)?.name ?? "Your team") + " answered you" } : { note: "" }),
+    ...(!plan.ask && chatAbout(plan) ? { conversationId: chatAbout(plan)?.id, note: "You wrote to " + (data.employees.find(e => e.id === plan.employeeId)?.name ?? "your team") + " about this" } : { note: "" }),
     title: plan.ask ? "Was this done? " + plan.doing : asQuestion(plan.doing) }))].filter(need => !answered(need.key)) };
 }
 

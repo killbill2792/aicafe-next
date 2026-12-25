@@ -3080,16 +3080,16 @@ export class Workforce {
         if (row.evidence?.review) return starts ? row : undefined;
         // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
         if (!measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
-        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, aim, direction, target } = measure;
-        const days = { from: measure.from, through: measure.through }, { goal, metric, unit } = goalOf({ ...measure, period: days }), period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days;
+        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, aim, unit, direction, target } = measure, { goal, metric } = goalOf(measure);
+        const days = { from: measure.from, through: measure.through }, period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days;
         const due = period && reviewDayCount(period) && reviewAt(period, zone);
-        if (!due || due * 1000 <= Date.now() || !aim.trim() || !unit || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
+        if (!due || due * 1000 <= Date.now() || !aim.trim() || !unit.trim() || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
         const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
         const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
           subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
           effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
           kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence,
-            review: { metric, goal, unit, direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(act.trim() ? { doing: act.trim() } : {}), ...(problem.trim() ? { problem: problem.trim() } : {}), ...(material.trim() ? { material: material.trim() } : {}), ...(person ? { who: person } : {}) } } }, connection);
+            review: { metric, goal, unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(act.trim() ? { doing: act.trim() } : {}), ...(problem.trim() ? { problem: problem.trim() } : {}), ...(material.trim() ? { material: material.trim() } : {}), ...(person ? { who: person } : {}) } } }, connection);
         // Changed since it was read: the next delivery reads it again.
         if (!saved) throw conflict();
         if (starts) await this.tellStaff(owner, saved, connection);
@@ -5617,7 +5617,7 @@ export class Workforce {
     const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
     // A saved plan reads as what the owner is asked, wherever its text is shown or searched. It is theirs to decide from
     // the moment it is saved; the days it is about are its period.
-    const value = "lesson" in rest ? rest : {...rest,effectiveFrom:new Date().toISOString(),lesson:[review!.problem,review!.doing,goal!.goal].map(said=>said.replace(/[.\s]*$/,".")).join(" ")};
+    const value = "lesson" in rest ? rest : {...rest,lesson:[review!.problem,review!.doing,goal!.goal].map(said=>said.replace(/[.\s]*$/,".")).join(" ")};
     if (!measurement && !basis.length && !review && !outcome) return value;
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");
     if (review && (value.kind !== "decision" || outcome || value.role))
@@ -5832,9 +5832,6 @@ export class Workforce {
               if (!assignment) throw new ToolFailure("Use a current observation window with a future expiry and a unique contribution ID.");
               return assignment;
             }
-            // The same plan sent again is the one already saved, from the time it was first saved.
-            const saved = input.review && await this.store.knowledgeVersion(employee.business_id, { id, revision: 1 }, connection, employee);
-            if (saved) value.effectiveFrom = new Date(saved.effective_from).toISOString();
             const record = await this.store.rememberCafeKnowledge(employee.business_id,
               { id: employee.id, kind: "employee" }, id, value, connection);
             if (!record) throw new ToolFailure("This knowledge ID already belongs to a different or revised contribution.");

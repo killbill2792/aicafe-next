@@ -35895,7 +35895,7 @@
         {
           "name": "OpenAI Agents session status and last_active_at",
           "reference": "https://github.com/openai/openai-node/tree/v7.77.0/src/resources/beta/agents",
-          "result": "Used, from the conversation list the page already reads, to know that the employee finished with what the owner wrote. No new check or schedule."
+          "result": "Used, from the conversation list the page already reads, to know that the work the owner wrote about has ended. The page never claims an answer from it. No new check or schedule."
         },
         {
           "name": "JSON Schema properties and additionalProperties",
@@ -35914,7 +35914,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "A plan and an idea about days to come are shown and answered now; the same plan sent again is one record."
+          "observation": "A plan and an idea about days to come are shown and answered now; the same plan, or the same change to it, sent again is one record."
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
@@ -35922,7 +35922,7 @@
         },
         {
           "path": "src/application/plan-words.test.ts",
-          "observation": "The plan's own days are said once; every other limit on what is counted stays."
+          "observation": "The plan's own days, year and weekday included, are said once in the sentence; the saved measure and every other limit stay as written."
         },
         {
           "path": "src/integration/business-mcp.test.ts",
@@ -35945,7 +35945,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "462ddab9ffefa48aee636900cd8b4b646644477abbddc9cbca8ce9509dc3f3a3",
-          "after": "a4664f70de9d584bb7d853cd35070156d72f5f3b78681f7a851d4f4c83dd7e3d",
+          "after": "b26eadffad88fc7c3b9caaac37561deac5c961e14be62c60dec1b23f0f669ad1",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -35969,7 +35969,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "54a4afc22409323c4ebe94d4cfe92e1af476c55318dc406afcbad006b9868525",
-          "after": "d67920fe10e0bd03e91ac49a409fc1037187aab9be9f202b22d06ebb7a1623d9",
+          "after": "9dfbb172bd3c26a3cd0bd5f995c507f2d6df9ab538e0131f6e996a7b0c180f0d",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -35993,7 +35993,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "462ddab9ffefa48aee636900cd8b4b646644477abbddc9cbca8ce9509dc3f3a3",
-          "after": "a4664f70de9d584bb7d853cd35070156d72f5f3b78681f7a851d4f4c83dd7e3d",
+          "after": "b26eadffad88fc7c3b9caaac37561deac5c961e14be62c60dec1b23f0f669ad1",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -36009,7 +36009,7 @@
         {
           "id": "artifact:src/application/plan-words.test.ts",
           "before": "9d555ace2d9d5c8d5ae4198cad8a86fe7d0dd731ac0f21548612e7da3d262f2a",
-          "after": "44f23651cf7ad0bdcbd1a7ee2d59c69739069250980933303ebea07b78225528",
+          "after": "dc277a9d0b2c5eca927d14283d2793c59c4cc0070a3499255f0ec41c7bf4d48b",
           "locations": [
             "src/application/plan-words.test.ts"
           ]
@@ -36017,7 +36017,7 @@
         {
           "id": "artifact:src/application/plan-words.ts",
           "before": "fc9222476797e9c41f16ee55924eb10aa5845e5a4f1151075a1d8c874aa8f5bd",
-          "after": "9f80e380f6791406147c9044a257273e15fcfeae08bf45d9624fe7aec868cb6f",
+          "after": "957023c49bb6a329340e2dd70e3ee926418ed7b59c251dad4351a4fd8b3e1319",
           "locations": [
             "src/application/plan-words.ts"
           ]
@@ -36033,7 +36033,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9b03bb0218506f4718014e6f60cebff053b7438326f394c7259341cf5374e9e8",
-          "after": "b7dd79e0cc2a0fa5565179a59475a1cd0f2a3a634ffc0c37cf33e04655a99d30",
+          "after": "24145056b3d471a3eccfda5d2588eddbe99fe84c3c62415fe1bf5cf4d69d78ee",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -36049,7 +36049,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d355ca2ccbd6e31db42054e4a7b5b7f49247d3431d308dcbdba389754374ef25",
-          "after": "c003c4dbe2986752731e38e5637068816e998fa9197411c1c33d78cc5c73242d",
+          "after": "f2eddbde934701608ca850458a2c8651c009dfc9b01c8319cdb044535c37167d",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -36057,7 +36057,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "30b65f12fa839026c49495b07abf53700f9ad007acdf3068c2b62a4304957193",
-          "after": "7ec56c696dca977ac6f4b8ba044630083a00c637d49fa1678db6528fc6f3e094",
+          "after": "ed3ce75f8ab37c064180108bfaa6ba103adbb0a1698d1366f9c5a71624a8cb6a",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -36121,7 +36121,7 @@
         {
           "id": "artifact:src/presentation/needs-you.tsx",
           "before": "1e971a7c7c90d8e376aad91a5fe9c671fb97c25825420f1f0ea5c6a11309bd65",
-          "after": "77b38ca76730bb32945e30004a4585554eec0c71f66ec0cd7551ebee38163d0d",
+          "after": "d124b2fdf5f4d293eda72f61bcfda6857deae647334de24845fcbb3070b671de",
           "locations": [
             "src/presentation/needs-you.tsx"
           ]
@@ -36187,7 +36187,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "7b0edbdb6cbe9a13c219fdab9e869f6ee25ad84df7eef7fde63e7b72db29430f",
-          "after": "bd7a97bfd9afcf12f6092f103b73b09237dcffc47371d41b30271e82a96102e4",
+          "after": "491703ef2105b710dbb9fa79a0f2bea870cf8dd21304e02ce2d8c44b0ce49ac3",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -36203,7 +36203,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "37eb029c2ea1bf519e11ad2e4d64e102b9ae976fb398d1df6a535afccca24b48",
-          "after": "cb2906a1db9ae165b53ecb69197e29bf9a50929231a97dca61bf2d1440d4fe0f",
+          "after": "1b967e06fef60b361213c1b60840d1a89cfb054bd129cc44824e2efb71437f2b",
           "locations": [
             "src/business/workforce-store.ts"
           ]

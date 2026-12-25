@@ -125,7 +125,8 @@ export type CafeKnowledgeInput = Learning & {
   conceptIds?: string[];
   links?: KnowledgeLink[];
   evidence?: KnowledgeEvidence;
-  effectiveFrom: string;
+  /** Left out, it holds from the moment it is saved, and the same words sent again are the same entry whenever they arrive. */
+  effectiveFrom?: string | undefined;
   effectiveUntil?: string;
   kind?: KnowledgeKind;
   status?: KnowledgeStatus;
@@ -249,7 +250,7 @@ const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,a
  * replacements: owner statements are confirmed, employee contributions are proposals
  * unless they cite evidence for a status, and no role means the whole café. */
 const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
-  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
+  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom ?? null,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null, value.evidence ? JSON.stringify(value.evidence) : null];
 
 // Reporting dates are independent of revision validity and recording time.
@@ -1593,9 +1594,9 @@ export class WorkforceStore {
       return JSON.stringify([[...new Set(relationships)].sort(), [...new Set(concepts)].sort()]);
     };
     const requested = scope(value.links ?? [], value.conceptIds ?? []);
-    const subject = normalize(value.subject), topic = normalize(value.topic);
-    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(Date.parse(value.effectiveFrom))
-      || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
+    const subject = normalize(value.subject), topic = normalize(value.topic), since = Date.parse(value.effectiveFrom ?? "");
+    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(since)
+      || since > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
     const business = employee.business_id;
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic,requested])]);
     const now = new Date();
@@ -1604,7 +1605,7 @@ export class WorkforceStore {
     const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic
       && !r.role && scope(r.links, r.concept_ids) === requested);
     const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
-      && new Date(r.effective_from).getTime() >= Date.parse(value.effectiveFrom));
+      && new Date(r.effective_from).getTime() >= since);
     if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };
     const collection = "Pending evidence collection: ";
     for (const r of records) {
@@ -1654,7 +1655,7 @@ export class WorkforceStore {
     const inserted = await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links,kind,status,role,evidence)
-       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16::jsonb)
+       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,coalesce($10::timestamptz,transaction_timestamp()),$11,$12::jsonb,$13,$14,$15,$16::jsonb)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`, args);
     if (inserted.rows[0]) return inserted.rows[0];
     // Exact retry only; a changed or retired identity must never be resurrected.
@@ -1662,7 +1663,7 @@ export class WorkforceStore {
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
-         and effective_from=$10::timestamptz and effective_until is not distinct from $11::timestamptz
+         and ($10::timestamptz is null or effective_from=$10::timestamptz) and effective_until is not distinct from $11::timestamptz
          and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and evidence is not distinct from $16::jsonb
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
@@ -1674,7 +1675,7 @@ export class WorkforceStore {
     value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const version = value
-      ? "$6,$7,$8,$9,$10::text[],$11::timestamptz,$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
+      ? "$6,$7,$8,$9,$10::text[],coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
       : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,evidence";
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
     const args = [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])];
@@ -1702,7 +1703,7 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=$5::int+1 and not retired
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
-       and effective_from=$11::timestamptz and effective_until is not distinct from $12::timestamptz
+       and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
        and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and evidence=$17::jsonb
        and not exists (select from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
