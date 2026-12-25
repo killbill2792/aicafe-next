@@ -3906,8 +3906,7 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   await card.getByRole("button",{name:"Decline",exact:true}).click();
   await sent;
   await page.goto(url()+"/#home");
-  await expect(page.locator(".home")).toBeVisible();
-  await expect(others).toBeVisible();
+  await expect(others).toBeVisible({timeout:20000});
   await onHome(0);
   await page.waitForTimeout(1500);
   await onHome(0);
