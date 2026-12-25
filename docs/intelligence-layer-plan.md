@@ -103,6 +103,10 @@ Build (one PR, native capabilities only; each extends an existing path, nothing 
 
 Proof (unbiased, unchanged question): "How much does it cost us to make one Adeni tea?" Pass if the employee states what it could not reach (Google not connected) and asks the owner where recipes are kept; after the owner answers, it records a `source` entry and a follow-up; a fresh chat with another employee starts with that location in its working context and does not ask again.
 
+### Phase 7: results flow back through the layers
+Search and the notebook are built (#170, #171, #172); the other steps are planned: [the learning loop](learning-loop-plan.md). The app writes what it already knows, and a required form
+collects what only the employee knows, so learning does not depend on an employee choosing to save.
+
 ## PR coordination
 - #50: closed by Phase 1 after deployed verification (scenario 1).
 - #47: evidence-only draft; its findings are carried here. Recommend closing it as superseded (owner action).
