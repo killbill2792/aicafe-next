@@ -75,3 +75,24 @@
 
 .aui-thread-root .earlier-answer > button { min-height: 36px; }
 .aui-thread-root .earlier-answer[data-state="open"] > button svg { transform: rotate(180deg); }
+
+/* An answer (DESIGN.md): each figure is its own small card, headings stand outside, and the next step is a
+ * marked line. The library's Card groups them, so in a conversation it draws no box of its own. */
+.aui-thread-root [data-aui="card"]:not([data-aui-surface]) { --aui-card-padding: 0; --aui-panel: transparent; }
+.aui-thread-root [data-aui="card"]:not([data-aui-surface]) > [data-aui="card-title"] { font-size: 1.0625rem; font-weight: 700; }
+.aui-thread-root [data-aui="fact"] { background: color-mix(in oklab, var(--primary) 7%, var(--surface)); border-radius: var(--radius); padding: .75rem .875rem; min-width: 8rem; }
+.aui-thread-root [data-aui="row"]:has(> [data-aui="fact"]) { flex-wrap: wrap; justify-content: flex-start; gap: .625rem; }
+.aui-thread-root [data-aui="row"] > [data-aui="fact"] { flex: 1 1 0; }
+.aui-thread-root [data-aui="fact-delta"] { display: flex; width: fit-content; margin: .375rem 0 0; }
+/* A number on its own line is the headline number; numbers side by side are small cards. */
+.aui-thread-root [data-aui="col"] > [data-aui="fact"] { background: var(--surface); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); padding: 1rem 1.25rem; }
+.aui-thread-root [data-aui="col"] > [data-aui="fact"] > [data-aui="fact-value"] { font-size: 2.125rem; font-weight: 650; line-height: 1.2; color: var(--primary); }
+.aui-thread-root [data-aui="alert-title"] { font-weight: 650; }
+.aui-thread-root [data-aui="alert-desc"] { font-size: .875rem; color: inherit; }
+.aui-thread-root [data-aui="alert"][data-aui-tone="info"] { border-width: 0 0 0 3px; border-radius: 0; background: transparent; padding: .125rem 0 .125rem .875rem; }
+.aui-thread-root [data-aui="alert"][data-aui-tone="info"] > [data-aui="alert-title"] { font-size: .8125rem; color: var(--primary); }
+.aui-thread-root [data-aui="alert"][data-aui-tone="info"] > [data-aui="alert-desc"] { font-size: 1rem; line-height: 1.45; color: inherit; }
+
+/* Repeated texts in one list row are separate things, so each takes its own line. */
+.aui-thread-root [data-aui="listview-item"] > [data-aui="text"] { display: block; }
+.aui-thread-root [data-aui="listview-item"] > [data-aui="text"] + [data-aui="text"] { margin-top: .375rem; }

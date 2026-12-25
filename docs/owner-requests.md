@@ -105,59 +105,69 @@ the question stays in the chat until the person deals with it.
 
 Every owner request is a **card in the conversation**: a question, a routine to add, an approval for an action
 (an email to send, a message to a colleague, any MCP tool) and a sign-in. It is never a step inside the
-"N tool calls" working-steps group, and the owner never has to open a tool to see or answer it.
+"N steps" group, and the owner never has to open a tool to see or answer it.
 
-**One layout for every open card** (`OwnerCard` in `src/presentation/rich.tsx`), top to bottom with one 8px gap:
-who is asking ("Leo needs your answer"), the title in bold, the facts as label and value rows (Time, Cost, Expected
-return, Starts), the choices (each with an optional short note), one answer box only when typed words make sense,
-then the actions.
+**One card everywhere** (`DecisionCard` in `src/presentation/decision-card.tsx`). The conversation, Home and Work draw
+the same card, and Home and Work answer every kind in place, emails included (`src/presentation/needs-you.tsx`). Top to
+bottom: the employee's face with one short question and the reason under it, the main number at the right when there is
+one, what is decided on (a picture, an email, the staff thread, the computer's screen), "If you say yes" when that is not
+plain, two big choices, one line to write on, and small links for extras. Assistant UI's own approval controls draw the
+choices and the line; the app styles them in the utilities layer of `index.css`.
+
+**It answers the moment it is tapped** (`useReaction`). The card itself says "Approved", "Declined" or "Sent to Luna" for
+under a second, then swipes away: right for a yes, left for a no. It does not wait for the server, and no message
+appears elsewhere. It stays mounted until the answer is saved: if that fails, the same card comes back with what was
+typed and the reason. An email or a post is the exception: it says "Sending…" until it has really gone.
+
+**The owner's words are never a decision.** Written without a choice, they go to the employee, who decides what to do and
+asks again if a decision is still needed. For a plan that is the `reply` action (`replyToPlan`): the plan leaves "Needs
+you" and stays in Work under Plans, "With Luna", where the owner can still decide it. Written with a tap on a choice, they
+go along as a note, for every kind except provider approvals, which carry only the decision.
 
 **Settled, every card folds to one line** saying what happened, which opens to the full card (Radix `Collapsible`,
 already in the app): "✓ Second opener on Tuesday and Wednesday · Approve it for four weeks", "✓ Routine added ·
-Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tomorrow · supplier@example.com", "✕ Dismissed · …",
+Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tomorrow · supplier@example.com", "✕ Declined · …",
 "Closed without an answer · …".
 
 | Request | Card while it waits | Line once settled |
 | --- | --- | --- |
-| Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's own controls (`promptControls`). One question with choices: a tap on a choice saves it, with anything typed beside it; **Send** is for words alone. Several questions, or several choices at once: Assistant UI's question card with one **Send**. **Dismiss** in each. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
-| Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
-| Email (`send_email`) | The email (subject, connected Gmail sender, To, Cc, message), **Send** and **Discard**. | Email sent (with the recipients), discarded, not sent (with Gmail's or the server's reason) or closed. |
-| Instagram (`request_instagram`) | Account, exact post or comment and reply, validity window, **Publish now** or **Reply now**, and **Discard**. | Provider receipt, discarded or held for verification. |
-| Other yes/no permissions | Assistant UI `ApprovalCard` with Allow or Deny and the action's words. | Approved, dismissed or closed. |
-| Saved plan (chat, Home and Work) | The problem, What the café does, Who does it, Goal, Need a sign?, What I'll do, then **Approve** and **Decline** with one optional note. A tap saves. | The same rows with Your note, What happened and Result. |
+| Question (`prompt_user`) | The question and the facts to decide it, then Assistant UI's own controls (`promptControls`). One question with choices: a tap on a choice saves it, with anything typed beside it; the arrow sends words alone. Several questions, or several choices at once: Assistant UI's question card with one **Send**. **Skip this** in each. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
+| Routine (`request_routine`) | The routine's name and its schedule in words with its time zone, **Add it** and **Decline**. The employee's instructions are not shown. | Routine added, declined, not added (with the server's reason) or closed. |
+| Email (`send_email`) | From, To, Cc, subject and message as in a mail app, **Send** and **Decline**. | Email sent (with the recipients), declined, not sent (with Gmail's or the server's reason) or closed. |
+| Instagram (`request_instagram`) | Account, exact post or comment and reply, validity window, **Publish now** or **Reply now**, and **Decline**. | Provider receipt, declined or held for verification. |
+| Computer (`request_computer`) | The café computer's live screen in the card, **Take over**, **I'm done** (or **Allow sending**) and **Decline**. Take over opens the Computer panel in control. The screen in a card stops after 10 minutes and offers **Show the screen**. | Computer given back, allowed or closed. |
+| Other yes/no permissions | The action's words, **Approve** and **Decline**. | Approved, declined or closed. |
+| Saved plan (chat, Home and Work) | The plan as a question, the problem, the goal's number, what follows a yes, **Approve** and **Decline**, and the links **Change goal** and "I need a sign". | In Work: your note, the messages with staff, what happened and the result. |
 
 The employee marks which choice says yes to a saved plan and which says no (`proposal.accept`), so the app never reads that
 from a label (`planChoice`). A question that asks only that shows the plan, read as Work reads it, with Approve and
 Decline. Beside another choice, every choice and fact is shown as it was offered, and only a marked choice decides the plan (`SavedPlans` in `src/presentation/rich.tsx`). The controls appear once
 the plan is on screen, and the owner accepts that exact revision. Chat, Home and Work call the same decision handler.
-A separate Send, Discard or native action is still necessary for anything that leaves the café.
+A separate Send, Decline or native action is still necessary for anything that leaves the café.
 
 **Only the owner's words.** The server sends a plan as `planRows` (`src/application/workspace-contract.ts`), worded by
 `src/application/plan-words.ts`. How it is checked, its source and its revision stay in the record for the employees and
 are never on the owner's screen. The employee writes the problem and the goal as everyday sentences; the
 app writes the target in the goal from the saved figure, so the owner reads exactly what they accept.
 
-**A sign or poster.** A plan that needs a printed piece says so (`material`), and its card offers to design it: the owner
-says so in the note. The note reaches the proposing employee even when a person carries the plan out, and `create_image`
+**A sign or poster.** A plan that needs a printed piece says so (`material`), and its card has a link that writes "I don't have
+a sign. Please design one." on the line, for the owner to send or change. The note reaches the proposing employee even when a person carries the plan out, and `create_image`
 makes the piece, or returns the one the café already has in the same shape. `piece` holds everything asked for in it and is
 compared by meaning like repeated questions; the employee is told what the kept one shows, so it can change it. A piece
 built on the owner's photos is always made new.
 
-**One stack on Home.** Questions and plans that need the owner are one stack (`cards` in `src/presentation/home.tsx`): one
+**One stack on Home.** Questions and plans that need the owner are one stack (`NeedsYou` in `src/presentation/needs-you.tsx`; Work shows the same cards as a list): one
 card alone when one thing waits, otherwise the card in view with "2 of 4" and Next. An answered card gives its place to the
 one behind it.
 
 **Was it done?** A staff member named in a plan gets **Done** and **Couldn't do it** on their own page, and that answer
 counts, tapped or typed in the same words. Any other reply is shown to the owner beside the question instead: the app
 never works out from someone's words what they decided. The owner's word stands over it. When the check finds a figure and nobody has said, the app asks the owner "Did
-you put this plan in place?" with the figure. It is recorded beside every other open question (`planAsk`), so Home, the
+you do this?" (or "Did Sam do this?") with the figure and the messages between them. It is recorded beside every other open question (`planAsk`), so Home, the
 badge and the 3-hour reminders for 12 hours treat it the same. Yes makes it a result, No records that it was not done, and
 no answer leaves it unknown. The owner can change the answer in Work later.
 
 Text answers, options and native interrupts keep their own Assistant UI controls.
-
-While a routine or email answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
-On Home, a failed answer is re-raised to the question card, which unlocks its controls to try again.
 
 A reply that follows the owner's answer is the employee answering the owner, not starting on their own: an answer
 given after the asking turn ended starts a new native turn, and the conversation history records that turn on the

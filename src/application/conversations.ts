@@ -25,7 +25,9 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const approvalInput = z.object({ linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]),
+  /** The owner's own words with a decision, or in place of one. */
+  note: z.string().trim().min(1).max(4000).optional() });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -414,17 +416,27 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
   return tail.reverse();
 }
 
-/** Gives the owner's answer to the employee who asked, and closes the question on every device. Every answer comes through
+/** What waits for the owner in one conversation, read from its newest messages; the whole history only when that is not enough. */
+const waitingRequests = async (workforce: Workforce, session: { id: string; metadata?: Record<string, string> | null }, signal: AbortSignal) =>
+  await openRequestsFromTail(workforce, session.id, conversationKind(session.metadata?.kind), signal)
+    ?? openOwnerRequests(await conversationHistory(workforce, session.id, signal));
+
+/** Gives the owner's answer to the employee who asked, and closes the question on every device. A relayed answer tells what
+ * they decided elsewhere, so it holds no words of theirs about a plan. Every answer comes through
  * here, wherever the owner gave it, so one to a held question or a paused employee is always refused before anything is saved. */
-async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id: string; state: string }, sessionId: string, question: OwnerPrompt, output: unknown) {
+async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id: string; state: string }, sessionId: string, question: OwnerPrompt, output: unknown, relayed = false) {
   const employeeId = employee.id;
   if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
   if (await workforce.ownerQuestionHeld(owner, employeeId, sessionId, question.call_id))
     throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
-  const decided = await workforce.recordChoice(owner, employeeId, sessionId, question, output);
-  await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id, output: JSON.stringify(output) });
+  // The decision is saved before anything else. Its check is set up while the owner already has their answer; Work says
+  // so, with a way to try again, if that could not be done.
+  const decided = await workforce.recordChoice(owner, employeeId, sessionId, question, output, waitUntil);
+  const underWay = await workforce.plansUnderWay(owner, decided);
+  await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id,
+    output: JSON.stringify(underWay ? { ...object(output), alreadyDone: underWay } : output) });
   // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
-  await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question).catch(error =>
+  await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question, ...(relayed ? [] : [output])).catch(error =>
     console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
   waitUntil(answerCopies(workforce, owner, sessionId, question, output).catch(error =>
     console.warn("Repeated questions left open", { session: sessionId, error: error instanceof Error ? error.message : String(error) })));
@@ -475,7 +487,7 @@ export async function answerDecidedPlan(workforce: Workforce, owner: Owner, save
     for (const question of openOwnerRequests(await conversationHistory(workforce, session.id))) {
       const asked = ownerQuestions.safeParse(question.name === "prompt_user" ? question.arguments : undefined);
       if (!asked.success || !asked.data.questions.every(settles)) continue;
-      await answerQuestion(workforce, owner, employee, session.id, question, { answers: Object.fromEntries(asked.data.questions.map(q => [q.id, { text }])) }).catch(open(id));
+      await answerQuestion(workforce, owner, employee, session.id, question, { answers: Object.fromEntries(asked.data.questions.map(q => [q.id, { text }])) }, true).catch(open(id));
     }
   } catch (error) { open(id)(error); }
 }
@@ -1106,11 +1118,15 @@ export async function managedConversationRequest(request: Request, path: string[
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
       const { callId, turnId, output, asked } = decoded.data;
       // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
+      let question = (await waitingRequests(workforce, session, request.signal)).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
+      if (question) {
+        await answerQuestion(workforce, owner, employee, session.id, question, output);
+        return new Response(null, { status: 202, headers: noCache });
+      }
       const history = await conversationHistory(workforce, session.id, request.signal);
-      let question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
       // OpenAI saves a turn's items when the turn ends, but takes an answer to a question as soon as it was asked. Until then
       // the question is the one this server relayed from the live stream, sealed; an answer already given is on record here.
-      if (!question && asked && history.latestTurn?.id === turnId && !history.items.some(item => "call_id" in item && item.call_id === callId)
+      if (asked && history.latestTurn?.id === turnId && !history.items.some(item => "call_id" in item && item.call_id === callId)
         && !await workforce.ownerQuestionSettled(owner, employee.id, session.id, callId))
         question = workforce.sealedQuestion(owner, session.id, callId, turnId, asked);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
@@ -1127,9 +1143,10 @@ export async function managedConversationRequest(request: Request, path: string[
         : decoded.data.requestId.startsWith("publication:") ? workforce.decidePublication.bind(workforce)
         : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
       if (decide) {
-        await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
-          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)),decoded.data.sendBinding,decoded.data.linkedPlan);
-        return new Response(null, { status: 202, headers: noCache });
+        // What came of it, so the card says Sent only once it was.
+        const { status, reason } = await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
+          () => waitingRequests(workforce, session, request.signal), decoded.data.sendBinding, decoded.data.linkedPlan, decoded.data.note);
+        return json({ status, reason });
       }
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
       return new Response(null, { status: 202, headers: noCache });

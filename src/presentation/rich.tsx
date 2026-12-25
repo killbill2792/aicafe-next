@@ -1,12 +1,13 @@
 "use client";
 
-import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, type Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
+import { Component, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Chart } from "diagrammatic/spec";
-import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, XIcon } from "lucide-react";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
-import { ApprovalCard } from "./assistant-ui/elements/approval-card";
-import { ComputerPart, DesktopHandoff } from "./live-browser";
+import { BrowserControl, ComputerPart, type ComputerAccess } from "./live-browser";
+import type { ManagedConversation } from "./managed-conversation-adapter";
+import { asQuestion, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useAsker, useReaction, yesNo, type OwnerResponse, type Said, type Settled } from "./decision-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -18,30 +19,54 @@ import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
-import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
-import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptQuestions } from "../application/conversation-contract";
+import { checkedChart, chartTool, documentComponent, documentDraftTool, verdictComponent } from "../application/generative-ui";
+import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
 import { namesPlan, planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
+import { Verdict } from "./verdict";
 
 /** Use the same maintained Markdown renderer inside and outside conversations. */
 export function Markdown({text}:{text:string}) {
   return <TextMessagePartProvider text={text}><MarkdownText smooth={false}/></TextMessagePartProvider>;
 }
 
-function DocumentLink({ title, byline, markdown }: { title?: string; byline?: string; markdown?: string }) {
+function DocumentLink({ title, byline, markdown, open }: { title?: string; byline?: string; markdown?: string; open?: () => void }) {
   const nav = useNav();
   const name = title || "Document";
   return (
-    <button className="artifact-chip" onClick={() => nav.openPanel({ kind: "document", title: name, byline, markdown: markdown ?? "" })}>
+    <button className="artifact-chip" onClick={open ?? (() => nav.openPanel({ kind: "document", title: name, byline, markdown: markdown ?? "" }))}>
       <span className="ic"><Icon n="doc" /></span>
       <span style={{ minWidth: 0 }}><b>{name}</b><small>Document{byline ? " · " + byline : ""}</small></span>
       <span className="go">Open</span>
     </button>
   );
+}
+
+/** A draft both sides revise: a link in the conversation, opened beside it like any other document. */
+function DraftDocument({ id: draft, state, setState, version, streaming }: Unstable_InteractableToolRenderProps<{ title: string; byline?: string; markdown: string }>) {
+  const nav = useNav();
+  const part = useId();
+  const readOnly = streaming || (version ? !version.isLatest : false);
+  // An open draft follows its newest version, wherever in the conversation that was written. An older one is opened as itself.
+  const id = readOnly ? part : draft;
+  const shown = readOnly && version ? version.state : state;
+  const title = shown.title || "Document";
+  const panel = nav.panel?.kind === "draft" && nav.panel.id === id ? nav.panel : undefined;
+  // The panel shows this draft's own state, so it closes with the conversation that holds it.
+  const close = useRef<() => void>(undefined);
+  close.current = panel ? () => nav.openPanel(null) : undefined;
+  useEffect(() => () => close.current?.(), []);
+  useEffect(() => { if (panel && panel.title !== title) nav.openPanel({ ...panel, title }); }, [panel, title]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    <DocumentLink title={title} byline={shown.byline} open={() => nav.openPanel({ kind: "draft", id, title, byline: shown.byline })} />
+    {version && !version.isLatest && <button className="chip-btn" onClick={version.restore}>Restore this version</button>}
+    {panel?.host && createPortal(<DocumentWorkspace title={title} byline={shown.byline} markdown={shown.markdown ?? ""} readOnly={readOnly}
+      {...(!readOnly ? { onDraftChange: (markdown: string) => setState(previous => ({ ...previous, markdown })) } : {})}/>, panel.host)}
+  </>;
 }
 
 /**
@@ -87,6 +112,7 @@ export const ownerComponentLibrary = {
     </CollapsibleRoot>
   ) },
   Document: { ...documentComponent, render: (props: { title?: string; byline?: string; markdown?: string }) => <DocumentLink {...props} /> },
+  Verdict: { ...verdictComponent, render: Verdict },
   // The library prints Markdown source as-is unless the app supplies a renderer; use the conversation's own.
   Markdown: { ...defaultGenerativeUILibrary.Markdown!, render: ({ value }: { value?: unknown }) =>
     <div data-aui="markdown"><Markdown text={typeof value === "string" ? value : ""}/></div> },
@@ -99,28 +125,6 @@ const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, action
 
 
 type ToolPart = React.ComponentProps<import("@assistant-ui/react").ToolCallMessagePartComponent>;
-type Settled = { outcome: "done" | "refused" | "closed"; line: string };
-const settledIcon = { done: CheckIcon, refused: XIcon, closed: MinusIcon };
-
-/** Whatever waits on the owner is one card in the conversation itself, never a step inside the working-steps
- * group (docs/owner-requests.md). Open, it reads top to bottom: who is asking, then the request. Settled, it folds
- * to one line saying what happened, which opens to the full card; `after` (a next step) stays in view. */
-export function OwnerCard({ ask, settled, after, children }: { ask: string; settled?: Settled | undefined; after?: ReactNode; children: ReactNode }) {
-  const employee = useConversationEmployee();
-  if (!settled) return <section className="owner-request" aria-label={ask}>
-    <p className="owner-ask">{employee ? employee.name + " " + ask : ask[0]!.toUpperCase() + ask.slice(1)}</p>
-    {children}
-  </section>;
-  const Mark = settledIcon[settled.outcome];
-  return <><CollapsibleRoot className="owner-request owner-settled" data-outcome={settled.outcome}>
-    <CollapsibleTrigger className="owner-line">
-      <Mark aria-hidden size={14} className="owner-line-mark" /><span className="owner-line-text">{settled.line}</span>
-      <ChevronDownIcon aria-hidden size={14} className="owner-line-chevron" />
-    </CollapsibleTrigger>
-    <CollapsibleContent className="owner-settled-body">{children}</CollapsibleContent>
-  </CollapsibleRoot>{after}</>;
-}
-
 /** One of the café's own pictures, opened with the owner's sign-in. */
 function CafePicture({ imageId, alt }: { imageId: string; alt: string }) {
   const account = useAccount();
@@ -158,123 +162,123 @@ export function PlanFacts({ plan }: { plan: ReviewEntry }) {
   </>;
 }
 
+type Refs = { id: string; revision: number }[];
 /** The saved plans a question's choices accept, read as the Work page reads them, so the owner sees what they accept
  * whatever words the employee used. The answer controls wait for them. */
-function SavedPlans({ refs, children }: { refs: { id: string; revision: number }[]; children: ReactNode }) {
+function useSavedPlans(refs: Refs) {
   const { request } = useWorkspace();
-  const [read, setRead] = useState<{ plans: ReviewEntry[]; timeZone: string } | "failed">();
+  const [read, setRead] = useState<ReviewEntry[] | "failed">();
   const [attempt, setAttempt] = useState(0);
+  const wanted = refs.map(ref => "&plan=" + ref.id).join("");
   useEffect(() => {
+    if (!wanted) return;
     const controller = new AbortController();
     setRead(undefined);
-    request<{ plans: ReviewEntry[]; timeZone: string }>(workspaceEndpoints.reviewBrief + refs.map(ref => "&plan=" + ref.id).join(""), { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setRead(data); })
+    request<{ plans: ReviewEntry[] }>(workspaceEndpoints.reviewBrief + wanted, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setRead(data.plans); })
       .catch(() => { if (!controller.signal.aborted) setRead("failed"); });
     return () => controller.abort();
-  // The refs are this card's own and its key.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request, attempt]);
-  if (!read) return <p role="status" className="foot">Loading the saved plan…</p>;
-  if (read === "failed") return <p role="alert" className="owner-error">The saved plan could not be loaded.{" "}
-    <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>;
-  return <>
-    {refs.map(ref => {
-      const plan = read.plans.find(entry => namesPlan(entry, ref));
-      if (!plan) return <p key={ref.id} role="alert" className="owner-error">This plan has changed since you were asked, so it can no longer be accepted here.</p>;
-      if (plan.state === "Dates have passed") return <p key={ref.id} role="alert" className="owner-error">The dates of this plan have passed. Choose new dates in Work.</p>;
-      return <PlanFacts key={ref.id} plan={plan} />;
-    })}
-    {children}
-  </>;
+  }, [request, attempt, wanted]);
+  const plans = Array.isArray(read) ? refs.map(ref => read.find(entry => namesPlan(entry, ref))) : [];
+  const problem = !refs.length ? null : !read ? <p role="status" className="foot">Loading the saved plan…</p>
+    : read === "failed" ? <p role="alert" className="owner-error">The saved plan could not be loaded.{" "}
+      <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
+    : plans.some(plan => !plan) ? <p role="alert" className="owner-error">This plan has changed since you were asked, so it can no longer be accepted here.</p>
+    : plans.some(plan => plan!.state === "Dates have passed") ? <p role="alert" className="owner-error">The dates of this plan have passed. Choose new dates in Work.</p> : null;
+  return { plans: plans.filter(plan => plan !== undefined), problem };
 }
 
-/** What a question is about and the facts to decide it, as label and value rows, then its answer controls. */
-export function PromptContext({ args, settled, children }: { args: unknown; settled?: boolean; children: ReactNode }) {
-  const { title, details } = promptContext(args);
-  // A yes and a no can name the same plan.
-  const refs = settled ? [] : [...new Map(promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(({ proposal }) =>
-    proposal ? [[proposal.id + proposal.revision, { id: proposal.id, revision: proposal.revision }] as const] : []))).values()];
-  // A saved plan says what is being agreed to, so the employee's own summary of it is left out only when nothing else is asked.
-  return <>
-    {title && <p className="owner-title">{title}</p>}
-    {(settled || !onlyPlan(args)) && details.length > 0 && <dl className="owner-details">
-      {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
-    </dl>}
-    {refs.length ? <SavedPlans key={JSON.stringify(refs)} refs={refs}>{children}</SavedPlans> : children}
-  </>;
+/** What a yes to a plan starts, in the employee's words: the goal, who does it, and what they do next. */
+function PlanYes({ plan, asker }: { plan: ReviewEntry; asker?: string | undefined }) {
+  const { who, next } = plan;
+  const does = !who || who.name === asker ? "" : who.kind === "owner" ? "You do it. " : who.kind === "staff" ? "" : who.name + " does it. ";
+  return <>{plan.goalWords && <p>{plan.goalWords}.</p>}<p>{does}{next && "I’ll " + next.charAt(0).toLowerCase() + next.slice(1) + "."}</p></>;
 }
-
-/** An approval card inside an owner card is that card's content, not a second card (Tailwind utilities, merged by `cn`). */
-const inCard = "max-w-none gap-2 rounded-none border-0 bg-transparent p-0 dark:bg-transparent";
-
-/** An owner response in flight: its controls lock while it is sent, and a failed send says so and unlocks them. */
-function useOwnerResponse(respondToApproval: ToolPart["respondToApproval"]) {
-  const [sending, setSending] = useState<boolean>();
-  const [failed, setFailed] = useState<string>();
-  const respond = (approved: boolean, reason?:string) => {
-    setSending(approved); setFailed(undefined);
-    respondToApproval({ approved, ...(reason ? {reason} : {}) }).then(() => undefined, (reason: unknown) => {
-      setSending(undefined); setFailed(reason instanceof Error && reason.message ? reason.message : "That wasn't sent. Try again.");
-    });
-  };
-  return { sending, respond, error: failed ? <p role="alert" className="owner-error">{failed}</p> : null };
+/** The employee and a staff member about one plan, as the short exchange it was. */
+export function StaffThread({ plan, asker }: { plan: ReviewEntry; asker?: string | undefined }) {
+  if (!plan.thread) return null;
+  const { name, said } = plan.thread;
+  return <div className="staff-thread" aria-label={"Messages with " + name}>
+    <p><small>{asker ?? "Your team"} to {name}</small>{plan.doing}</p>
+    {said ? <p className="theirs"><small>{name}</small>{said}</p> : <p className="foot">{name} hasn’t replied yet</p>}
+  </div>;
 }
+/** A plan as its card asks it, the same in a conversation, on Home and in Work. */
+export function planCard(plan: ReviewEntry, asker?: string) {
+  return { question: asQuestion(plan.doing), sub: plan.problem, figure: plan.figure?.value, figureNote: plan.figure?.note, yes: <PlanYes plan={plan} asker={asker}/>,
+    children: plan.image && <div className="plan-picture"><CafePicture imageId={plan.image} alt="The picture for this plan"/></div> };
+}
+/** The words an owner without the printed piece sends with one tap on the writing line. */
+export const needPiece = (material: string) => `I don’t have a ${material}. Please design one.`;
 
 /** The one-line record of a settled native approval or question. */
-function approvalSettled(approval: ToolPart["approval"], subject: string, answer?: string, declined = false): Settled | undefined {
+function approvalSettled(approval: ToolPart["approval"], subject: string, answer?: string, refused = false, no = "Declined"): Settled | undefined {
   if (!approval || (approval.approved === undefined && approval.resolution === undefined)) return undefined;
   if (approval.resolution !== undefined) return { outcome: "closed", line: "Closed without an answer · " + subject };
-  if (!approval.approved) return { outcome: "refused", line: "Dismissed · " + subject };
-  return { outcome: declined ? "refused" : "done", line: [subject, answer].filter(Boolean).join(" · ") };
+  if (!approval.approved) return { outcome: "refused", line: no + " · " + subject };
+  return { outcome: refused ? "refused" : "done", line: [subject, answer].filter(Boolean).join(" · ") };
 }
 
-/** Any native approval uses Assistant UI's own approval controls, on an owner card. While it waits it is the
- * owner's to answer, even as the employee keeps working, so its controls stay live (docs/owner-requests.md). */
+type Respond = (response: OwnerResponse) => Promise<unknown> | void;
+
+/** Any native approval that waits for a yes or a no (docs/owner-requests.md). It is the owner's to answer even as the
+ * employee keeps working. The provider takes only the decision, so there is no line to write on. */
 export function OwnerApproval(props: ToolPart & { children?: ReactNode }) {
   const label = toolLabel(props.toolName);
   const subject = label === toolLabel(undefined) ? toolLabel("approval") : label;
-  const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
   const settled = approvalSettled(props.approval, subject, props.approval?.approved ? "Approved" : undefined);
-  const {sending,respond,error} = useOwnerResponse(props.respondToApproval);
-  if (props.approval && !props.approval.questions?.length && !props.approval.options?.length &&
-      !props.approval.allowFreeform && !props.interrupt) {
-    return <OwnerCard ask="needs your approval" settled={settled}>
-      {props.children}
-      <div className="aui-kit">
-        <ApprovalCard className={inCard} icon={<ShieldCheck size={16}/>} title={subject} subtitle="One-time permission"
-          description={props.approval.prompt} allowOnceLabel="Allow" denyLabel="Deny"
-          state={settled ? props.approval.approved ? "done" : "denied" : sending === undefined ? "request" : "running"}
-          statusLabel={settled?.line ?? "Saving decision…"}
-          onAllowOnce={() => respond(true)} onDeny={() => respond(false)} />
-      </div>
-      {error}
-    </OwnerCard>;
-  }
-  return <OwnerCard ask="needs your approval" settled={settled}>
-    <p className="owner-title">{subject}</p>
-    {props.children}
-    <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
-      approval={props.approval} respondToApproval={props.respondToApproval}
-      status={waiting ? { type: "requires-action", reason: "tool-calls" } : props.status} />
-  </OwnerCard>;
+  const said = useReaction(settled);
+  const own = !!props.approval?.options?.length || !!props.approval?.questions?.length || !!props.interrupt;
+  return <DecisionCard ask="needs your approval" question={asQuestion(props.approval?.prompt ?? subject)} sub={props.approval?.prompt ? subject : undefined} settled={settled} said={said}
+    controls={own ? <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt} approval={props.approval}
+        respondToApproval={props.respondToApproval} status={{ type: "requires-action", reason: "tool-calls" }} />
+      : <DecisionControls approval={yesNo(props.approval?.id ?? "approval", "Approve", false)} respond={response => {
+          const yes = readYesNo(response).choice === "yes";
+          return said.answer(yes ? { words: "Approved", way: "yes" } : declined, () => props.respondToApproval({ approved: yes }));
+        }} />}>{props.children}</DecisionCard>;
 }
 
-/** An employee's question: its title and facts, then Assistant UI's own answer controls (`promptControls`): one tap for a
- * plan or a choice, with an optional note, or a form when it asks several things. Answered, it folds to the question and what the owner said. */
+/** An employee's question, in a conversation, on Home and in Work: the question, the facts to decide it, and Assistant UI's
+ * own answer controls (`promptControls`). A yes or no to one saved plan is that plan's card. */
+export function QuestionCard({ args, id, settled, respond }: { args: unknown; id: string; settled?: Settled | undefined; respond: Respond }) {
+  const asker = useAsker(), said = useReaction(settled);
+  const [draft, setDraft] = useState<string>();
+  const questions = promptQuestions(args), { title, details } = promptContext(args), only = questions.length === 1 ? questions[0] : undefined;
+  // A yes and a no can name the same plan.
+  const refs = settled ? [] : [...new Map(questions.flatMap(question => (question.options ?? []).flatMap(({ proposal }) =>
+    proposal ? [[proposal.id + proposal.revision, { id: proposal.id, revision: proposal.revision }] as const] : []))).values()];
+  const { plans, problem } = useSavedPlans(refs);
+  const plan = onlyPlan(args) && !problem ? plans[0] : undefined;
+  const answer = (response: OwnerResponse) => {
+    const choice = only && response.optionId !== undefined ? planChoice(only, response.optionId) : undefined;
+    const words: Said = response.approved === false ? { words: "Skipped", way: "no" } : choice ? choice.accept ? { words: "Approved", way: "yes" } : declined : sentTo(asker);
+    return said.answer(words, () => respond(response));
+  };
+  const { prompt: _asked, ...controls } = promptControls(args) as ReturnType<typeof promptControls> & { prompt?: string };
+  const drawn = plan && planCard(plan, asker?.name);
+  return <DecisionCard ask="needs your answer" settled={settled} said={said}
+    question={drawn?.question ?? only?.prompt ?? title ?? "A few questions for you"} sub={drawn ? drawn.sub : only && title !== only.prompt ? title : undefined}
+    figure={drawn?.figure} figureNote={drawn?.figureNote} yes={drawn?.yes}
+    links={plan?.material && !plan.image && <button type="button" onClick={() => setDraft(needPiece(plan.material!))}>I need a {plan.material}</button>}
+    controls={!problem && !settled && <DecisionControls approval={{ id, ...controls } as never} respond={answer} draft={draft}
+      placeholder={plan ? "Add a note, or ask for a change" : only?.options?.length ? "Or write your own answer" : "Write your answer"} />}>
+    {drawn?.children}
+    {/* A saved plan says what is being agreed to, so the employee's own summary of it is left out. */}
+    {!drawn && !(problem && onlyPlan(args)) && details.length > 0 && <dl className="owner-details">
+      {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+    </dl>}
+    {!drawn && !problem && plans.map(entry => <PlanFacts key={entry.id} plan={entry} />)}
+    {problem}
+  </DecisionCard>;
+}
+
 const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
-  const questions = promptQuestions(props.args);
+  const questions = promptQuestions(props.args), { approval } = props;
   const subject = promptContext(props.args).title ?? questions[0]?.prompt ?? "A question";
-  const answers = props.approval?.answers;
-  const said = questions.flatMap(question => ownerSaid(question, answers?.[question.id] as never)).join(", ");
-  const declined = questions.some(question => answers?.[question.id]?.optionIds?.some(id => planChoice(question, id)?.accept === false));
-  const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
-  return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered", declined)}>
-    <PromptContext args={props.args} settled={!waiting}>
-      <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
-        approval={props.approval} respondToApproval={props.respondToApproval}
-        status={waiting ? { type: "requires-action", reason: "tool-calls" } : props.status} />
-    </PromptContext>
-  </OwnerCard>;
+  const said = questions.flatMap(question => ownerSaid(question, approval?.answers?.[question.id] as never)).join(", ");
+  const refused = questions.some(question => approval?.answers?.[question.id]?.optionIds?.some(id => planChoice(question, id)?.accept === false));
+  return <QuestionCard args={props.args} id={approval?.id ?? "prompt"} settled={approvalSettled(approval, subject, said || "Answered", refused, "Skipped")}
+    respond={response => props.respondToApproval(response as never)} />;
 };
 
 /** The routine's schedule in words, with its time zone, such as "Mondays at 8:00 AM PST". */
@@ -288,35 +292,35 @@ function routineSchedule(expression?: string, timezone?: string) {
   return [when, zone].filter(Boolean).join(" ");
 }
 
-/** A routine request: the routine's name and schedule, and Add or Dismiss. Settled, it folds to one line with
- * what happened to it. Its instructions are the employee's, not the owner's to read here. */
-const RoutineRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
+type RequestProps = Pick<ToolPart, "args" | "result" | "approval"> & { respondToApproval: Respond };
+/** What the app did with a request the owner decided, from the call's saved result. */
+const requestOutput = (result: unknown) => (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
+  { status?: string; reason?: string; receipt?: string } | null | undefined;
+const isWaiting = (approval: ToolPart["approval"]) => !!approval && approval.approved === undefined && approval.resolution === undefined;
+
+/** A routine request: what repeats and when, and whether to add it. Its instructions are the employee's, not the owner's
+ * to read here. */
+export function RoutineRequest({ args, result, approval, respondToApproval }: RequestProps) {
   const input = (args ?? {}) as { schedule?: Record<string, unknown> } & Record<string, unknown>;
   const schedule = (input.schedule ?? input) as { name?: unknown; expression?: unknown; timezone?: unknown };
-  const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
-    { status?: string; reason?: string; receipt?: string } | null | undefined;
-  const { sending, respond, error } = useOwnerResponse(respondToApproval);
+  const output = requestOutput(result), asker = useAsker();
   const name = typeof schedule.name === "string" ? schedule.name : "Routine";
   const when = routineSchedule(typeof schedule.expression === "string" ? schedule.expression : undefined,
     typeof schedule.timezone === "string" ? schedule.timezone : undefined) || "Recurring routine";
-  const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
-  const settled: Settled | undefined = waiting ? undefined
+  const settled: Settled | undefined = isWaiting(approval) ? undefined
     : output?.status === "created" ? { outcome: "done", line: `Routine added · ${name} · ${when}` }
-    : output?.status === "declined" || approval?.approved === false ? { outcome: "refused", line: "Routine dismissed · " + name }
+    : output?.status === "declined" || approval?.approved === false ? { outcome: "refused", line: "Routine declined · " + name }
     : output?.status === "rejected" ? { outcome: "refused", line: "Routine not added · " + name + (output.reason ? " · " + output.reason : "") }
     : approval?.approved ? undefined
     : { outcome: "closed", line: "Routine closed without a decision · " + name };
-  const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
-  return <OwnerCard ask="wants to add a routine" settled={settled}>
-    <div className="aui-kit owner-routine">
-      <ApprovalCard className={inCard} state={state} title={name} subtitle={when} icon={<CalendarClock size={16} />}
-        allowOnceLabel="Add routine" denyLabel="Dismiss"
-        statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Dismissing" : "Adding"}
-        onAllowOnce={waiting ? () => respond(true) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
-    </div>
-    {error}
-  </OwnerCard>;
-};
+  const said = useReaction(settled);
+  return <DecisionCard ask="wants to add a routine" question={<>Can I do this regularly: {name}?</>} sub={when} settled={settled} said={said}
+    controls={<DecisionControls approval={yesNo(approval?.id ?? "routine", "Add it")} placeholder="Ask for a change" respond={response => {
+      const { choice, note } = readYesNo(response);
+      return said.answer(choice === "yes" ? { words: "Added", way: "yes", sending: "Adding…", unsent: "Not added" } : choice === "words" ? sentTo(asker) : declined,
+        () => respondToApproval({ approved: choice === "yes", ...(note ? { text: note } : {}) }));
+    }} />} />;
+}
 
 const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
 const widgets = createWidgetToolkit({
@@ -377,22 +381,41 @@ function CoworkerMessageReceipt(props:PresentProps) {
   </>;
 }
 
-/** The employee asks for the owner's help on the café computer (sign in, send what was held). Waiting, it is an
- * owner card holding the live computer with Take control; settled, one line saying what happened. */
-const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval }) => {
-  const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
-  const reason = typeof (args as { reason?: unknown })?.reason === "string" ? (args as { reason: string }).reason : approval?.prompt;
-  const output = typeof result === "string" ? (() => { try { return JSON.parse(result) as { status?: string }; } catch { return undefined; } })() : result as { status?: string } | undefined;
+/** The employee asks for the owner's help on the café computer (sign in, send what was held). The card holds the computer's
+ * own screen, live; Take over opens it large in the Computer panel, and giving it back answers the request. */
+export function ComputerRequest({ args, result, approval, access }: Pick<RequestProps, "args" | "result" | "approval"> & { access?: ComputerAccess | undefined }) {
+  const asker = useAsker(), nav = useNav();
+  const [held, setHeld] = useState(false);
+  const waiting = isWaiting(approval), callId = approval?.id.slice("desktop:".length);
+  const given = args as { reason?: unknown; url?: unknown } | undefined;
+  const reason = typeof given?.reason === "string" ? given.reason : approval?.prompt;
+  const output = requestOutput(result);
   const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
     : output?.status === "allowed" ? { outcome: "done", line: "You allowed it" }
     : { outcome: "closed", line: "Computer request closed" };
-  return <OwnerCard ask="needs your help on the computer" settled={settled}>
-    {waiting && approval ? <DesktopHandoff callId={approval.id.slice("desktop:".length)} reason={reason} /> : reason ? <p>{reason}</p> : null}
-  </OwnerCard>;
+  const said = useReaction(settled);
+  const beside = nav.panel?.kind === "computer";
+  const ready = !!access && access.connected && asker?.state === "active";
+  return <DecisionCard ask="needs your help on the computer" question={reason ?? "I need your help on the café computer"} settled={settled} said={said}
+    controls={waiting && ready && <>
+      <button type="button" className="btn decision-take" onClick={access.takeOver}>Take over</button>
+      <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
+        const { choice, note } = readYesNo(response);
+        return said.answer(choice === "yes" ? { words: held ? "Allowed" : "Done", way: "yes" } : choice === "words" ? sentTo(asker) : declined,
+          async () => { await access.desktop({ type: choice === "yes" ? "allow" : "decline", ...(note ? { note } : {}) }, callId).catch(() => { throw new Error("That wasn’t saved. Check the computer and try again."); }); });
+      }} />
+    </>}>
+    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this.</p>
+      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof given?.url === "string" ? given.url : undefined} onHeld={setHeld} />)}
+  </DecisionCard>;
+}
+const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
+  const managed = useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
+  const id = useAuiState(s => s.threadListItem.remoteId), { openPanel } = useNav();
+  return <ComputerRequest {...props} access={managed && id ? { desktop: managed.desktop, history: managed.history, connected: managed.connected,
+    takeOver: () => openPanel({ kind: "computer", conversationId: id, take: Date.now() }) } : undefined} />;
 };
 
-/** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md).
- * Shown with the upstream approval card; settled, it folds to one line with what happened to it. */
 /** A picture an employee made with create_image, or a screenshot they shared; the employee only knows its imageId, the
  * owner sees it here. */
 const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
@@ -436,11 +459,11 @@ function usePlanLink(id:string|undefined,active:boolean) {
     JSON.stringify({sendBinding,linkedPlan:{id:plan.id,revision:plan.revision}}):sendBinding};
 }
 
-const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({args,result,approval,respondToApproval})=>{
+export function InstagramRequest({args,result,approval,respondToApproval}:RequestProps) {
   const {request}=useWorkspace();
   const account=useAccount();
-  const {sending,respond,error}=useOwnerResponse(respondToApproval);
-  const waiting=!!approval && approval.approved===undefined && approval.resolution===undefined;
+  const asker=useAsker();
+  const waiting=isWaiting(approval);
   const draft=(args??{}) as {validFrom?:string;expiresAt?:string;decision?:{revision:number};
     content?:{type?:string;imageId?:string;commentId?:string;caption?:string;message?:string}};
   const link=usePlanLink(approval?.id,waiting && !draft.decision);
@@ -475,14 +498,14 @@ const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartCompone
     return ()=>{controller.abort();if(src)URL.revokeObjectURL(src);};
   },[waiting,body,imageId,request,account,retry]);
   const checked=preview?.body===body ? preview : undefined;
-  const output=(()=>{try{return (typeof result==="string"?JSON.parse(result):result) as {status?:string;receipt?:string}|undefined;}catch{return undefined;}})();
+  const output=requestOutput(result);
   const settled:Settled|undefined=waiting?undefined:output?.status==="sent"
     ? {outcome:"done",line:"Instagram "+(reply?"reply":"post")+" confirmed · "+output.receipt}
-    : output?.status==="discarded"||approval?.approved===false ? {outcome:"refused",line:"Instagram draft discarded"}
+    : output?.status==="discarded"||approval?.approved===false ? {outcome:"refused",line:"Instagram draft declined"}
     : approval?.approved ? undefined : {outcome:"closed",line:"Instagram draft closed"};
+  const said=useReaction(settled);
   const time=(value?:string)=>value && Number.isFinite(Date.parse(value))?
-    new Date(value).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short"}):"Missing";
-  const details=[{label:"Opens",value:time(draft.validFrom)},{label:"Closes",value:time(draft.expiresAt)}];
+    new Date(value).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}):"an unknown time";
   const [now,setNow]=useState(()=>Date.now());
   const start=Date.parse(draft.validFrom??""),end=Date.parse(draft.expiresAt??"");
   useEffect(()=>{
@@ -493,41 +516,39 @@ const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartCompone
     return ()=>clearTimeout(timer);
   },[waiting,start,end,now]);
   const open=now>=start && now<end;
-  if(draft.decision)details.push({label:"Plan",value:"Revision "+draft.decision.revision});
-  if(reply)details.push({label:"Comment",value:(checked?.original??"Unavailable")+" · "+draft.content?.commentId});
-  return <OwnerCard ask={reply?"wants to reply publicly":"wants to publish on Instagram"} settled={settled}>
-    <div className="aui-kit email-draft expanded-labels">
-      {link.control}
-      {checked?.src && <figure className="rich cafe-image"><img src={checked.src} alt="Picture to publish on Instagram"/></figure>}
-      <ApprovalCard className={inCard} icon={<Camera size={16}/>} title={reply?"Public reply":"Instagram post"}
-        subtitle={checked?"@"+checked.account.username+" · "+checked.account.id:failed?"Preview unavailable":"Checking account…"}
-        state={waiting && sending===undefined?"request":!settled?"running":settled.outcome==="done"?"done":"denied"}
-        details={details} description={reply?draft.content?.message:draft.content?.caption}
-        allowOnceLabel={reply?"Reply now":"Publish now"} denyLabel="Discard"
-        onAllowOnce={waiting && open && checked?()=>respond(true,link.bind(checked.binding)):undefined}
-        onDeny={waiting?()=>respond(false):undefined}/>
-      {waiting && !open && checked && <p role="status">{now<start?"The approval window hasn’t opened yet.":"The draft expired. Request a new draft."}</p>}
-      {failed && waiting && <button className="btn" onClick={()=>reload(n=>n+1)}>Retry preview</button>}
-    </div>
-    {error}
-  </OwnerCard>;
-};
+  const shown=!checked ? undefined : !open ? now<start ? "You can answer this from "+time(draft.validFrom)+"." : "The time for this draft has passed. Ask for a new one." : undefined;
+  return <DecisionCard ask={reply?"wants to reply publicly":"wants to publish on Instagram"} settled={settled} said={said}
+    question={reply?"Can I post this reply?":"Can I post this on Instagram?"}
+    sub={checked?"On @"+checked.account.username+", everyone can see it":failed?"The preview couldn’t be loaded":waiting?"Checking your Instagram account…":undefined}
+    controls={waiting && <DecisionControls approval={yesNo(approval!.id,reply?"Reply":"Publish")} placeholder="Ask for a change" respond={response=>{
+      const {choice,note}=readYesNo(response);
+      if(choice==="yes" && !(open && checked))return Promise.reject(new Error(shown ?? "Wait for the preview, so you can see exactly what will be posted."));
+      return said.answer(choice==="yes"?{words:reply?"Replied":"Published",way:"yes",sending:reply?"Sending…":"Publishing…",unsent:"Not posted"}:choice==="words"?sentTo(asker):declined,
+        ()=>respondToApproval({approved:choice==="yes",...(choice==="yes"?{reason:link.bind(checked!.binding)}:{}),...(note?{text:note}:{})}));
+    }}/>}>
+    {checked?.src && <figure className="rich cafe-image"><img src={checked.src} alt="Picture to publish on Instagram"/></figure>}
+    {reply ? <div className="staff-thread" aria-label="Instagram comment and reply">
+      <p><small>Customer</small>{checked?.original??(waiting?"Loading the comment…":"The comment")}</p><p className="theirs"><small>You</small>{draft.content?.message}</p>
+    </div> : draft.content?.caption && <p className="decision-text">{draft.content.caption}</p>}
+    {link.control}
+    {waiting && (shown ? <p role="status">{shown}</p> : open && <p className="foot">Answer by {time(draft.expiresAt)}</p>)}
+    {failed && waiting && <button className="btn" onClick={()=>reload(n=>n+1)}>Retry preview</button>}
+  </DecisionCard>;
+}
 
-const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
+/** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md). */
+export function EmailRequest({ args, result, approval, respondToApproval }: RequestProps) {
   const email = (args ?? {}) as {purpose?:unknown; to?: string[]; cc?: string[]; subject?: string; body?: string; decision?: {revision:number} };
-  const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
-    { status?: string; reason?: string; receipt?: string } | null | undefined;
-  const { sending, respond, error } = useOwnerResponse(respondToApproval);
+  const output = requestOutput(result), asker = useAsker();
   const list = (value?: string[]) => (Array.isArray(value) ? value : []).join(", ");
   const [confirmed,confirm]=useState<string>();
   const purpose=emailPurpose.safeParse(email.purpose).data;
   const message=approvedText(typeof email.body==="string"?email.body:"",purpose);
   const subject = email.subject || "(no subject)";
-  const details = [["To", list(email.to)], ["Cc", list(email.cc)]].filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
+  const details: { label: string; value: string }[] = [];
   if(purpose && purpose.type!=="order")details.push({label:"Source",value:purpose.source+" · "+purpose.asOf},
     {label:"Reason",value:purpose.reason},{label:"History",value:purpose.previousContact});
-  if (output?.status === "sent" && output.receipt) details.push({label:"ID",value:output.receipt});
-  const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
+  const waiting = isWaiting(approval);
   const {request} = useWorkspace();
   const [sender,setSender] = useState<GoogleConnectionSummary | null>();
   useEffect(()=>{
@@ -539,34 +560,48 @@ const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent =
     return ()=>controller.abort();
   },[waiting,request,approval?.id]);
   const from = waiting && sender?.sends ? sender.account : undefined;
-  const senderLine = waiting && sender === undefined ? "Checking sender…" : from ? "From "+from : "From your Gmail";
+  const senderLine = waiting && sender === undefined ? "Checking…" : from ?? "Your Gmail";
   const settled: Settled | undefined = waiting ? undefined
     : output?.status === "sent" ? { outcome: "done", line: `Email sent · ${subject} · ${list(email.to)}` }
-    : output?.status === "discarded" || approval?.approved === false ? { outcome: "refused", line: "Email discarded · " + subject }
+    : output?.status === "discarded" || approval?.approved === false ? { outcome: "refused", line: "Email declined · " + subject }
     : output?.status === "rejected" ? { outcome: "refused", line: "Email not sent · " + subject + (output.reason ? " · " + output.reason : "") }
     : approval?.approved ? undefined
     : { outcome: "closed", line: "Email closed without a decision · " + subject };
-  const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
+  const said = useReaction(settled);
   const link=usePlanLink(approval?.id,waiting && !email.decision);
   const eligible=!!message && (email.purpose===undefined || !!purpose && !!(email.decision??link.plan) && email.to?.length===1 && !email.cc?.length);
   const checked=link.bind(approval?.id+"|"+sender?.sendBinding)!;
-  return <OwnerCard ask="wants to send an email" settled={settled}>
-    <div className={purpose?"aui-kit email-draft expanded-labels":"aui-kit email-draft"}>
-      {link.control}
-      {waiting && !eligible && <p role="alert">Check the recipient, linked plan and terms before sending.</p>}
-      {waiting && purpose && eligible && <label className="mail-authorization">
-        <input type="checkbox" checked={confirmed===checked} onChange={e=>confirm(e.target.checked?checked:undefined)}/>
-        {purpose.type==="order"?"I verified the supplier and authorize this purchase at the stated maximum.":
-          purpose.type==="event"?"I checked the lead, prior contact and permission to send.":"I selected this recipient and verified marketing permission."}
-      </label>}
-      <ApprovalCard className={inCard} state={state} title={subject} subtitle={senderLine + (email.decision ? " · Plan revision "+email.decision.revision : "")} details={details}
-        description={message} icon={<Mail size={16} />} allowOnceLabel={purpose?.type==="order"?"Place order":"Send"} denyLabel="Discard"
-        statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Discarding" : "Sending"}
-        onAllowOnce={waiting && eligible && sender !== undefined && (!purpose || confirmed===checked && sender?.sendBinding) ? () => respond(true,purpose?checked:link.bind(sender?.sendBinding)) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
+  const rows = [["From", senderLine], ["To", list(email.to)], ["Cc", list(email.cc)]].filter(([, value]) => value);
+  return <DecisionCard ask="wants to send an email" question={purpose?.type==="order" ? "Can I place this order?" : "Can I send this email?"} settled={settled} said={said}
+    controls={waiting && <DecisionControls approval={yesNo(approval!.id, purpose?.type==="order" ? "Place order" : "Send")} placeholder="Ask for a change" respond={response => {
+      const { choice, note } = readYesNo(response);
+      if (choice === "yes") {
+        const missing = !eligible ? "Check the recipient, linked plan and terms before sending." : sender === undefined ? "Wait a moment while your Gmail is checked."
+          : purpose && confirmed !== checked ? "Tick the box above first." : purpose && !sender?.sendBinding ? "Connect Google in Connections to send email from your Gmail." : undefined;
+        if (missing) return Promise.reject(new Error(missing));
+      }
+      return said.answer(choice === "yes" ? { words: "Sent", way: "yes", sending: "Sending…" } : choice === "words" ? sentTo(asker) : declined,
+        () => respondToApproval({ approved: choice === "yes", ...(choice === "yes" ? { reason: purpose ? checked : link.bind(sender?.sendBinding) } : {}), ...(note ? { text: note } : {}) }));
+    }} />}>
+    <div className="mail">
+      <h4>{subject}</h4>
+      <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <p className="mail-body">{message}</p>
     </div>
-    {error}
-  </OwnerCard>;
-};
+    {details.length > 0 && <dl className="owner-details">{details.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
+    {link.control}
+    {waiting && purpose && eligible && <label className="mail-authorization">
+      <input type="checkbox" checked={confirmed===checked} onChange={e=>confirm(e.target.checked?checked:undefined)}/>
+      {purpose.type==="order"?"I verified the supplier and authorize this purchase at the stated maximum.":
+        purpose.type==="event"?"I checked the lead, prior contact and permission to send.":"I selected this recipient and verified marketing permission."}
+    </label>}
+  </DecisionCard>;
+}
+
+/** A shared card in its conversation: the answer goes through the conversation's own part. */
+const inChat = (Card: (props: RequestProps) => ReactNode): import("@assistant-ui/react").ToolCallMessagePartComponent => props =>
+  <Card {...props} respondToApproval={response => props.respondToApproval(response as never)} />;
+const RoutineRequestPart = inChat(RoutineRequest), InstagramRequestPart = inChat(InstagramRequest), EmailRequestPart = inChat(EmailRequest);
 
 /** Assistant UI's backend and generative UI renderers, registered once by native tool name. */
 export const generativeToolkit = defineToolkit({
@@ -576,15 +611,7 @@ export const generativeToolkit = defineToolkit({
   document_draft: unstable_interactableTool({
     description:documentDraftTool.description,
     stateSchema:documentComponent.properties,
-    render:({state,setState,version,streaming}) => {
-      const readOnly=streaming || (version ? !version.isLatest : false);
-      const shown=readOnly && version ? version.state : state;
-      return <div>
-        <DocumentWorkspace title={shown.title??"Document"} byline={shown.byline} markdown={shown.markdown??""} readOnly={readOnly}
-          {...(!readOnly ? {onDraftChange:(markdown:string)=>setState(previous=>({...previous,markdown}))} : {})}/>
-        {version && !version.isLatest && <button className="chip-btn" onClick={version.restore}>Restore this version</button>}
-      </div>;
-    },
+    render: props => <DraftDocument {...props} />,
   }),
   shell: { type: "backend", display: "standalone", render: ComputerPart },
   computer: { type: "backend", display: "standalone", render: ComputerPart },
@@ -602,8 +629,8 @@ export const generativeToolkit = defineToolkit({
   render_chart: chartEntry,
   present: presentEntry,
   prompt_user: { type: "backend", display: "standalone", render: OwnerQuestion },
-  request_routine: { type: "backend", display: "standalone", render: RoutineRequest },
-  request_instagram: { type: "backend", display: "standalone", render: InstagramRequest },
-  send_email: { type: "backend", display: "standalone", render: EmailRequest },
+  request_routine: { type: "backend", display: "standalone", render: RoutineRequestPart },
+  request_instagram: { type: "backend", display: "standalone", render: InstagramRequestPart },
+  send_email: { type: "backend", display: "standalone", render: EmailRequestPart },
   create_image: { type: "backend", display: "standalone", render: CafeImageCard },
 });

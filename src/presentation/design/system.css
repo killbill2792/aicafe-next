@@ -127,7 +127,7 @@ svg.i.sm{width:16px;height:16px}
 .av.xs{width:20px;height:20px;font-size:10px}
 .av .st{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;border:2px solid var(--rail);background:var(--fg-3)}
 .av .st.working{background:var(--good)}
-.av .st.working::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--good);opacity:.5;animation:ping 1.8s ease-out infinite}
+.av .st.working::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--good);opacity:.5;animation:ping 1.8s ease-out 3}
 .av .st.paused{background:var(--warn)}
 @keyframes ping{from{transform:scale(.6);opacity:.6}to{transform:scale(1.6);opacity:0}}
 
@@ -146,7 +146,7 @@ svg.i.sm{width:16px;height:16px}
 
 .working-pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 10px;border-radius:999px;background:var(--raised);font-size:13px;color:var(--fg-2);max-width:340px;min-width:0}
 .working-pill span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.working-pill .pulse{width:7px;height:7px;border-radius:50%;background:var(--good);flex:none;animation:breathe 1.6s ease-in-out infinite}
+.working-pill .pulse{width:7px;height:7px;border-radius:50%;background:var(--good);flex:none;animation:breathe 1.6s ease-in-out 4}
 .working-pill button{height:22px;padding:0 8px;border-radius:999px;font-size:12px;color:var(--fg-2);background:var(--surface);border:1px solid var(--line)}
 .working-pill button:hover{color:var(--fg);border-color:var(--line-strong)}
 @keyframes breathe{50%{opacity:.35}}
@@ -214,12 +214,6 @@ svg.i.sm{width:16px;height:16px}
 .artifact-chip small{font-size:12.5px;color:var(--fg-3)}
 .artifact-chip .go{margin-left:auto;font-size:13px;color:var(--fg-2)}
 
-.decision{border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);padding:14px 16px;display:flex;flex-direction:column;gap:10px;max-width:560px}
-.decision .q{font-size:15px;font-weight:600}
-.decision dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0;font-size:14px}
-.decision dt{color:var(--fg-3)}
-.decision dd{margin:0}
-.decision .btns{display:flex;gap:8px;flex-wrap:wrap}
 .btn{height:36px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:550;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:var(--surface);white-space:nowrap}
 .btn:hover{background:var(--raised)}
 .btn.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
@@ -402,7 +396,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .artifact-chip{border:0;background:var(--surface);box-shadow:var(--elev-1);transition:box-shadow .2s var(--ease),transform .2s var(--ease)}
 .artifact-chip:hover{background:var(--surface);box-shadow:var(--elev-2);transform:translateY(-1px)}
 .artifact-chip .ic{background:linear-gradient(180deg,var(--raised),var(--fill));box-shadow:inset 0 1px 0 var(--hl),0 0 0 1px var(--edge)}
-.decision{border:0;background:linear-gradient(180deg,var(--surface),color-mix(in oklab,var(--surface) 97%,var(--fg)));box-shadow:var(--elev-2);border-radius:18px}
 .handoff,.working-pill{background:var(--fill)}
 .working-pill button{border:0;background:var(--surface);box-shadow:var(--elev-1)}
 .workref{border-color:var(--line-strong)}
@@ -423,13 +416,10 @@ html{scrollbar-color:var(--line-strong) transparent}
 @media (min-width:1101px){.panel{margin:8px 8px 8px 0;border:0;border-radius:18px;box-shadow:var(--elev-2);overflow:hidden;height:calc(100% - 16px);align-self:start}}
 /* opening screen: ambient light + rising steam */
 .ambient{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 45%,transparent 88%);mask-image:linear-gradient(to bottom,#000 0%,#000 45%,transparent 88%)}
-.ambient .glow{position:absolute;will-change:transform}
-.ambient .g1{width:70%;height:80%;left:16%;top:-34%;background:radial-gradient(50% 50% at 50% 50%,var(--amb-warm) 0%,color-mix(in oklab,var(--amb-warm) 55%,transparent) 35%,color-mix(in oklab,var(--amb-warm) 18%,transparent) 65%,transparent 100%);animation:drift1 26s var(--ease) infinite alternate}
-.ambient .g2{width:60%;height:70%;left:40%;top:-26%;background:radial-gradient(50% 50% at 50% 50%,var(--amb-cool) 0%,color-mix(in oklab,var(--amb-cool) 55%,transparent) 35%,color-mix(in oklab,var(--amb-cool) 18%,transparent) 65%,transparent 100%);animation:drift2 32s var(--ease) infinite alternate}
-.ambient .g3{width:52%;height:60%;left:2%;top:-18%;background:radial-gradient(50% 50% at 50% 50%,var(--amb-rose) 0%,color-mix(in oklab,var(--amb-rose) 55%,transparent) 35%,color-mix(in oklab,var(--amb-rose) 18%,transparent) 65%,transparent 100%);animation:drift3 38s var(--ease) infinite alternate}
-@keyframes drift1{to{transform:translate3d(8%,6%,0) scale(1.08)}}
-@keyframes drift2{to{transform:translate3d(-14%,10%,0) scale(.92)}}
-@keyframes drift3{to{transform:translate3d(16%,4%,0) scale(1.12)}}
+.ambient .glow{position:absolute}
+.ambient .g1{width:70%;height:80%;left:16%;top:-34%;background:radial-gradient(50% 50% at 50% 50%,var(--amb-warm) 0%,color-mix(in oklab,var(--amb-warm) 55%,transparent) 35%,color-mix(in oklab,var(--amb-warm) 18%,transparent) 65%,transparent 100%)}
+.ambient .g2{width:60%;height:70%;left:40%;top:-26%;background:radial-gradient(50% 50% at 50% 50%,var(--amb-cool) 0%,color-mix(in oklab,var(--amb-cool) 55%,transparent) 35%,color-mix(in oklab,var(--amb-cool) 18%,transparent) 65%,transparent 100%)}
+.ambient .g3{width:52%;height:60%;left:2%;top:-18%;background:radial-gradient(50% 50% at 50% 50%,var(--amb-rose) 0%,color-mix(in oklab,var(--amb-rose) 55%,transparent) 35%,color-mix(in oklab,var(--amb-rose) 18%,transparent) 65%,transparent 100%)}
 .ambient canvas{position:absolute;inset:0;width:100%;height:100%}
 .home h1.greet{font-size:40px;font-weight:600;letter-spacing:-.035em;background:linear-gradient(100deg,var(--fg) 0%,var(--fg) 38%,var(--greet-tint) 50%,var(--fg) 62%,var(--fg) 100%);background-size:250% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:greet 2.6s .3s var(--ease) both}
 @keyframes greet{from{background-position:100% 0}to{background-position:0 0}}
@@ -449,7 +439,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .mark .st:not(.working):not(.paused){display:none}
 .mark .st.working{background:var(--good)}
 .mark .st.paused{background:var(--warn)}
-.mark .st.working::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--good);opacity:.5;animation:ping 1.8s ease-out infinite}
+.mark .st.working::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--good);opacity:.5;animation:ping 1.8s ease-out 3}
 .bubble{background:var(--bubble);border-radius:26px;padding:13px 20px;align-self:flex-start;max-width:100%;box-shadow:inset 0 1px 0 var(--hl-soft)}
 .bubble .prose > :first-child{margin-top:0}
 .meta-line{align-self:center;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fg-3);padding:4px 0}
@@ -473,22 +463,14 @@ html{scrollbar-color:var(--line-strong) transparent}
 .round:hover{background:var(--glass-strong)}
 .icon-btn.round{width:44px;height:44px;border-radius:50%}
 .badge{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--ink);color:var(--on-ink);font-size:11.5px;font-weight:650;display:grid;place-items:center;padding:0 5px;box-shadow:0 0 0 2px var(--bg)}
-/* adaptive choice card */
-.choice{position:relative;background:var(--surface);border-radius:28px;box-shadow:var(--elev-2);padding:18px 22px 12px;width:100%;max-width:560px}
-.choice-who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg-3);margin:-2px 0 10px}
-.choice-who b{color:var(--fg);font-weight:600}
-.choice-who .link{white-space:nowrap;font-size:13px;color:var(--fg-2);padding:4px 8px;border-radius:8px}
-.choice-who .tnum{margin-right:auto}
-.choice-who .link:hover{background:var(--fill);color:var(--fg)}
 /* home: decision deck, team strip, digest */
 .deck{position:relative;isolation:isolate}
 /* The cards behind show the same clear edge above the front one, in view however tall that is. */
 .deck:has(.g1){padding-top:14px}.deck:has(.g2){padding-top:28px}
-.deck .choice{max-width:none;z-index:2}
-.deck .ghost{position:absolute;height:80px;top:0;border-radius:28px;background:var(--raised);border:1px solid var(--line-strong);box-shadow:var(--elev-2)}
+.deck .needs-card{position:relative;z-index:2}
+.deck .ghost{position:absolute;height:80px;top:0;border-radius:24px;background:var(--raised);border:1px solid var(--line-strong);box-shadow:var(--elev-2)}
 .deck .g1{left:14px;right:14px;z-index:1}.deck .g2{left:28px;right:28px;z-index:0}
 .deck .g2 ~ .g1{top:14px}
-.choice-who .chip-btn{padding:0 14px}
 .strip{display:flex;gap:6px;overflow-x:auto;padding:22px 14px 26px;margin:0 -14px -18px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
 .strip > button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12.5px;color:var(--fg-2);flex:none;width:84px;padding:6px 0;border-radius:16px;transition:background-color .15s var(--ease),transform .15s var(--ease)}
@@ -519,7 +501,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .g-row .tt{flex:1;min-width:0}.g-row .tt b{font-weight:500;display:block}.g-row .tt small{display:block;color:var(--fg-3);font-size:12.5px}
 .g-row.danger,.g-row.danger svg.i{color:var(--bad)}
 .now{display:inline-flex;align-items:center;gap:6px;color:var(--good)}
-.now .pulse{width:7px;height:7px;border-radius:50%;background:var(--good);animation:breathe 1.6s ease-in-out infinite}
+.now .pulse{width:7px;height:7px;border-radius:50%;background:var(--good);animation:breathe 1.6s ease-in-out 4}
 .cap{font-size:13px;color:var(--fg-3);margin:24px 16px 8px}
 .foot{font-size:13px;color:var(--fg-3);margin:8px 16px 0;line-height:1.45}
 .sub-h{display:flex;align-items:center;gap:12px;padding:18px 0 18px}
@@ -531,7 +513,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .shape-btn[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--fg)}
 @media (max-width:860px){
   .title-pill{max-width:58%;height:42px}
-  .choice{padding:16px 18px 10px;border-radius:26px}
   .bubble{padding:12px 18px}
   .strip > button{width:70px}
   .topbar.float .working-pill{display:none}
@@ -544,7 +525,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .mark svg{filter:drop-shadow(0 0 .6px var(--mark-rim)) drop-shadow(0 1px 1.5px rgba(0,0,0,.14))}
 .mark.halo svg{filter:drop-shadow(0 0 .6px var(--mark-rim)) drop-shadow(0 8px 18px color-mix(in oklab,var(--hue) 40%,transparent))}
 .mark .mk-body{transform-box:fill-box;transform-origin:50% 70%}
-.mark.halo:has(.st.working) .mk-body{animation:mkbob 1.8s ease-in-out infinite}
+.mark.halo:has(.st.working) .mk-body{animation:mkbob 1.8s ease-in-out 5}
 .mark.halo:has(.st.paused) svg{filter:grayscale(.7) opacity(.75)}
 @keyframes mkbob{50%{transform:translateY(-4%) rotate(-3deg)}}
 .look-prev{display:flex;align-items:center;gap:14px;margin:2px 0 12px}
@@ -562,20 +543,20 @@ html{scrollbar-color:var(--line-strong) transparent}
 .mark .glint{pointer-events:none}
 .mark .eyes,.mark .e-open{transform-box:fill-box;transform-origin:center}
 .mark .e-happy,.mark .e-closed{display:none}
-.mark .e-open{animation:mk-blink 5.2s var(--blink-delay,0s) infinite}
+.mark .e-open{animation:mk-blink 5.2s var(--blink-delay,0s) 2}
 @keyframes mk-blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.08)}}
 .mark[data-state="done"] .e-open,.mark[data-state="paused"] .e-open{display:none}
 .mark[data-state="done"] .e-happy{display:inline}
 .mark[data-state="paused"] .e-closed{display:inline}
 .mark[data-state="paused"] svg{filter:grayscale(.65) opacity(.7)}
-.mark.lively[data-state="thinking"] .eyes{animation:mk-think 2.6s ease-in-out infinite}
-.mark.lively[data-state="thinking"] .mk-body{animation:mk-breathe 1.6s ease-in-out infinite}
-.mark.lively[data-state="working"] .eyes{animation:mk-scan 3.4s ease-in-out infinite}
-.mark.lively[data-state="working"] .mk-body{animation:mkbob 1.9s ease-in-out infinite}
-.mark.lively[data-state="needs"] .mk-body{animation:mk-hop 2.4s cubic-bezier(.3,.7,.4,1) infinite}
-.mark.lively[data-state="needs"]::after{content:"";position:absolute;inset:-10%;border-radius:50%;box-shadow:0 0 0 2px var(--hue);opacity:0;animation:mk-ring 2.4s ease-out infinite;pointer-events:none}
+.mark.lively[data-state="thinking"] .eyes{animation:mk-think 2.6s ease-in-out 3}
+.mark.lively[data-state="thinking"] .mk-body{animation:mk-breathe 1.6s ease-in-out 5}
+.mark.lively[data-state="working"] .eyes{animation:mk-scan 3.4s ease-in-out 3}
+.mark.lively[data-state="working"] .mk-body{animation:mkbob 1.9s ease-in-out 5}
+.mark.lively[data-state="needs"] .mk-body{animation:mk-hop 2.4s cubic-bezier(.3,.7,.4,1) 2}
+.mark.lively[data-state="needs"]::after{content:"";position:absolute;inset:-10%;border-radius:50%;box-shadow:0 0 0 2px var(--hue);opacity:0;animation:mk-ring 2.4s ease-out 2;pointer-events:none}
 .mark.lively[data-state="done"] .mk-body{animation:mk-joy .7s ease-out 2}
-.mark.lively[data-state="paused"] .mk-body{animation:mk-doze 4s ease-in-out infinite}
+.mark.lively[data-state="paused"] .mk-body{animation:mk-doze 4s ease-in-out 2}
 @keyframes mk-think{0%,100%{transform:translate(-7%,-8%)}50%{transform:translate(7%,-8%)}}
 @keyframes mk-breathe{50%{transform:scale(1.04)}}
 @keyframes mk-scan{0%,100%{transform:translateX(0)}25%{transform:translateX(-8%)}60%{transform:translateX(8%)}}
@@ -591,8 +572,8 @@ html{scrollbar-color:var(--line-strong) transparent}
 /* profile */
 .mood{display:inline-flex;align-items:center;gap:8px;margin-top:10px;height:30px;padding:0 12px;border-radius:999px;background:var(--fill);font-size:13.5px;color:var(--fg-2);max-width:100%}
 .mood i{width:7px;height:7px;border-radius:50%;background:var(--fg-3);flex:none}
-.mood-working i,.mood-done i{background:var(--good)}.mood-working i{animation:breathe 1.6s ease-in-out infinite}
-.mood-thinking i{background:var(--accent);animation:breathe 1s ease-in-out infinite}
+.mood-working i,.mood-done i{background:var(--good)}.mood-working i{animation:breathe 1.6s ease-in-out 4}
+.mood-thinking i{background:var(--accent);animation:breathe 1s ease-in-out 6}
 .mood-needs{background:var(--warn-soft);color:var(--warn)}.mood-needs i{background:var(--warn)}
 .pulse-row{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-radius:20px;box-shadow:var(--elev-1);overflow:hidden;margin-top:6px}
 .pulse-row button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 6px;transition:background-color .15s var(--ease)}
@@ -793,8 +774,6 @@ fieldset.plain:disabled{opacity:.6}
 .computer-frame{display:block;width:100%;height:auto;object-fit:contain}
 .computer-steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--fg-2);font-size:14px;margin-block:8px}
 .computer-steps svg{flex-shrink:0}
-.desktop-request{display:grid;gap:8px}
-.desktop-request .btn{min-height:44px}
 .computer-expanded .desktop-viewer{aspect-ratio:auto;height:calc(100dvh - 260px);min-height:320px}
 .workspace-files{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
 .workspace-files .chip-btn{width:100%;justify-content:flex-start;gap:8px;min-height:44px;height:auto;white-space:normal;overflow-wrap:anywhere;text-align:start}
@@ -832,19 +811,10 @@ fieldset.plain:disabled{opacity:.6}
 .sign-in label { display: grid; gap: 4px; margin-block-end: 8px; font-size: 13px; color: var(--fg-2); }
 .sign-in input, .sign-in select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
 .sign-in [role="alert"] { order: 3; margin: 0; }
-/* An email to send reads like the email it is: the body keeps its lines and full contrast. */
-.email-draft { display: grid; gap: 8px; max-width: 34rem; }
-/* Recipients above the message, as in any mail client; actions stay last. */
-.email-draft [data-slot="approval-card"] > dl { order: 1; }
-.email-draft [data-slot="approval-card"] > p { order: 2; white-space: pre-wrap; color: var(--fg); font-size: 14px; }
-.email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
 /* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
 /* One card, read top to bottom with one 8px rhythm: who asks, the title, the facts, the controls. */
 .owner-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 34rem; margin-block: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.deck .plan-review { display: grid; gap: 12px; padding-bottom: 8px; }
-.deck .plan-review > * { margin: 0; }
 .owner-request > *, .owner-settled-body > *, .owner-request [data-slot^="tool-fallback-approval"] p, .owner-request [data-slot="approval-card"] p { margin: 0; }
-.owner-ask { font-size: 12px; color: var(--fg-2); }
 .owner-title { font-size: 15px; font-weight: 600; color: var(--fg); }
 .review-list summary { cursor: pointer; padding: 14px 0; }
 .review-list details { line-height: 1.5; }
@@ -984,3 +954,107 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
   .topbar.float .title-pill { position:static; transform:none; min-width:0; margin-inline:auto; }
   .topbar.float .title-pill .mark { flex:none; }
 }
+
+/* ---------- an answer said by the employee ---------- */
+.face{position:relative;flex:none;display:inline-flex}
+.face-sign{position:absolute;right:-5px;bottom:-3px;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px var(--surface)}
+.face-sign circle{fill:var(--accent)}
+.face-sign path{stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.face[data-sign="good"] .face-sign circle{fill:#1E8A52}
+.face[data-sign="unsure"] .face-sign circle{fill:#B86A00}
+.face[data-sign="problem"] .face-sign circle{fill:#C2352B}
+.face[data-sign="asks"] .face-sign circle{fill:#3355D6}
+.verdict{display:flex;gap:15px;align-items:center;padding-bottom:15px;border-bottom:1px solid var(--line)}
+.verdict:has(.verdict-catch){align-items:flex-start}
+.verdict-body{flex:1;min-width:0}
+.verdict-line{display:flex;align-items:center;gap:12px}
+.verdict-says{flex:1;min-width:0}
+.verdict-says b{display:block;font-size:18px;font-weight:570;line-height:1.3;text-wrap:balance;overflow-wrap:anywhere}
+.verdict-says span{display:block;margin-top:2px;font-size:13px;line-height:1.35;color:var(--fg-2)}
+.verdict-figure{flex:none;max-width:45%;text-align:right}
+.verdict-figure b{display:block;font-size:25px;font-weight:620;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.verdict-figure[data-long] b{font-size:18px}
+.verdict-figure span{display:block;margin-top:2px;font-size:13px;font-weight:600;color:var(--warn)}
+.verdict[data-status="good"] .verdict-figure span{color:var(--fg-2)}
+.verdict-catch{margin-top:11px;padding:9px 13px;background:var(--warn-soft);border-left:3px solid var(--warn);border-radius:4px 12px 12px 4px}
+.verdict-catch b{display:block;font-size:14px;font-weight:650;line-height:1.35}
+.verdict-catch span{display:block;margin-top:1px;font-size:13.5px;line-height:1.4}
+/* The face moves only while it speaks (verdict.tsx): mouth, a glance at the answer, one nod, then still. */
+.mark .mouth{opacity:0;transform-box:fill-box;transform-origin:center}
+.speaking .mark .mouth{animation:mk-talk .3s ease-in-out .15s 5}
+.speaking .mark .eyes{animation:mk-glance 2.4s ease-in-out}
+.speaking .mark .mk-body{animation:mk-say .75s ease-in-out .15s 2,mk-nod .6s ease-out 1.75s}
+.speaking .mark .e-open{animation:mk-blink 2.4s}
+.speaking .face-sign{animation:mk-pop .45s ease-out 1.65s}
+@keyframes mk-talk{0%,100%{opacity:1;transform:scale(.8,.25)}50%{opacity:1;transform:scale(1)}}
+@keyframes mk-glance{0%,100%{transform:none}12%,72%{transform:translateX(9%)}}
+@keyframes mk-say{0%,100%{transform:none}30%{transform:translateY(-3%) rotate(-2deg)}70%{transform:translateY(-3%) rotate(2deg)}}
+@keyframes mk-nod{0%,100%{transform:none}40%{transform:translateY(-11%)}}
+@keyframes mk-pop{0%,100%{transform:none}45%{transform:scale(1.25)}}
+
+/* ---------- a decision: one card in the conversation, on Home and in Work (decision-card.tsx) ---------- */
+.decision-fold{--accent:oklch(from var(--emp,var(--ink)) min(l,.48) c h);display:grid;grid-template-rows:minmax(0,1fr);max-width:36rem;margin-block:8px}
+.deck .decision-fold,.needs-list .decision-fold{max-width:none;margin:0}
+.decision-fold[hidden],.needs-card[hidden]{display:none}
+.needs-card{background:none;box-shadow:none}
+.decision{position:relative;min-width:0;padding:18px;border:1px solid var(--line);border-radius:24px;background:var(--surface);box-shadow:var(--elev-1,0 6px 20px -12px #0003)}
+.deck .decision{box-shadow:var(--elev-2)}
+.deck:focus,.needs-list:focus{outline:0}
+.needs-list + .row-list{margin-top:10px}.needs-list + .row-list .lrow{grid-template-columns:34px minmax(0,1fr)}
+.decision-body{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.decision-body p{margin:0}
+.decision-top{display:flex;align-items:center;gap:14px;min-height:20px;margin:-4px 0 0;font-size:13.5px;color:var(--fg-2)}
+.decision-top .tnum{margin-right:auto;min-width:0}
+.decision-top .link{font-size:13.5px;color:var(--fg-2);white-space:nowrap;padding:8px 0}
+.decision-top .link:hover{color:var(--fg)}
+.decision-top .chip-btn{padding:0 14px}
+.decision-head{display:flex;align-items:center;gap:14px}
+.decision-ask{flex:1;min-width:0}
+.decision-ask b{display:block;font-size:18px;font-weight:570;line-height:1.28;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
+.decision-ask span{display:block;margin-top:3px;font-size:13.5px;line-height:1.38;color:var(--fg-2);overflow-wrap:anywhere}
+.decision-figure{flex:none;max-width:38%;text-align:right}
+.decision-figure b{display:block;font-size:28px;font-weight:620;line-height:1.05;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.decision-figure[data-long] b{font-size:20px}
+.decision-figure span{display:block;margin-top:3px;font-size:12.5px;line-height:1.3;color:var(--fg-2)}
+.decision-yes{padding:2px 0 2px 12px;border-left:3px solid color-mix(in oklab,var(--accent) 45%,var(--surface));font-size:14.5px;line-height:1.42}
+.decision-yes b{display:block;margin-bottom:1px;font-size:12.5px;font-weight:650;color:color-mix(in oklab,var(--emp,var(--fg)) 60%,var(--fg))}
+.decision-text{white-space:pre-wrap;font-size:14.5px;line-height:1.45}
+.decision-links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:-6px}
+.decision-links button{min-height:36px;font-size:13.5px;color:var(--fg-2)}
+.decision-links button:hover{color:var(--fg);text-decoration:underline}
+.decision-take{height:46px;border-radius:14px;width:100%;background:var(--accent);color:#fff;font-size:15.5px;font-weight:560}
+/* What an email, a comment or a colleague's message says, as the owner knows it from their own apps. */
+.mail h4{margin:0 0 6px;font-size:17px;font-weight:620;line-height:1.3;overflow-wrap:anywhere}
+.mail dl{margin:0;font-size:14.5px}
+.mail dl>div{display:grid;grid-template-columns:54px minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--line)}
+.mail dt{color:var(--fg-2)}.mail dd{margin:0;overflow-wrap:anywhere}
+.mail-body{padding-top:12px;white-space:pre-wrap;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.staff-thread{display:flex;flex-direction:column;gap:8px}
+.staff-thread p:not(.foot){align-self:flex-start;max-width:85%;padding:8px 13px;border-radius:14px;background:var(--raised);font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}
+.staff-thread .theirs{align-self:flex-end;background:color-mix(in oklab,var(--accent,var(--emp,var(--ink))) 13%,var(--surface))}
+.staff-thread small{display:block;font-size:11.5px;color:var(--fg-2)}
+/* Tapped, the card says so itself, then leaves the way it was answered. Moves once; nothing repeats. */
+.decision-said{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;border-radius:inherit;background:var(--surface);text-align:center;animation:decision-in .16s ease-out}
+.decision-said svg{width:44px;height:44px;padding:10px;border-radius:50%;background:var(--accent);color:#fff;stroke-width:2.6;animation:mk-pop .3s ease-out}
+.decision-fold[data-way="no"] .decision-said svg{background:var(--fg-2)}
+.decision-said svg.spin{background:none;color:var(--fg-2);animation:spin 1s linear infinite}
+.decision-said b{font-size:18px;font-weight:570}
+.decision-said span{font-size:14px;line-height:1.4;color:var(--fg-2)}
+.decision-fold[data-state="leaving"]{overflow:visible clip;animation:decision-fold .38s ease-in forwards}
+:is(.deck,.needs-list) .decision-fold[data-state="leaving"]{overflow:visible;animation:none}
+.decision-fold[data-state="leaving"] .decision{pointer-events:none;animation:decision-leave .38s cubic-bezier(.5,0,.75,.4) forwards}
+.decision-fold[data-state="leaving"][data-way="no"] .decision{animation-name:decision-leave-left}
+.next-up:not([hidden]) .decision{animation:decision-next .26s ease-out}
+.home,.mgmt{overflow-x:clip;overflow-clip-margin:24px}
+@keyframes decision-in{from{opacity:0}}
+@keyframes decision-leave{to{transform:translateX(115%) rotate(9deg);opacity:0}}
+@keyframes decision-leave-left{to{transform:translateX(-115%) rotate(-9deg);opacity:0}}
+@keyframes decision-next{from{transform:translateY(-8px) scale(.97);opacity:.6}}
+@keyframes decision-fold{60%{grid-template-rows:minmax(0,1fr)}to{grid-template-rows:minmax(0,0fr);margin-block:0}}
+@media (prefers-reduced-motion:reduce){
+  .decision-fold[data-state="leaving"] .decision{animation:decision-fade .2s ease-out forwards}
+  .next-up:not([hidden]) .decision{animation:none}
+}
+@keyframes decision-fade{to{opacity:0}}
+[data-aui="fact"][hidden]{display:none}
+@keyframes spin{to{transform:rotate(1turn)}}

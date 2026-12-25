@@ -2,8 +2,8 @@ import { z } from "zod";
 import { ownerQuestions } from "./conversation-contract";
 import {expect,it} from "vitest";
 import {toSpecCatalog} from "@assistant-ui/generative-ui/spec";
-import {createSpecTools,specGuidanceModule,SPEC_TOOL_RESULTS_RULE} from "generative-frame/spec/tools";
-import {createPresentationTools,employeeComponentSchemas,promptUserTool,presentationInstructions,restorePresentationTools,ownerPresentationObjective,previewWidgetTool} from "./generative-ui";
+import {createSpecTools,specGuidanceModule} from "generative-frame/spec/tools";
+import {createPresentationTools,employeeComponentSchemas,promptUserTool,presentationInstructions,restorePresentationTools,ownerPresentationObjective,previewWidgetTool,answerCardRule} from "./generative-ui";
 import {buildWidgetInstructions} from "generative-frame/tools";
 import type {AgentSessionItem} from "../ai/managed-agents";
 it("asks the owner in Assistant UI's question shape",()=>{
@@ -14,7 +14,7 @@ it("asks the owner in Assistant UI's question shape",()=>{
 it("uses native spec declaration and loads native catalog guidance on demand",async()=>{
   const {catalog}=toSpecCatalog(employeeComponentSchemas);
   const tools=createPresentationTools();
-  const options={customRules:[SPEC_TOOL_RESULTS_RULE]};
+  const options={customRules:[answerCardRule]};
   const native=createSpecTools(catalog,options).render_spec;
   expect(tools.render_spec.inputSchema).toEqual(native.inputSchema);
   expect(tools.render_spec.description).toEqual(native.description);
@@ -120,4 +120,21 @@ it("forwards the native Interactables create definition using the same upstream 
   expect(documentDraftTool.parameters).toEqual(toJSONSchema(native.parameters!));
   expect(documentDraftTool.description).toBe(native.description);
   expect(await (native.execute as () => Promise<unknown>)()).toEqual({success:true});
+});
+
+it("sends back a card that is well written but shows the owner a blank, an empty chart or a trend nobody can read", async () => {
+  const { render_spec } = createPresentationTools();
+  const card = (elements: Record<string, unknown>) => render_spec.execute({ title: "sales", spec: { root: "root", elements: { root: { type: "Card", props: {}, children: Object.keys(elements) }, ...elements } } } as never);
+  const verdict = { type: "Verdict", props: { status: "good", says: "Sales are up", figure: "$1,512" } };
+  expect(await card({ verdict, orders: { type: "Fact", props: { label: "Orders", value: "161", delta: "+12", trend: "up", upIsGood: true } } })).toMatchObject({ ok: true });
+  // A figure that points at what another tool returned: the owner's page never receives that.
+  for (const [elements, says] of [
+    [{ orders: { type: "Fact", props: { label: "Orders", value: { $state: "/tools/cafe_sales/0/orders" } } } }, "Write the value itself"],
+    [{ chart: { type: "Chart", props: { variant: "bar", data: [] } } }, "has no points"],
+    [{ costs: { type: "Fact", props: { label: "Costs", value: "$900", delta: "+8%", trend: "up" } } }, "whether up is good"],
+  ] as const) {
+    const refused = await card(elements);
+    expect(refused).toMatchObject({ ok: false });
+    expect(JSON.stringify(refused)).toContain(says);
+  }
 });

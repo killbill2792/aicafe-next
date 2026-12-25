@@ -27,6 +27,11 @@ import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp"
 import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
 import { evidenceNeighbors, Membership, WorkforceStore, type CafeKnowledge } from "./workforce-store";
 
+// Work the app finishes after it has answered the owner. A test that checks it waits for it here.
+const background = vi.hoisted((): Promise<unknown>[] => []);
+vi.mock("@vercel/functions", async original => ({ ...await original<typeof import("@vercel/functions")>(), waitUntil: (work: Promise<unknown>) => { background.push(work); } }));
+const finished = async (answer: Promise<Response>) => { const response = await answer; await Promise.all(background.splice(0)); return response; };
+
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
 const otherBusiness = "22222222-2222-4222-8222-222222222222";
@@ -1352,7 +1357,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     {
       // Employees write proposals through the MCP tool; the app reads no POS data itself.
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
-      const propose = (i:number,id:string,data:object) => call(i,"propose_plan",{id,...data});
+      const propose = (i:number,id:string,data:object) => call(i,"propose_plan",{id,who:"outside",...data});
       // A trial is judged against an exact baseline the employee recorded first.
       const baseline = randomUUID();
       expect(await write(1,baseline,{subject:"Paired units baseline",topic:"Weekly trial",lesson:"90 pairs a week",
@@ -1382,10 +1387,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // never approved without reaching the one it names, and never reaches somebody else.
       for (const who of ["Sam and Lu","Sam Patel"])
         expect(await propose(1,randomUUID(),{...order,who})).toMatchObject({error:expect.stringMatching(/Sam Rivera \(Staff member\), Lu Park \(Staff member\)/)});
-      const outside = await propose(1,randomUUID(),{...order,doing:"Sam Patel from Bay Dairy brings a spare fridge",who:undefined});
+      const outside = await propose(1,randomUUID(),{...order,doing:"Sam Patel from Bay Dairy brings a spare fridge",who:"outside"});
       expect(outside).toMatchObject({lesson:expect.stringContaining("Sam Patel from Bay Dairy"),evidence:{review:{doing:"Sam Patel from Bay Dairy brings a spare fridge"}}});
       expect((outside as {evidence:{review:object}}).evidence.review).not.toHaveProperty("who");
       // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
+      expect(await propose(1,randomUUID(),{...order,unit:"pairs on POS business date 2026-01-02"})).toMatchObject({error:expect.stringContaining("The app adds the date")});
       expect(await call(1,"revise_cafe_knowledge",{id:apron,revision:1,replacement:{subject:"Apron",topic:"Weekly trial",lesson:"No goal",source:"Test",effectiveFrom:"2026-01-01",kind:"decision"}}))
         .toMatchObject({error:expect.stringContaining("propose_plan")});
       expect(await propose(1,apron,{...order,revision:1,image:randomUUID()})).toMatchObject({error:expect.stringContaining("create_image")});
@@ -1458,13 +1464,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }) as never);
       const latest = vi.spyOn(workforce.agents,"latestRoutineDelivery");
       const brief = async () => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
-      const act = (id:string,revision:number,action:string,note?:string) => workforceRequest(new Request(
+      const act = (id:string,revision:number,action:string,note?:string) => finished(workforceRequest(new Request(
         "https://fixture.test/api/workforce/cafe-knowledge/decision",{method:"POST",body:JSON.stringify({id,revision,action,note})}),
-        ["cafe-knowledge","decision"]);
+        ["cafe-knowledge","decision"]));
       const accepted = proposals[0];
       const told = vi.spyOn(workforce,"submitConversation").mockResolvedValue(undefined as never);
       try {
         expect((await brief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["accept","decline"]})]));
+        // The owner's words alone decide nothing: they go to the employee whose plan it is, and it stops waiting for the owner.
+        expect((await act(proposals[2],1,"reply"," ")).status).toBe(400);
+        expect((await act(proposals[2],1,"reply","Can it be smaller?")).status).toBe(200);
+        expect(told.mock.calls.map(([,employee,session,input])=>[employee,session,(input as {text:string}[])[0].text])).toEqual([[ids[1],work,
+          "The owner wrote about this plan and has not decided it: "+lessons[2]+"\n"+JSON.stringify({decision:{id:proposals[2],revision:1},ownerWords:"Can it be smaller?"})]]);
+        const asked = "plan:"+proposals[2]+"/1";
+        expect((await admin.query("select interaction->'payload'->>'settledAt' is not null settled from aicafe_workforce.widget_interactions where interaction->'payload'->>'key'=$1",[asked])).rows).toEqual([{settled:true}]);
+        expect((await brief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({id:proposals[2],actions:["accept","decline"]})]));
+        told.mockClear();
         expect((await act(proposals[2],1,"decline")).status).toBe(200);
         expect((await act(proposals[2],1,"accept")).status).toBe(409);
         expect(scheduleReview).not.toHaveBeenCalled();
@@ -1472,6 +1487,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         // The employee who carries it out starts on it: nothing else would tell them the owner said yes in Work.
         expect(told.mock.calls.map(([,employee,session,input])=>[employee,session,(input as {text:string}[])[0].text.split("\n")[0]]))
           .toEqual([[ids[1],work,"The owner approved this plan: "+lessons[0]]]);
+        // What the app has already done is said with it, so the check is not set up a second time.
+        expect(JSON.stringify(told.mock.calls[0][3])).toContain("The app has set up the check of its result at ");
         expect((await act(accepted,1,"decline")).status).toBe(409);
         expect((await act(accepted,1,"observed","Too early")).status).toBe(409);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["observed","unimplemented"]})]));
@@ -2748,11 +2765,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
       const draft = { to: ["guest@example.test"], subject: "Meeting tomorrow", body: "We can meet at 8 pm." };
       let displayedGrant = (await workforce.googleConnection(principal)).sendBinding;
-      const press = (callId: string, decision: "approve" | "deny", current = draft) =>
+      const press = (callId: string, decision: "approve" | "deny", current = draft, note?: string) =>
         workforce.decideEmailRequest(principal, id, first.id, emailApprovalId("turn", callId, draft), decision, async () => [{
           type: "function_call", id: callId, name: "send_email", turn_id: "turn", call_id: callId, status: "completed",
           arguments: current,
-        }] as any, displayedGrant);
+        }] as any, displayedGrant, undefined, note);
       const googleVault = [...vaults.values()].find(v => v.metadata.provider === "google");
       expect(googleVault).toBeDefined();
       const activeMetadata = { ...googleVault.metadata };
@@ -2827,6 +2844,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await press("discard", "deny");
       expect(gmail).toHaveLength(1);
       expect(emailResults.at(-1)).toEqual({ status: "discarded" });
+      // Declined with a line on the card, the employee gets the owner's words with the answer, and still nothing is sent.
+      await press("noted", "deny", draft, "Ask for 9 pm instead");
+      expect(gmail).toHaveLength(1);
+      expect(emailResults.at(-1)).toEqual({ status: "discarded", ownerNote: "Ask for 9 pm instead" });
 
       await workforce.startInstagram(principal,"https://cafe.test");
       expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
@@ -3059,7 +3080,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.withOwnerRead(principal,c => store.rememberCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,source,c));
       const due = Math.floor(Date.now()/1000)+3600;
-      const review = {aim:"Pay",doing:"Ask for a lower case price",problem:"The case price went up",unit:"$ a case",direction:"at_most" as const,target:38,due,method:"Compare the revised quote"};
+      const review = {aim:"Pay",doing:"Ask for a lower case price",who:"outside",problem:"The case price went up",unit:"$ a case",direction:"at_most" as const,target:38,due,method:"Compare the revised quote"};
       const proposal = {subject:"Supplier terms",topic:"Price",kind:"decision" as const,
         effectiveFrom:startDate,source:"Current supplier quote",basis,review};
       await knowledge.remember(proposalId,proposal);
@@ -4202,7 +4223,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       throw Error("Unexpected native route "+path);
     }});
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
-    const answer = (callId: string, decision: "approve" | "deny") => workforce.decideRoutineRequest(owner,id,sessionId,"routine:turn:"+callId,decision,async()=>open);
+    const answer = (callId: string, decision: "approve" | "deny", note?: string) => workforce.decideRoutineRequest(owner,id,sessionId,"routine:turn:"+callId,decision,async()=>open,undefined,undefined,note);
     await expect(workforce.answerApproval(owner,id,sessionId,"routine:turn:approve","approve")).rejects.toMatchObject({status:409});
     expect(created).toHaveLength(0);
     loseResult = true;
@@ -4222,8 +4243,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(answer("dismiss","deny")).rejects.toThrow();
     await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
     loseResult = false;
-    await answer("dismiss","deny");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined"});
+    await answer("dismiss","deny","Fridays are better");
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better"});
     expect(created).toHaveLength(1);
     kind = "peer";
     open = [ownerRequest("retired-peer",periodic)];
@@ -5305,7 +5326,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("insert into public.memberships values ($1,$2,'staff',false)", [businessId, staff]);
       vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
       const readBrief = async (query = "") => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1" + query), ["cafe-knowledge"])).json();
-      const act = (body: object) => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/decision", { method: "POST", body: JSON.stringify(body) }), ["cafe-knowledge", "decision"]);
+      const act = (body: object) => finished(workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/decision", { method: "POST", body: JSON.stringify(body) }), ["cafe-knowledge", "decision"]));
       const idea2 = async (text: string, basis?: { id: string; revision: number }) => {
         const plan = randomUUID();
         await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision", ...(basis ? { evidence: { basis: [basis] } } : {}) }, connection));

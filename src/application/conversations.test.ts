@@ -249,7 +249,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       session: async () => session,
-      async *items() { itemReads++; yield* saved; },
+      async *items(_id: string, _signal?: AbortSignal, order?: string) { itemReads++; yield* order === "desc" ? [...saved].reverse() : saved; },
       async *turns() { yield turn; },
       async *subscribe() {
         yield { type: "agent.session.turn.item.done", item: prompt };
@@ -257,6 +257,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     },
     submitToolResult,
     recordChoice: vi.fn(async () => []),
+    plansUnderWay: async () => undefined,
     settleOwnerQuestion,
     ownerQuestionHeld,
     ownerQuestionSettled: async () => false,
@@ -292,7 +293,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),
   });
   // The answer settles the question on the owner's account, so its other copies stop waiting on every device.
-  expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, expect.objectContaining({ call_id: prompt.call_id }));
+  expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, expect.objectContaining({ call_id: prompt.call_id }), answer);
   expect((await send(prompt.call_id)).status).toBe(409);
   expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
     { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
@@ -319,7 +320,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
     employee: async () => ({}), withEmployeeRead: async (_: unknown, _id: string, read: () => unknown) => read(),
     withEmployeeEvidence: async (_: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => { const value = await read(); emit(value); return value; },
     readConversation: async (_: unknown, id: string, read: (...args: unknown[]) => unknown) => read({ id, status: "in_progress" }, { id: "of-" + id }),
-    ownerQuestionHeld: async () => false, submitToolResult, recordChoice, separateQuestion,
+    ownerQuestionHeld: async () => false, submitToolResult, recordChoice, plansUnderWay: async () => undefined, separateQuestion,
     sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
     ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
     settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
@@ -340,7 +341,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
     { asked: seal("peer") }, { asked: seal("chat", "made-up") }, { asked: seal("chat", "asked", "live", { businessId: "biz", userId: "someone" }) }]) expect((await send(refused)).status).toBe(409);
   expect(recordChoice).not.toHaveBeenCalled();
   expect((await send({ asked })).status).toBe(202);
-  expect(recordChoice).toHaveBeenCalledWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything());
+  expect(recordChoice).toHaveBeenCalledWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything(), expect.any(Function));
   expect((await send({ asked })).status).toBe(409);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
   await vi.waitFor(() => expect(settled.size).toBe(3));
@@ -377,7 +378,7 @@ it("answers the chat question about a plan the owner already decided in Work, an
     conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
     ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
     questionCopies: async () => [],
-    submitToolResult, settleOwnerQuestion, recordChoice,
+    submitToolResult, settleOwnerQuestion, recordChoice, plansUnderWay: async () => undefined,
   } as unknown as Parameters<typeof answerDecidedPlan>[0];
   const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
   // The app added the plan's measure after the question was asked, so the owner decided revision 3 of the plan asked about.

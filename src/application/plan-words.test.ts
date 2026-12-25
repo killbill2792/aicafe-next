@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { figure, foundWords, goalOf, goalWords, nextWords, replyAnswer } from "./plan-words";
+import { cardFigure, figure, foundWords, goalOf, goalWords, nextWords, replyAnswer } from "./plan-words";
 import { namesPlan, planRows, staffDone, staffNotDone, type ReviewEntry } from "./workspace-contract";
 
 const zone = "America/Los_Angeles", at = Date.parse("2026-12-24T01:29:00Z");
@@ -57,4 +57,10 @@ describe("a plan in the owner's words", () => {
     expect(namesPlan(plan, { id: "other", revision: 3 })).toBe(false);
     expect(namesPlan({ id: "p", revision: 1 }, { id: "p", revision: 2 })).toBe(false);
   });
+});
+
+it("gives a decision card one large number with its few words", () => {
+  expect(cardFigure(20, "samosas", "at_least")).toEqual({ value: "20", note: "samosas or more" });
+  expect(cardFigure(4, "minutes", "at_most")).toEqual({ value: "4", note: "minutes or less" });
+  expect(cardFigure(24, "samosas", 20)).toEqual({ value: "24", note: "samosas, goal was 20" });
 });

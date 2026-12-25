@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  colleagueReads, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -44,6 +44,28 @@ export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: st
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ callId, turnId: call.turn_id, output, asked: call.asked }),
   });
+}
+
+/** The owner's yes or no to a waiting request, with any words for the employee. Resolves to what came of it, when the
+ * request was carried out at once (an email, a post, a routine). */
+export async function postApproval(fetchAuthorized: BrowserFetch, endpoint: string, requestId: string,
+  { approved, reason, text }: { approved?: boolean; reason?: string; text?: string }) {
+  const binding = approved && reason && (requestId.startsWith("email:") || requestId.startsWith("publication:"))
+    ? reason.startsWith("{") ? JSON.parse(reason) : { sendBinding: reason } : {};
+  const response = await fetchAuthorized(endpoint + "/approvals", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...binding, requestId, decision: approved ? "approve" : "deny", ...(text?.trim() ? { note: text.trim() } : {}) }),
+  });
+  const body = await response.json().catch(() => null) as { error?: string; status?: string; reason?: string } | null;
+  if (!response.ok) throw new Error(body?.error ?? "The approval was not confirmed. Try again.");
+  return body ?? {};
+}
+/** One step on the café computer, asked by this conversation. */
+export async function postComputer(fetchAuthorized: BrowserFetch, endpoint: string, action: Record<string, unknown>, callId?: string, signal?: AbortSignal) {
+  const response = await fetchAuthorized(endpoint + "/desktop", { method: "POST", ...(signal ? { signal } : {}),
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, callId }) });
+  if (!response.ok) throw new Error("Browser unavailable");
+  return response.json();
 }
 
 function upsert(items: ConversationItem[], item: ConversationItem) {
@@ -293,6 +315,11 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>, group
   };
 }
 
+const parsedArguments = (value: unknown) => {
+  if (typeof value !== "string") return value as Record<string, unknown> | undefined;
+  try { return JSON.parse(value) as Record<string, unknown>; } catch { return undefined; }
+};
+
 /** One employee item as native message parts: progress stays visible until the answer is complete,
  * generative UI calls become tool-call parts with their native result, and final words stay text. */
 function assistantParts(
@@ -409,9 +436,18 @@ export function toAssistantMessages(
   const openRequests = openOwnerRequests({ ...history, items: rootItems }).filter(item => !(item.name === "prompt_user" && heldPrompts.has(item.call_id)));
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
   const requestApprovals = openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [approval] : []; });
-  // The browser handoff card is the owner's one control for its call, so the call is not also a tool row.
-  const approvalCalls = new Set([...openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []),
-    ...(history.approvals ?? []).flatMap(approval => approval.id.startsWith("desktop:") ? [approval.id.slice("desktop:".length)] : [])]);
+  // A request the owner decides is its own call, waiting: one part with the call's identity, before and after they answer.
+  const requestPart = (call: ConversationItem | undefined, approval: ConversationApproval): ThreadPart => {
+    const approved = answeredApprovals[approval.id], handoff = approval.id.startsWith("desktop:");
+    const input = handoff && call && "arguments" in call ? parsedArguments(call.arguments) : approval.arguments;
+    return { type:"tool-call",toolCallId:call && "call_id" in call && call.call_id ? call.call_id : "approval:"+approval.id,
+      toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
+      args:(input??{}) as never,...(!input?{argsText:""}:{}),
+      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})} };
+  };
+  const waitingCalls = new Map([...openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [[item.call_id, approval] as const] : []; }),
+    ...(history.approvals ?? []).flatMap(approval => approval.id.startsWith("desktop:") ? [[approval.id.slice("desktop:".length), approval] as const] : [])]);
+  const drawn = new Set<string>();
   // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
   const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
     ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
@@ -440,16 +476,23 @@ export function toAssistantMessages(
   // rejected trailing patch must stay visible as an error without hiding
   // the last valid card. A subsequent repair patch still needs its native
   // base, including invalid intermediate edits. Never replay a tool here.
-  const errors = unshownCards(rootItems.flatMap(call => call.type === "mcp_call" && call.server_label === "aicafe" && call.name === "render_spec" && typeof call.arguments?.title === "string"
+  const cards = rootItems.flatMap(call => call.type === "mcp_call" && call.server_label === "aicafe" && call.name === "render_spec" && typeof call.arguments?.title === "string"
     ? [{ key: call.id, name: call.name, title: call.arguments.title, failed: !!call.failed || call.status === "incomplete", spec: !!call.arguments.spec, patches: !!call.arguments.patches,
-      ok: call.output && typeof call.output === "object" && "ok" in call.output ? call.output.ok : undefined }] : []));
+      ok: call.output && typeof call.output === "object" && "ok" in call.output ? call.output.ok : undefined,
+      refused: !!call.output && typeof call.output === "object" && "error" in call.output && call.output.error === colleagueReads.error }] : []);
+  const errors = unshownCards(cards);
+  // A card the employee then corrected, or was told a colleague can't see, is no failure to the owner.
+  const settled = new Set(cards.filter((card, index) => errors.has(card.key) && (card.refused
+    || cards.slice(index + 1).some(later => later.title === card.title && !errors.has(later.key)))).map(card => card.key));
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
+    if (settled.has(item.id)) return [];
     if(item.type==="mcp_call" && errors.has(item.id))item={...item,name:"presentation_error",failed:true};
     if (item.type === "message" && item.role === "user") return [userMessage(item, grouped.has(item.id), replies.get(item.id))];
-    if (item.type === "function_call" && item.call_id && approvalCalls.has(item.call_id)) return [];
     const childItems = nested.get(item.id);
-    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, activity.has(item.id), widgetSnapshots, history.mcpApps,
+    const request = item.type === "function_call" && item.call_id ? waitingCalls.get(item.call_id) : undefined;
+    if (request) drawn.add(request.id);
+    const parts = request ? [requestPart(item, request)] : assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, activity.has(item.id), widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots), replies.get(item.id), grouped.has(item.id));
     // Keep one placeholder for a sign-in-only native turn, rather than joining multiple empty rows.
     if (!parts.length && (seenTurns.has(item.turn_id) || (item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result"))) return [];
@@ -474,20 +517,9 @@ export function toAssistantMessages(
       rows.splice(position < 0 ? rows.length : position + 1, 0, {id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
     }
   };
-  for (const approval of [...(history.approvals ?? []), ...requestApprovals]) {
-    const approved = answeredApprovals[approval.id];
-    // A request for the owner's help on the café computer is Assistant UI's own tool part with its approval,
-    // in place of the waiting call; its card is the live computer with Take control.
-    const handoff = approval.id.startsWith("desktop:");
-    const call = handoff ? rootItems.find(item => item.type === "function_call" && item.call_id === approval.id.slice("desktop:".length)) : undefined;
-    const handoffArgs = call && "arguments" in call ? (() => { try { return typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments; } catch { return {}; } })() : {};
-    appendAction(approval.turnId, {
-      type:"tool-call",toolCallId:"approval:"+approval.id,
-      toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
-      args:(handoff?handoffArgs??{}:approval.arguments??{}) as never,...(!handoff&&!approval.arguments?{argsText:""}:{}),
-      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
-    });
-  }
+  // One whose call is not in the loaded history, such as a connected service's own approval, waits at the end of its turn.
+  for (const approval of [...(history.approvals ?? []), ...requestApprovals])
+    if (!drawn.has(approval.id)) appendAction(approval.turnId, requestPart(undefined, approval));
   // Artifacts carry native turn identity, including artifact-only responses.
   for (const file of history.artifacts) if (!lastRow(file.turnId)) appendAction(file.turnId);
   const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
@@ -1244,11 +1276,7 @@ export function useManagedConversation(
     connected,
     desktop: async (action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
       const finish = ["release", "decline", "stop"].includes(String(action.type));
-      const request = finish ? postAction : fetchAuthorized;
-      const response = await request(endpoint + "/desktop", { method: "POST", signal,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, callId }) });
-      if (!response.ok) throw new Error("Browser unavailable");
-      return response.json();
+      return postComputer(finish ? postAction : fetchAuthorized, endpoint, action, callId, signal);
     },
   };
 
@@ -1365,14 +1393,7 @@ export function useManagedConversation(
         await answerPrompt(callId, promptAnswer(call && "arguments" in call ? call.arguments : undefined, { approved, optionId, text, answers }));
         return;
       }
-      const response = await postAction(endpoint + "/approvals", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...((approvalId.startsWith("email:") || approvalId.startsWith("publication:")) && approved && reason ? (reason.startsWith("{") ? JSON.parse(reason) : {sendBinding:reason}) : {}),
-          requestId:approvalId,decision:approved?"approve":"deny" }),
-      });
-      if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
+      await postApproval(postAction, endpoint, approvalId, { approved, reason, text });
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
       if (approvalId.startsWith("routine:")) options.onRoutineDecision?.();
     },

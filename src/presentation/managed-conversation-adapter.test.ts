@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
+import { colleagueReads } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import { postNativeToolResult } from "./managed-conversation-adapter";
 import {
@@ -223,10 +224,12 @@ it("projects an open routine request once as an Add or Dismiss decision, and clo
   const item: ConversationItem = { id:"routine-item",type:"function_call",name:"request_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{schedule} };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"approval:routine:turn:call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”"}}
+    {type:"tool-call",toolCallId:"call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”"}}
   ]);
   const decided = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"created"}} as ConversationItem]});
-  expect(JSON.stringify(decided)).not.toContain("approval:routine:turn:call");
+  // The same part shows what came of it, so the card stays where it was answered.
+  expect(decided.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([{type:"tool-call",toolCallId:"call",result:{status:"created"}}]);
+  expect(JSON.stringify(decided)).not.toContain("routine:turn:call");
 });
 
 it("projects an open email request once as a Send or Discard decision, and closes it with its result", () => {
@@ -234,13 +237,13 @@ it("projects an open email request once as a Send or Discard decision, and close
   const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:expect.stringMatching(/^approval:email:turn:call:/),toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”"}}
+    {type:"tool-call",toolCallId:"call",toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”"}}
   ]);
   const edited = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,arguments:{...email,body:"Different message"}} as ConversationItem]});
-  const decision = (messages: unknown) => JSON.stringify(messages).match(/approval:email:[^"]+/)?.[0];
+  const decision = (messages: unknown) => JSON.stringify(messages).match(/email:turn:call:[^"]+/)?.[0];
   expect(decision(edited)).not.toEqual(decision(rows));
   const sent = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"sent"}} as ConversationItem]});
-  expect(JSON.stringify(sent)).not.toContain("approval:email:turn:call");
+  expect(JSON.stringify(sent)).not.toContain("email:turn:call");
 });
 
 it("round-trips composer quotes, images and text files through native input", () => {
@@ -808,7 +811,11 @@ it("keeps the last usable card across a failed patch, duplicate snapshot and ful
     .flatMap(p=>p.type==="tool-call"?[[p.toolCallId,p.toolName,p.isError??false]]:[]);
   const prior=[["first","render_spec",false],["bad","presentation_error",true]];
   expect(parts([root,bad,bad])).toEqual(prior);
-  expect(parts([root,bad,recovered,recovered])).toEqual([...prior,["next","render_spec",false]]);
+  // Once corrected, the owner sees the card and no trace of the attempt.
+  expect(parts([root,bad,recovered,recovered])).toEqual([prior[0],["next","render_spec",false]]);
+  // A card drawn for a colleague was never the owner's to miss.
+  const refused={...card("refused",{spec:{root:"fact",elements:{}}}),output:colleagueReads} as ConversationItem;
+  expect(parts([refused])).toEqual([]);
 });
 
 it("shows a pending browser handoff only through its handoff card, never a second Allow or Deny", () => {

@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   AlertCircleIcon,
+  ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
   CircleMinusIcon,
@@ -160,18 +161,18 @@ function ToolFallbackTrigger({
 
   // Upstream: an interrupted request may still have reached the tool; its outcome is unknown.
   const isInterrupted = statusType === "incomplete" && !isCancelled && !isError;
-  const incompleteLabel = isCancelled ? "Cancelled" : isInterrupted ? "Interrupted" : "Failed";
+  const incompleteLabel = isCancelled ? "Stopped" : isInterrupted ? "Interrupted" : "Didn’t work";
   const Icon = statusIconMap[statusType];
   const label =
     responseDeliveryStatus === "queued"
       ? "Reply queued, not sent yet"
       : statusType === "running"
-        ? "Running tool"
+        ? "Now"
         : statusType === "requires-action"
-          ? "Waiting on tool"
+          ? "Waiting"
           : statusType === "incomplete"
-            ? `${incompleteLabel} tool`
-            : "Used tool";
+            ? incompleteLabel
+            : "Done";
 
   return (
     <CollapsibleTrigger
@@ -680,7 +681,7 @@ function ToolFallbackApprovalQuestions({
             onClick={onDismiss}
             disabled={locked}
           >
-            Dismiss
+            Skip this
           </Button>
         ) : null}
       </div>
@@ -707,6 +708,10 @@ type ToolFallbackApprovalProps = React.ComponentPropsWithoutRef<"div"> &
   > & {
     interrupt?: ToolCallMessagePart["interrupt"];
     approval?: ToolCallMessagePart["approval"];
+    /** What the writing line invites, such as "Ask for a change". */
+    placeholder?: string | undefined;
+    /** Words put into the writing line for the person, to keep or change before they answer. */
+    draft?: string | undefined;
   };
 
 const ToolFallbackApproval = forwardRef<
@@ -734,6 +739,8 @@ function ToolFallbackApprovalImpl({
   approval,
   respondToApproval,
   status,
+  placeholder,
+  draft,
   ...props
 }: Omit<ToolFallbackApprovalProps, "ref"> & {
   forwardedRef: React.ForwardedRef<HTMLDivElement>;
@@ -745,6 +752,11 @@ function ToolFallbackApprovalImpl({
   const locked = submitted || voiceActive;
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
+  const [drafted, setDrafted] = useState(draft);
+  if (draft !== drafted) {
+    setDrafted(draft);
+    if (draft) setAnswer(draft);
+  }
   const [error, setError] = useState<string | null>(null);
   const isRequiresAction = status?.type === "requires-action";
   const [prevRequiresAction, setPrevRequiresAction] =
@@ -958,12 +970,13 @@ function ToolFallbackApprovalImpl({
   const dismissButton = dismissible ? (
     <Button
       size="sm"
-      variant="outline"
+      variant="ghost"
+      data-slot="tool-fallback-approval-dismiss"
       className={pressable}
       onClick={dismiss}
       disabled={locked}
     >
-      Dismiss
+      Skip this
     </Button>
   ) : null;
 
@@ -978,28 +991,34 @@ function ToolFallbackApprovalImpl({
 
   const answerField = acceptsText ? (
     <div className="aui-tool-fallback-approval-answer flex flex-col items-start gap-2">
-      <Textarea
-        value={answer}
-        onChange={(event) => setAnswer(event.target.value)}
-        disabled={locked}
-        aria-label={question ? (approval?.prompt ?? "Answer") : "Note"}
-        placeholder={
-          question ? "Type your answer" : "Add a note to your decision"
-        }
-      />
-      {question && (
-        <div className="flex items-center gap-2">
+      <div
+        data-slot="tool-fallback-approval-line"
+        className="flex w-full items-end gap-2"
+      >
+        <Textarea
+          rows={1}
+          value={answer}
+          onChange={(event) => setAnswer(event.target.value)}
+          disabled={locked}
+          aria-label={question ? (approval?.prompt ?? "Answer") : "Note"}
+          placeholder={
+            placeholder ??
+            (question ? "Type your answer" : "Add a note to your decision")
+          }
+        />
+        {question && (
           <Button
-            size="sm"
-            className={pressable}
+            size="icon-sm"
+            aria-label={declaredOptions?.length ? "Send note" : "Send"}
+            className={cn(pressable, "rounded-full")}
             onClick={submitAnswer}
-            disabled={locked}
+            disabled={locked || !answer.trim()}
           >
-            Send
+            <ArrowUpIcon aria-hidden />
           </Button>
-          {dismissButton}
-        </div>
-      )}
+        )}
+      </div>
+      {question && dismissButton}
     </div>
   ) : null;
 
@@ -1107,18 +1126,27 @@ function ToolFallbackApprovalImpl({
         ref={setPendingGroup}
       >
         {promptText}
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          data-slot="tool-fallback-approval-options"
+          className="flex flex-wrap items-center gap-2"
+        >
           {[...allowOptions, ...customOptions, ...rejectOptions].map(
             (option) => (
               <Button
                 key={option.id}
+                data-kind={option.kind}
                 size="sm"
                 variant={option === allowOptions[0] ? "default" : "outline"}
                 className={pressable}
                 onClick={() => handleOption(option)}
                 disabled={locked}
               >
-                {approvalOptionLabel(option)}
+                <span>{approvalOptionLabel(option)}</span>
+                {option.description && (
+                  <small className="font-normal opacity-80">
+                    {option.description}
+                  </small>
+                )}
               </Button>
             ),
           )}

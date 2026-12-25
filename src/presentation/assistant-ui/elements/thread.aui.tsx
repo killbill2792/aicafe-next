@@ -119,8 +119,8 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
         count={count}
         active={group.status.type === "running"}
         {...(failed > 0 ? { label: <>
-          {count} tool {count === 1 ? "call" : "calls"} ·{" "}
-          <span data-slot="tool-group-failed" className="text-destructive">{failed} failed</span>
+          {count} {count === 1 ? "step" : "steps"} ·{" "}
+          <span data-slot="tool-group-failed" className="text-destructive">{failed} didn’t work</span>
         </> } : {})}
       />
       <ToolGroupContent>{children}</ToolGroupContent>
@@ -591,7 +591,8 @@ const ThreadSuggestionItem: FC = () => {
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   const { composerLabel, composerPlaceholder, ComposerTriggers } = useContext(ThreadComponentsContext);
   const history = unstable_useComposerInputHistory();
-  const running = useAuiState((s) => s.thread.isRunning);
+  // Nothing moves while the employee waits for the owner: the light says work is going on.
+  const running = useAuiState((s) => s.thread.isRunning && s.thread.messages.at(-1)?.status?.type !== "requires-action");
   return (
     <ComposerPrimitive.TriggerPopoverRoot>
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">

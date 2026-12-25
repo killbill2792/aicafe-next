@@ -7,7 +7,7 @@ import {
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
+import { conversationEndpoint, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -1018,6 +1018,25 @@ function useWorkspaceState(account: Account) {
     invalidate(conversationId);
   }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations, state.questions]);
 
+  /** Answers a waiting approval outside its conversation, and says what came of it. */
+  const decide = useCallback(async (conversationId: string, approval: ConversationApproval, response: { approved?: boolean; reason?: string; text?: string }) => {
+    if (histories.current.catalogSuperseded() || histories.current.superseded().includes(conversationId)
+      || !canAnswerDecision(conversationId, decisions, state.catalog)) throw new Error("Refresh this decision before answering.");
+    const result = await postApproval(fetchAuthorized, conversationEndpoint(conversationId), approval.id, response);
+    setAcknowledged((current) => new Set(current).add(pendingKey({ conversationId, employeeId: "", kind: "approval", approval })));
+    invalidate(conversationId);
+    return result;
+  }, [decisions, invalidate, fetchAuthorized, state.catalog]);
+  /** The café computer as one conversation's waiting request sees it. A choice that ends the request takes it off the list. */
+  const computer = useCallback(async (conversationId: string, approval: ConversationApproval, action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
+    const result = await postComputer(fetchAuthorized, conversationEndpoint(conversationId), action, callId, signal);
+    if (["allow", "release", "stop", "decline"].includes(String(action.type))) {
+      setAcknowledged((current) => new Set(current).add(pendingKey({ conversationId, employeeId: "", kind: "approval", approval })));
+      invalidate(conversationId);
+    }
+    return result;
+  }, [fetchAuthorized, invalidate]);
+
   const remind = useCallback(async (calls: ReminderClaim[]) => {
     const response = await fetchAuthorized(conversationEndpoint("question-reminders"), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(calls),
@@ -1130,7 +1149,7 @@ function useWorkspaceState(account: Account) {
     ? state.recordedQuestions?.filter(q => state.employees.some(e => e.id === q.employeeId && e.state === "active")) ?? [] : [];
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, decide, computer, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),
