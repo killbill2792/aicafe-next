@@ -78,12 +78,13 @@ export const answerCardRule = "Send a new card whole, in `spec`; `patches` only 
 const specOptions = { customRules: [answerCardRule] };
 const specModule = specGuidanceModule(catalog, specOptions);
 
-/** What the owner would see wrong in a card the library accepts: it checks what is written, not what a formula or a
- * reference fills in, nor a chart without points. The employee gets these with the library's own issues and corrects them. */
+/** What the library cannot see in a card it accepts: it checks what is written, not what a formula or a reference fills in.
+ * A value that fails the library's own schema once filled in is its error. Anything else is its warning: the card is shown
+ * as it is, and the employee is told what the owner cannot read from it. */
 function shownIssues(spec: Spec): SpecIssue[] {
   const issues = new Map<string, SpecIssue>();
-  const say = (id: string, path: string, message: string) => issues.set(id + path, {
-    code: "invalid-props", severity: "error", elementId: id, path: "/elements/" + id.replaceAll("~", "~0").replaceAll("/", "~1") + "/props" + path, message });
+  const say = (id: string, path: string, message: string, severity: SpecIssue["severity"] = "warning") => issues.set(id + path, {
+    code: "invalid-props", severity, elementId: id, path: "/elements/" + id.replaceAll("~", "~0").replaceAll("/", "~1") + "/props" + path, message });
   // Closed parts are checked too: the owner can open them.
   const open = { ...spec, elements: Object.fromEntries(Object.entries(spec.elements).map(([id, { visible: _hidden, ...element }]) => [id, element])) };
   const look = (element: ResolvedElement | null) => {
@@ -92,12 +93,12 @@ function shownIssues(spec: Spec): SpecIssue[] {
       ? employeeComponentSchemas[type as keyof typeof employeeComponentSchemas] : undefined;
     const read = component?.properties.safeParse(props);
     for (const { path, message } of read && !read.success ? read.error.issues : [])
-      say(id, "/" + path.join("/"), `${type} "${id}" shows nothing or the wrong thing at ${path.join("/") || "its props"} once its values are filled in: ${message}. Write the value itself.`);
+      say(id, "/" + path.join("/"), `${type} "${id}" shows nothing or the wrong thing at ${path.join("/") || "its props"} once its values are filled in: ${message}. Write the value itself.`, "error");
     const { data, series, trend, upIsGood } = props as { data?: unknown[]; series?: { data?: unknown[] }[]; trend?: string; upIsGood?: boolean };
     if (type === "Chart" && !(series?.length ? series.every(line => line?.data?.length) : data?.length))
       say(id, "/data", `Chart "${id}" has no points. Write them out in \`data\` as \`label\` and \`value\`.`);
     if (type === "Fact" && (trend === "up" || trend === "down") && upIsGood === undefined)
-      say(id, "/upIsGood", `Fact "${id}" says it went ${trend}. Say whether up is good for the café with \`upIsGood\`.`);
+      say(id, "/upIsGood", `Fact "${id}" says it went ${trend}, and is shown without good or bad. Say whether up is good for the café with \`upIsGood\`.`);
     [...element.children, ...Object.values(element.slots).flat()].forEach(look);
   };
   look(resolveSpec(open));
@@ -110,7 +111,7 @@ function answerSpecTools(specs: SpecStates) {
     const wrong = shown.ok && spec ? shownIssues(spec) : [];
     if (!wrong.length) return shown;
     const issues = [...shown.issues, ...wrong];
-    return { ...shown, ok: false, issues, feedback: formatSpecIssues(issues) };
+    return { ...shown, ok: !issues.some(issue => issue.severity === "error"), issues, feedback: formatSpecIssues(issues) };
   } } };
 }
 type SpecStates = NonNullable<NonNullable<Parameters<typeof createSpecTools>[1]>["specs"]>;

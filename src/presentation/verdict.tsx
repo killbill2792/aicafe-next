@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useAuiState } from "@assistant-ui/react";
 import type { VerdictProps } from "../application/generative-ui";
 import type { EmployeeSummary } from "../application/workspace-contract";
@@ -53,15 +53,6 @@ function SpeaksOnce({ target }: { target: RefObject<HTMLElement | null> }) {
 export function Verdict({ status = "good", says, about, figure, figureNote, catch: catches }: Partial<VerdictProps>) {
   const employee = useConversationEmployee();
   const element = useRef<HTMLDivElement>(null);
-  // The figure is said once: the card below that holds only this figure again adds reading and nothing else. One with a
-  // change of its own stays, and so does a small count, which can be equal by chance.
-  useLayoutEffect(() => {
-    const amount = (text?: string | null) => text?.trim().replace(/\.00$/, "").toLowerCase();
-    const telling = (figure?.match(/\d/g)?.length ?? 0) > 2;
-    element.current?.closest("[data-gf-spec],[data-aui=root]")?.querySelectorAll<HTMLElement>("[data-aui=fact]").forEach(fact => {
-      fact.hidden = telling && !fact.querySelector("[data-aui=fact-delta]") && amount(fact.querySelector("[data-aui=fact-value]")?.firstChild?.textContent) === amount(figure);
-    });
-  });
   if (!says) return null;
   return <div className="verdict" data-status={status} ref={element}>
     {employee && <><EmployeeFace employee={employee} sign={status}/><SpeaksOnce target={element}/></>}

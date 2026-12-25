@@ -434,7 +434,7 @@ async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id
   const decided = await workforce.recordChoice(owner, employeeId, sessionId, question, output, waitUntil);
   const underWay = await workforce.plansUnderWay(owner, decided);
   await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id,
-    output: JSON.stringify(underWay ? { ...object(output), alreadyDone: underWay } : output) });
+    output: JSON.stringify(underWay ? { ...object(output), appDoes: underWay } : output) });
   // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
   await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question, ...(relayed ? [] : [output])).catch(error =>
     console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));

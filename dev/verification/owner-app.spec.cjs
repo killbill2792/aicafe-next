@@ -1678,10 +1678,10 @@ test("an answer opens with the employee's words, whose face moves once and only 
   const spec = says => ({ root: "card", elements: {
     card: { type: "Card", props: {}, children: ["verdict", "row", "next"] },
     verdict: { type: "Verdict", props: { status: "unsure", says, figure: "$2,870", figureNote: "so far", catch: { title: "Water bill is missing", detail: "The profit goes down when it comes." } } },
-    row: { type: "Row", props: {}, children: ["sales", "costs", "again"] },
+    row: { type: "Row", props: {}, children: ["sales", "costs", "rent"] },
     sales: { type: "Fact", props: { label: "Sales", value: "$38,400", delta: "+6%", trend: "up", upIsGood: true } },
     costs: { type: "Fact", props: { label: "Costs", value: "$35,530", delta: "+8%", trend: "up", upIsGood: false } },
-    again: { type: "Fact", props: { label: "Profit", value: "$2,870.00" } },
+    rent: { type: "Fact", props: { label: "Rent", value: "$2,870", delta: "+2%", trend: "up" } },
     next: { type: "Alert", props: { variant: "info", title: "Next step", description: "Ask for the water bill." } } } });
   await page.route("**/api/managed-conversations/*/events", async route => {
     const response = await route.fetch({ url: route.request().url().replace(/\/events$/, "") });
@@ -1714,9 +1714,10 @@ test("an answer opens with the employee's words, whose face moves once and only 
   await expect(newest).toContainText("$2,870");
   await expect(newest).toContainText("Water bill is missing");
   await expect(newest.locator(".face")).toHaveAttribute("data-sign", "unsure");
-  // The figure is said once: the small card that only repeats it is not shown.
-  await expect(page.locator('[data-aui="fact"]:visible', { hasText: "Profit" })).toHaveCount(0);
-  await expect(page.locator('[data-aui="fact"]:visible', { hasText: "Costs" }).last()).toBeVisible();
+  // Every number card is there, also one that happens to equal the answer. A change nobody judged has no good or bad colour.
+  const change = async label => page.locator('[data-aui="fact"]:visible', { hasText: label }).last().locator('[data-aui="fact-delta"]').evaluate(e => getComputedStyle(e).backgroundColor);
+  const [good, bad, unjudged] = [await change("Sales"), await change("Costs"), await change("Rent")];
+  expect(new Set([good, bad, unjudged]).size).toBe(3);
   await noHorizontalScroll(page);
   await capture(page, "answer-verdict", testInfo);
   await expect.poll(() => page.evaluate(() => window.spoke.length)).toBe(1);

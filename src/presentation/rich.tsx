@@ -1,7 +1,7 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, type Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
-import { Component, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { cloneElement, Component, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Chart } from "diagrammatic/spec";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
@@ -100,8 +100,14 @@ function NativeChartSurface(props: React.ComponentProps<typeof ChartGraphic>) {
   </div>;
 }
 
+const NativeFact = defaultGenerativeUILibrary.Fact!;
 export const ownerComponentLibrary = {
   ...defaultGenerativeUILibrary,
+  // The library colours a rise as good unless told otherwise. When nobody said, the change is shown without a colour.
+  Fact: { ...NativeFact, render: (props: Parameters<typeof NativeFact.render>[0]) => {
+    const fact = NativeFact.render(props);
+    return props.upIsGood === undefined && isValidElement<Record<string, unknown>>(fact) ? cloneElement(fact, { "data-unjudged": "" }) : fact;
+  } },
   Chart: { ...NativeChart, render: NativeChartSurface },
   Diagram: styledGenerativeUILibrary.Diagram!,
   Map: { ...NativeMap, render: (props: React.ComponentProps<typeof MapGraphic>) => (

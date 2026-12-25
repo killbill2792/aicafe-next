@@ -118,3 +118,16 @@ it("opens an answer with the employee's words, the main figure and what is missi
   for (const text of ["You made a profit", "$2,870", "so far", "Water bill is missing", "The profit goes down when it comes."]) expect(html).toContain(text);
   expect(html).toContain('data-status="unsure"');
 });
+
+it("keeps every number card, and colours a change only when the employee said whether it is good", () => {
+  const html = shown(<div data-aui="root">{renderGenerativeUI({ _type: "Card", children: [
+    { _type: "Verdict", status: "good", says: "You broke even", figure: "$1,200" },
+    { _type: "Fact", label: "Costs", value: "$1,200" },
+    { _type: "Fact", label: "Rent", value: "$900", delta: "+8%", trend: "up" },
+    { _type: "Fact", label: "Sales", value: "$2,370", delta: "+6%", trend: "up", upIsGood: true },
+  ] }, ownerComponentLibrary, { status: "done" })}</div>);
+  expect(html.match(/data-aui="fact"/g)).toHaveLength(3);
+  const of = (label: string) => html.slice(0, html.indexOf(">" + label + "<")).split("<dl").at(-1)!;
+  expect(of("Rent")).toContain("data-unjudged");
+  expect(of("Sales")).not.toContain("data-unjudged");
+});

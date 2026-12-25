@@ -35093,7 +35093,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Words about a plan reach its employee and settle the ask; a note goes with a declined email and routine; an approved plan says what the app already set up."
+          "observation": "Words about a plan reach its employee and settle the ask; a note goes with a declined email and routine; an approved plan says what is the app's to do."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
@@ -35120,7 +35120,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "794a2eeadc008aee9564d342dde13cd78c2ca8d9cd284cf91e39aa2501374a93",
-          "after": "71d3f2d14d7952ed2844e0544d84e832d2a0523f61422f7e769da26b300e81c9",
+          "after": "db5b95fd6410dea8e68a87a5d0cdd498b7a7d51edef67f7b01bb8306c32bd0e1",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -35128,7 +35128,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6ac82f9d0f4facc66a034231e4e799d55d83061977808dfc6644622cf811c93e",
-          "after": "b0e74b9a36a8ee7da68ff653e048e814914f0bb46b38650d58087c3217bf3026",
+          "after": "9d4143951b8d7066bef8116eedaa68d3c12023edd2bb597e4d616fa839866e4d",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -35168,7 +35168,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "0fc56ed2c61584968d5391f8655650e78d8f50da4d23450597a184869a967c2b",
-          "after": "6246ab66982a1bcdd1d2294dbdbdcafebd806293e98278e70a825590462ee0b5",
+          "after": "034e06ca6338f812bf5d3e3903bfa30c8c2393c5936f81ba80990d69a22a5374",
           "locations": [
             "src/application/conversations.ts"
           ]
@@ -35176,7 +35176,7 @@
         {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "f154202d4628133c1e239718d6c13a2140c2eda9928a018f9bd9de29919a4aee",
-          "after": "b429f4e95601ff40d0396ae5a3eb7d3e92f501e64e842a36928e6b18ee04c75c",
+          "after": "51aa8d6a06526240c0cf34ddc15ba89c3a710b5be9ffafa3211ba5cd9f35fe37",
           "locations": [
             "src/application/generative-ui.test.ts"
           ]
@@ -35184,7 +35184,7 @@
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "c0729049c88a7a22a7d6cd9637870ccb8516dc43fb17587419743569cf8c5076",
-          "after": "646b08b16c8f7a7a03012293b64859af1ae9592a045e5e27951ca1f229e76f1a",
+          "after": "3ccf2654bc8374457b4c6aa54a417029b56c1b0662d8dbc9b01b706731198cbb",
           "locations": [
             "src/application/generative-ui.ts"
           ]
@@ -35216,7 +35216,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1a44e7e9fe179c75d3deda4f70d233996ecaacddca5dc9de936887ff2c311d37",
-          "after": "ccd8b7fd58234feceb7084f7ef297bda7e7e6e3537b927e8ca9afcda14f426c9",
+          "after": "86950cddd96deb1fba23de210e0e6d3108ffa2a7857e7a49875a490dc84e36a7",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -35232,7 +35232,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f2e414d9c0f8e4e4184341ab8e1fde5b377f04dee8a38d21e162398863478fa3",
-          "after": "79a417ddac0be148664f5bff09b39f844713ed182fd48b06c7753d9a7cd17ae1",
+          "after": "4556160d7de2f95bb407ca066bb464ad0d34b5a72caeaec7263756adabb6825e",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -35296,7 +35296,7 @@
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "4c3be4f08382a58ed076373f190adb359fea2c28eeaa8af3c92e87b2f9a50657",
-          "after": "f51d60dea72fc25d7b9274ab46fe89fe2ded5e908057796d7d093245a837535f",
+          "after": "a35dde80737b07b2fb01711a49f94bbcc3a216629bf2f67e1628d60fb598cb18",
           "locations": [
             "src/presentation/design/generative-ui-tokens.css"
           ]
@@ -35312,7 +35312,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "415f5343de22eda860074932d412a797b111cdffd0987ca8ddb8ebddb42cf749",
-          "after": "cfd8d4432980d8b2a3f78ab97faba8e1235d2fb8f5ab7c3bf514c976ed85f6c8",
+          "after": "8cd5740e048a7ab76f3b18ca20abbf97590c148d31352c6cf59d0c266e240d21",
           "locations": [
             "src/presentation/design/system.css"
           ]
@@ -35360,7 +35360,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "578b06feb59ef111a81fc57009c85e1ae66a8a3444b8c5049bd74142effe70b9",
-          "after": "fbc7de3b6d3c1e9db5169e5df5f2b3cf77e6abf72f17375bb31b74de048b6b8e",
+          "after": "7115a81969202f5049f86814db5a92f6c1aed390fcfaacce47eb4dafa0722b70",
           "locations": [
             "src/presentation/rich.test.tsx"
           ]
@@ -35368,7 +35368,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0555b7bb37ef1a32ff221b1c5d6db37854acebee4f3e28936b379c256febf4fd",
-          "after": "1796eb216154901a7beb6fd7871ff1ab4bf099e9453c05efcabdb88aa6027aea",
+          "after": "143779ae2fe2dff50bd4de2b645c9415f8c48bcba36c51e5623911f78b3bad95",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -35384,7 +35384,7 @@
         {
           "id": "artifact:src/presentation/verdict.tsx",
           "before": null,
-          "after": "65b596b61866d4078a046be8f23572be178a3a60ca883f43567459f59b7f40a5",
+          "after": "dcb652e67e07d973725048fb49adc0b47a2515b1ed82e4abd9522b327e8694d5",
           "locations": [
             "src/presentation/verdict.tsx"
           ]
@@ -35692,7 +35692,7 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "20848f35bfdf1903a6f622e317c29082b3fc40cb0e808d38885203902071ba47",
-          "after": "5a73748369dcca58f2aaf4e2f72779786facebfa5ce3b788914bef632aded669",
+          "after": "334b1eebe3b48594471853fcec297ac1630616a1cc54651c1c72c3c90fef6883",
           "locations": [
             "src/application/generative-ui.ts"
           ]
@@ -35780,7 +35780,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "3d74b8ca4f5970ebf8a60de33377df5ed4695d159d67e6540f87cfa9497b4dfb",
-          "after": "035588dc485b3be94edc6f42d9b71ec0734abd7fe1e70461c50b4feabfe27312",
+          "after": "00cdf7f754be0f172ac632eac04c923feb3ba432d7b6287b11d302be90d9af51",
           "locations": [
             "src/presentation/design/generative-ui-tokens.css"
           ]
@@ -35796,7 +35796,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "efa8e5a8d97097bbfa034bbd729839e5700798a97aa6dcd19482275c640a3210",
-          "after": "9b77cf7b6c5d3f25705a20ba3cf0022d848e57c4beed069ae11d04a8675d4027",
+          "after": "f8cb25caa6c00376311a519fbc11bde731e3008bc1c24cf78e29663b66db4046",
           "locations": [
             "src/presentation/design/system.css"
           ]

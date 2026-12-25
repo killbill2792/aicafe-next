@@ -11,13 +11,16 @@
   "journeys": {
     "primary": {
       "expected": "An answer opens with the employee's own few words, the main figure and what is missing, and a card that would show the owner a blank is corrected by the employee first.",
-      "negative": "src/application/generative-ui.test.ts::sends back a card that is well written but shows the owner a blank, an empty chart or a trend nobody can read",
+      "negative": "src/application/generative-ui.test.ts::sends back a card that is well written but shows the owner a blank, and only remarks on one that can be read",
       "positive": "src/presentation/rich.test.tsx::opens an answer with the employee's words, the main figure and what is missing"
     },
     "existing-records": {
       "expected": "Plans and cards saved before are read and drawn as they were written.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-      "positive": "src/application/plan-words.test.ts::gives a decision card one large number with its few words"
+      "negative": "src/application/plan-words.test.ts::a plan in the owner's words writes the goal from its pieces, so a source, a date or a record number has no place in it",
+      "positive": "src/application/plan-words.test.ts::gives a decision card one large number with its few words",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "owner": {
       "expected": "One tap decides, and a line written without a tap goes to the employee and decides nothing.",
@@ -26,13 +29,19 @@
     },
     "recovery": {
       "expected": "An answer that was not saved brings the same card back with what was typed and the reason.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-      "positive": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it"
+      "negative": "src/application/generative-ui.test.ts::sends back a card that is well written but shows the owner a blank, and only remarks on one that can be read",
+      "positive": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "staff": {
       "expected": "A plan names one person the app knows; what they were asked and replied is shown as a short exchange.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody"
+      "negative": "src/application/plan-words.test.ts::a plan in the owner's words writes the goal from its pieces, so a source, a date or a record number has no place in it",
+      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "conversation": {
       "expected": "Only the owner gets cards. An employee who answers a colleague sends a message.",
@@ -57,7 +66,10 @@
     "knowledge": {
       "expected": "The owner's words about a plan reach its employee, and the plan stays open to decide.",
       "negative": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      "positive": "src/application/plan-words.test.ts::a plan in the owner's words writes the goal from its pieces, so a source, a date or a record number has no place in it",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "connector": {
       "unaffected": "Connected services work as before; how an answer and a decision are shown and saved is what changes."

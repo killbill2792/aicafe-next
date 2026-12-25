@@ -84,6 +84,7 @@
 .aui-thread-root [data-aui="row"]:has(> [data-aui="fact"]) { flex-wrap: wrap; justify-content: flex-start; gap: .625rem; }
 .aui-thread-root [data-aui="row"] > [data-aui="fact"] { flex: 1 1 0; }
 .aui-thread-root [data-aui="fact-delta"] { display: flex; width: fit-content; margin: .375rem 0 0; }
+.aui-thread-root [data-aui="fact"][data-unjudged] [data-aui="fact-delta"] { background: var(--secondary); color: var(--secondary-foreground); }
 /* A number on its own line is the headline number; numbers side by side are small cards. */
 .aui-thread-root [data-aui="col"] > [data-aui="fact"] { background: var(--surface); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); padding: 1rem 1.25rem; }
 .aui-thread-root [data-aui="col"] > [data-aui="fact"] > [data-aui="fact-value"] { font-size: 2.125rem; font-weight: 650; line-height: 1.2; color: var(--primary); }

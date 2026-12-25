@@ -1488,7 +1488,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(told.mock.calls.map(([,employee,session,input])=>[employee,session,(input as {text:string}[])[0].text.split("\n")[0]]))
           .toEqual([[ids[1],work,"The owner approved this plan: "+lessons[0]]]);
         // What the app has already done is said with it, so the check is not set up a second time.
-        expect(JSON.stringify(told.mock.calls[0][3])).toContain("The app has set up the check of its result at ");
+        expect(JSON.stringify(told.mock.calls[0][3])).toContain("The app sets up the check of its result, for ");
         expect((await act(accepted,1,"decline")).status).toBe(409);
         expect((await act(accepted,1,"observed","Too early")).status).toBe(409);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["observed","unimplemented"]})]));

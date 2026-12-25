@@ -1056,5 +1056,4 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
   .next-up:not([hidden]) .decision{animation:none}
 }
 @keyframes decision-fade{to{opacity:0}}
-[data-aui="fact"][hidden]{display:none}
 @keyframes spin{to{transform:rotate(1turn)}}

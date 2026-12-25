@@ -4211,19 +4211,20 @@ export class Workforce {
     return saved;
   }
 
-  /** What the app itself has already done about plans just accepted, for the employee who asked, so nobody does it twice. */
+  /** What is the app's to do about plans just accepted, for the employee who asked, so nobody does it twice. It says whose
+   * job it is, never that it is done: it runs after the answer, and Work shows the owner when it could not. */
   async plansUnderWay(owner: Owner, plans: readonly CafeKnowledge[]) {
     const accepted = plans.filter(plan=>plan.evidence?.choice?.accepted && plan.evidence.review);
     if (!accepted.length) return;
     return this.withOwnerRead(owner,async connection=>{
       const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC", people = await this.people(owner,connection);
-      return accepted.map(plan=>this.alreadyDone(plan,zone,people)).join("\n");
+      return accepted.map(plan=>this.appDoes(plan,zone,people)).join("\n");
     });
   }
-  private alreadyDone(plan: CafeKnowledge, zone: string, people: readonly Person[]) {
+  private appDoes(plan: CafeKnowledge, zone: string, people: readonly Person[]) {
     const review = plan.evidence!.review!, person = whoActs(review.who,people);
-    return (person?.kind === "staff" ? person.name+" has been sent this plan, and their reply comes to you. " : "")
-      +"The app has set up the check of its result at "+momentWords(review.due*1000,zone)+".";
+    return (person?.kind === "staff" ? "The app gives "+person.name+" this plan and brings you their reply. " : "")
+      +"The app sets up the check of its result, for "+momentWords(review.due*1000,zone)+".";
   }
 
   /** Whether what a decision rests on is still as it was. No plan starts on evidence that has changed since. */
@@ -4301,12 +4302,12 @@ export class Workforce {
       // Someone the app cannot reach, or an employee with no work open, is the proposing employee's to involve.
       const zone = (await this.store.cafeProfile(owner.businessId,c))?.timezone ?? "UTC";
       const employee = reached ?? await this.store.employee(owner,review.employeeId,c);
-      return employee && {...employee,alreadyDone:this.alreadyDone(decision,zone,people)};
+      return employee && {...employee,appDoes:this.appDoes(decision,zone,people)};
     });
     if (ready(target) && target.work_session_id) {
       const {metric,unit,direction,target:amount,period} = review, note = decision.evidence?.choice?.note;
       await this.submitConversation(owner,target.id,target.work_session_id,[{type:"input_text",text:planPrefix+decision.lesson+"\n"+
-        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(review.image ? {imageId:review.image} : {}),...(note ? {ownerNote:note} : {}),alreadyDone:target.alreadyDone})}],
+        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(review.image ? {imageId:review.image} : {}),...(note ? {ownerNote:note} : {}),appDoes:target.appDoes})}],
         // An input key is good for a day and one session: a later repeat, or one after the work moved, tells them again.
         this.digest(JSON.stringify(["plan",owner,decision.id,decision.revision,target.work_session_id,new Date().toISOString().slice(0,10)])));
     }
