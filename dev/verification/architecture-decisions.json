@@ -35129,7 +35129,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
-          "after": "642f44d6466459b4e195a59b79e0837c3c4dc7225fc4791ba68a67bcfcc56802",
+          "after": "462ddab9ffefa48aee636900cd8b4b646644477abbddc9cbca8ce9509dc3f3a3",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -35177,7 +35177,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
-          "after": "642f44d6466459b4e195a59b79e0837c3c4dc7225fc4791ba68a67bcfcc56802",
+          "after": "462ddab9ffefa48aee636900cd8b4b646644477abbddc9cbca8ce9509dc3f3a3",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -35265,7 +35265,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1a44e7e9fe179c75d3deda4f70d233996ecaacddca5dc9de936887ff2c311d37",
-          "after": "191c4fd06ac5a24df391de4cc53b1bc19c5ea8e1784398e342ff3466cb246858",
+          "after": "9d9e8c6b90cd84388a9cc35cebd39027f8a8bced45db32a7bb8d4e9e80713773",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -35281,7 +35281,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f2e414d9c0f8e4e4184341ab8e1fde5b377f04dee8a38d21e162398863478fa3",
-          "after": "d0887dfcdf7dd4fbc7aba04262ddbb1ad85decbf7c4fa5392d5355fde9f83c70",
+          "after": "6240ea2ee030d9daa8e2d714730ee588e6b35038ff6373672d3c6e7500ebe5b4",
           "locations": [
             "src/business/business-records.test.ts"
           ]

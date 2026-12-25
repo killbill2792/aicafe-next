@@ -3678,6 +3678,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let decisions = 0;
     let pending = true;
     let foreign = false;
+    let lost = false;
+    let turn = "in_progress";
     let acknowledgeStall!: () => void;
     let finishSend!: () => void;
     const dispatching = new Promise<void>((resolve) => { acknowledgeStall = resolve; });
@@ -3685,6 +3687,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
+        if (init?.method === "GET" && String(request).includes("/native-session/turns")) return Response.json({ object: "list", has_more: false,
+          data: [{ id: "native-turn", status: turn, subagent_id: null }] });
         if (init?.method === "GET") {
           expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session");
           return Response.json({ id: "native-session", environment: { type: "none" }, agent: { id: "native-buying-agent" },
@@ -3698,15 +3702,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           acknowledgeStall();
           await stalled;
         }
+        // OpenAI took the decision, and its confirmation never arrived.
+        if (lost) { pending = false; throw new TypeError("fetch failed"); }
         return new Response(null, { status: 202 });
       },
     });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, "disposable-secret");
-    const answer = () => workforce.answerApproval(owner, id, "native-session", "native-approval", "approve");
+    const answer = (decision: "approve" | "deny" = "approve", request = "native-approval") => workforce.answerApproval(owner, id, "native-session", request, decision);
+    // Nothing was sent for this request, so nothing says who settled it.
+    await expect(answer("approve", "unknown-approval")).rejects.toMatchObject({ status: 409 });
+    lost = true;
+    await expect(answer()).rejects.toThrow();
+    lost = false;
+    // The app sends it again: it is confirmed, never given twice. The opposite decision is refused, and so is a request
+    // that closed because the work was stopped.
     await answer();
-    pending = false;
+    await expect(answer("deny")).rejects.toMatchObject({ status: 409 });
+    turn = "cancelled";
     await expect(answer()).rejects.toMatchObject({ status: 409 });
+    turn = "in_progress";
     pending = true;
     foreign = true;
     await expect(answer()).rejects.toMatchObject({ status: 404 });

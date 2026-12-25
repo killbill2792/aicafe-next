@@ -125,9 +125,10 @@ pauses, for as long as the page is open, and says "Still sending your answer to 
 twice: OpenAI takes a keyed result once, a plan and a routine know the decision they already have, and an email or a post
 carries a receipt that is checked before anything is sent again. When the first confirmation was lost, the answer on record
 in the conversation decides: the same answer is confirmed and what follows from it completed, another one is refused, and a
-turn OpenAI has not saved yet is asked about again. The card comes back, on Home and in Work alike, only when the answer was
-refused because something changed (a plan's dates have passed, the draft was rewritten, Gmail says no), with what was typed
-and the reason. A decision that no longer waits simply goes.
+turn OpenAI has not saved yet is asked about again. OpenAI keeps no record of a decision on a connected tool, so the app
+notes that one in its own message receipts right before sending it. The card comes back, on Home and in Work alike, only
+when the answer was refused because something changed (a plan's dates have passed, the draft was rewritten, Gmail says no),
+with what was typed and the reason. A decision that no longer waits simply goes.
 
 **The owner's words are never a decision.** Written without a choice, they go to the employee, who decides what to do and
 asks again if a decision is still needed. For a plan that is the `reply` action (`replyToPlan`): the plan leaves "Needs

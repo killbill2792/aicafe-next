@@ -4775,7 +4775,9 @@ export class Workforce {
       this.digest(JSON.stringify(["owner-answer", sessionId, result.callId, result.output])), revalidate));
   }
 
-  /** Native MCP approvals carry a decision only. */
+  /** Native MCP approvals carry a decision only, and OpenAI keeps no record of it to read back. So the decision is noted right
+   * before it is sent, with the receipt messages already use: when the same one arrives again and the request no longer
+   * waits, that note says it was this decision that settled it. */
   async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     if (requestId.startsWith("routine:")) throw new AccessError(409, "This routine request is answered from its conversation.");
     return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
@@ -4783,12 +4785,28 @@ export class Workforce {
       this.verifyNativeSession(owner, employee, session);
       // The provider's current required_actions is authoritative; never resolve
       // a stale approval or an approval belonging to a different native session.
+      const noted = (given: ApprovalDecision, retry: boolean) => this.store.admitInput(
+        this.digest(JSON.stringify(["owner-approval", sessionId, requestId, given])),
+        this.digest(JSON.stringify([owner.businessId, owner.userId, employeeId, sessionId, requestId, given])), retry);
       if (!session.required_actions.some(action => action.type === "mcp_approval_request" && action.request_id === requestId)) {
+        const sent: ApprovalDecision[] = [];
+        for (const given of ["approve", "deny", "cancel"] as const) if (await noted(given, true)) sent.push(given);
+        // Two different decisions were sent, or the work was stopped: nobody can say which one settled it.
+        if (sent.length === 1 && sent[0] === decision && !await this.stopped(sessionId)) return;
         throw new AccessError(409, "This approval is no longer waiting.");
       }
       await revalidate();
-      return this.agents.answerApproval(sessionId, requestId, decision, revalidate);
+      return this.agents.answerApproval(sessionId, requestId, decision, async () => {
+        await revalidate();
+        await noted(decision, false);
+      });
     });
+  }
+
+  /** Whether the conversation's latest work was stopped, which closes its requests without an answer. */
+  private async stopped(sessionId: string) {
+    for await (const turn of this.agents.turns(sessionId, "desc")) if (!turn.subagent_id) return turn.status === "cancelled";
+    return false;
   }
 
   private async submitOwnerInput<T>(owner: Owner, employeeId: string, sessionId: string,
