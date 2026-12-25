@@ -5647,8 +5647,6 @@ export class Workforce {
     if (review) {
       const {aim:_aim,who,due,period,...measure} = review;
       if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
-      if (/\d{4}-\d{2}-\d{2}|\bbusiness (?:date|day)\b/i.test(review.aim+" "+review.unit))
-        throw new ToolFailure("aim and unit are only the goal's own words, as the owner says them, such as: Sell, and: samosas. The app adds the date. Sources, dates and cutoffs belong in method.");
       const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
       if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
       // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.

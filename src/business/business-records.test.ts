@@ -1390,8 +1390,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const outside = await propose(1,randomUUID(),{...order,doing:"Sam Patel from Bay Dairy brings a spare fridge",who:"outside"});
       expect(outside).toMatchObject({lesson:expect.stringContaining("Sam Patel from Bay Dairy"),evidence:{review:{doing:"Sam Patel from Bay Dairy brings a spare fridge"}}});
       expect((outside as {evidence:{review:object}}).evidence.review).not.toHaveProperty("who");
+      // The goal's words are the employee's: what is counted can itself be about a day.
+      expect(await propose(1,randomUUID(),{...order,unit:"pairs per business day"})).toMatchObject({evidence:{review:{unit:"pairs per business day"}}});
       // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
-      expect(await propose(1,randomUUID(),{...order,unit:"pairs on POS business date 2026-01-02"})).toMatchObject({error:expect.stringContaining("The app adds the date")});
       expect(await call(1,"revise_cafe_knowledge",{id:apron,revision:1,replacement:{subject:"Apron",topic:"Weekly trial",lesson:"No goal",source:"Test",effectiveFrom:"2026-01-01",kind:"decision"}}))
         .toMatchObject({error:expect.stringContaining("propose_plan")});
       expect(await propose(1,apron,{...order,revision:1,image:randomUUID()})).toMatchObject({error:expect.stringContaining("create_image")});
