@@ -36266,6 +36266,10 @@
           "observation": "Among the café's own tools only those that do not say they only read can leave work interrupted."
         },
         {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "A command refused before it started says so; one lost on the computer says it may have been done."
+        },
+        {
           "path": "src/presentation/work.test.tsx",
           "observation": "A question about an older version gives way to the plan as it is now; a plan just answered is not asked again before the plans are read."
         },
@@ -36282,7 +36286,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "b26eadffad88fc7c3b9caaac37561deac5c961e14be62c60dec1b23f0f669ad1",
-          "after": "c33a455660a6485d41c793cfbfb3106a1a35e4ea10c20c29f1691a03591ce0b8",
+          "after": "75d9bbe8575316a2797a02ef500e8984411f4b19ca94fb1735d1699cddf9934e",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -36306,7 +36310,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "b26eadffad88fc7c3b9caaac37561deac5c961e14be62c60dec1b23f0f669ad1",
-          "after": "c33a455660a6485d41c793cfbfb3106a1a35e4ea10c20c29f1691a03591ce0b8",
+          "after": "75d9bbe8575316a2797a02ef500e8984411f4b19ca94fb1735d1699cddf9934e",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -36330,7 +36334,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "542ce4d326ba6b44a0f21acc9edb132ec88c69d31f90d55a497837f4b9000a09",
-          "after": "aa2ea145ebbd58786c842a03bc5c0ebf08fe59d48e5cbcad3a0dae5c7f33d665",
+          "after": "ac035505e7fb8576305adfd25f17888f53718d42224180fb2f191417746d9fcf",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -36346,7 +36350,7 @@
         {
           "id": "artifact:src/application/mcp-calls.ts",
           "before": "f80fd27046f437848610d4876359b703fee42079fa6ae4e4f7d5639fb4187db3",
-          "after": "12553adc1fdef8b8ef3120203a909f92ec9f74e515bb016a9f3ffc7b0cf0ecc7",
+          "after": "76c9df4a44610a7b3c31de24e9e893130769fbf346d6ffa6605f204a38471d3f",
           "locations": [
             "src/application/mcp-calls.ts"
           ]
@@ -36378,7 +36382,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "24145056b3d471a3eccfda5d2588eddbe99fe84c3c62415fe1bf5cf4d69d78ee",
-          "after": "81e239c8342a6a0c14f0245deebcf794628860581b09333e6c082ddd540069c5",
+          "after": "78099c05af35801e90e0c41475682f1aa105f67d7c23164542e37b512d1f7d03",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -36386,7 +36390,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f2eddbde934701608ca850458a2c8651c009dfc9b01c8319cdb044535c37167d",
-          "after": "09f3d52c20ce58b7d8fb5d393255a575b4484479512c23437fc949f01b403607",
+          "after": "2d7f7bece288147f492398a4bab7eecd4829720aa9840055cfb6388edf8c59bc",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -36402,7 +36406,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "4ec9aa8f1ed76e12ea40c9d175fd54ba52764263d68bc85e4d1954c2ed43941a",
-          "after": "eaa4b0a4d07bcf5d806eb246854f600a7555fcf5b752e331a1a622104021877d",
+          "after": "3dfd24f735d7267373f9d05859e3c381657f1e8c4504397e85b331391a8f9e26",
           "locations": [
             "src/integration/business-mcp.test.ts"
           ]
@@ -36410,7 +36414,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "421ecfd63b400b2e47722220384b01ce35d0986e55eab1aa262264ed6ce14f87",
-          "after": "98ddbf8ce4ef684a30e8f7555c1a9fa15f096acba60a45e3fef3ee7db00bde26",
+          "after": "293b014d851aed54a0d56fb0352e80f307f55c8a8a3f5becdebb25bfa393479a",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -36421,6 +36425,22 @@
           "after": "c7d63fd100437f67824b704c9487e3aabf59a825f5873b43c4181715dfba8940",
           "locations": [
             "src/integration/google-workspace.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "33db3e4a063165619a49f1099a571649768d32b09ff11b805caa5dc4b4ace04f",
+          "after": "a52b7da68cd05945d6dd4af5e40366e30819b888de48229f3549949e4b84eeba",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "009d0cbe02a7b5faf726044a5d1660627a08abe6cd2ab0771fe0429a63a0a5f5",
+          "after": "ce80a126d2752b2c6fc0f0e4a5618a8f8b07eb9ceecc941014afb52a2f6bb597",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
           ]
         },
         {
@@ -36524,9 +36544,10 @@
         {
           "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
           "before": "c376825306856ff2a24efe8ea341f65f7296c0b6ff115969735313c28bb00e23",
-          "after": "598b9ca2c4def2b55c210cab09116ddb5506a32ea3f7f2d5f771a1af6d899366",
+          "after": "14f88ddbf47359f0dad1ec2877c67909cd3a820126a175014756ea2a485eef66",
           "locations": [
             "src/application/conversations.ts",
+            "src/application/learning.test.ts",
             "src/application/mcp-calls.ts",
             "src/application/workforce-http.ts",
             "src/application/workforce.ts"
@@ -36554,6 +36575,35 @@
           ]
         },
         {
+          "id": "external-interface:application:zod",
+          "before": "b010b35d3a9478ec79a3d0f0243ffd7595dd2fa3591ac29caff3450662e5fcf2",
+          "after": "4e1788ffacf3ee536b429434b4e38f5f67476a4672bbdc1576ee132d1185cfa6",
+          "locations": [
+            "src/application/cafe-access.ts",
+            "src/application/cafe-opening.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "c7000991be2364de1a5ab3e207794d67ce58735673a58108258084d5b8d84e3f",
           "after": "d55b821ba3144ff8a92a227dc2cf27ebc62e2d25b65c6fe22a20904a9dbc891b",
@@ -36572,7 +36622,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "c99614c87b858823691ee4d18e66899bfee37494d812f44e6f4fe5b3b330601f",
-          "after": "20c32ab4ace7bcd9b235e2cb463fb120fca5ee1dd50944b7db033437acf65dfc",
+          "after": "2a278bd9b5c47cf5c186f4c236cd3985edbb15b5bd69188ad70ee1b5ceed93d7",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -36583,6 +36633,14 @@
           "after": "16a869db0ba520f06343a4d036a56ecf8fb89b9428471e97c3771c15f3833410",
           "locations": [
             "src/integration/google-workspace.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "a2d88ddc24eeb93a16d7a26cc3cd6b3f5fbf82d765e697ddd9112cbd7cb1c4d5",
+          "after": "e989099969e4e2ece9fc0edc23d2e24ac823e20312a6a6e3064e62652a49bf4e",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
           ]
         }
       ]

@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DesktopFailure } from "./vercel-desktop";
 import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
@@ -716,6 +717,10 @@ it("runs a command on the café computer and reports exit code, duration and out
     const failed = await client.callTool({ name: "shell", arguments: { command: "ls" } });
     expect(failed.isError).toBe(true);
     expect(JSON.stringify(failed.content)).not.toContain("private detail");
+    // Whether a failed command may have run is said with it.
+    expect(failed.structuredContent).toEqual({ begun: true });
+    agent.mockRejectedValueOnce(new DesktopFailure("The café computer is still starting."));
+    expect(await client.callTool({ name: "shell", arguments: { command: "ls" } })).toMatchObject({ isError: true, structuredContent: { begun: false } });
     agent.mockClear();
     expect((await client.callTool({ name: "shell", arguments: { command: "ls", timeout_seconds: 9999 } })).isError).toBe(true);
     expect(agent).not.toHaveBeenCalled();

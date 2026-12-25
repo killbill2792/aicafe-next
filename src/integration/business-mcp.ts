@@ -4,7 +4,7 @@ import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport 
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { computerTool, computerAction, desktopError, sharedImage, shellAction, shellLimit, shellTool, uploadsFolder, downloadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
+import { computerTool, computerAction, desktopFailed, sharedImage, shellAction, shellLimit, shellTool, uploadsFolder, downloadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { colleagueReads } from "../application/conversation-contract";
@@ -306,7 +306,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         }
         return { content: [{ type: "text" as const, text: (kind === "close" ? "The computer is off." : "Done." + page(result.url)) + heldText(result.held) + downloadText(result) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+        return desktopFailed(error);
       }
     });
     server.registerTool(shellTool, {
@@ -333,7 +333,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
             ...(result.timedOut === true ? { timedOut: true } : {}),
             ...(typeof result.savedOutput === "string" ? { savedOutput: result.savedOutput, outputBytes: result.outputBytes } : {}) } };
       } catch (error) {
-        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+        return desktopFailed(error);
       }
     });
   }

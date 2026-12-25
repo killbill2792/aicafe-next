@@ -96,9 +96,17 @@ export type DesktopTools = {
   agent(action: DesktopAction): Promise<Record<string, unknown>>;
   owner(action: DesktopAction, sessionId: string): Promise<Record<string, unknown>>;
 };
-export class DesktopFailure extends Error {}
+/** Why the computer did not answer as asked. Unless `begun`, it was refused before anything was done. */
+export class DesktopFailure extends Error {
+  constructor(message: string, readonly begun = false) { super(message); }
+}
 export function desktopError(error: unknown) {
   return error instanceof DesktopFailure ? error.message : "The browser operation could not be confirmed.";
+}
+/** The employee's result for a failed step: what happened, and whether the step may have been done, in part or in full. */
+export function desktopFailed(error: unknown) {
+  return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }],
+    structuredContent: { begun: !(error instanceof DesktopFailure) || error.begun } };
 }
 
 // The café's computer: a persistent Vercel Sandbox running Screen Relay's desktop (port 8080,
@@ -249,7 +257,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
     if (response.status === 429) throw new DesktopFailure("The café computer is in use in another conversation. Try again in a few minutes.");
     if (response.status === 413) throw new DesktopFailure("The file is larger than 4 MB.");
     if (response.status === 404) throw new DesktopFailure("No such file in the café computer's workspace.");
-    if (!response.ok) throw new DesktopFailure("The browser changed or the action was refused. Its outcome is unconfirmed.");
+    if (!response.ok) throw new DesktopFailure("The browser changed or the action was refused. Its outcome is unconfirmed.", true);
     const result = await response.json() as Record<string, unknown>;
     await authorize();
     if (action.type === "stop" && result.stopped === true) await vm.stop();

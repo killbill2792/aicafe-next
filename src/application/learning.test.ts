@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
 import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
 import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
 
@@ -180,14 +181,18 @@ describe("the form about it", () => {
     const calls = new McpCalls(identity => identity);
     for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge", "render_spec", "render_chart", "toast_locations", "toast_orders_v2_ordersbulk", "search_threads", "INSTAGRAM_GET_USER_INFO"]) calls.accept(failed(name));
     expect(calls.failures.size).toBe(0);
-    // On the café computer only a step that acts counts, until a later step there works.
-    const computer = (args: object, ok = false) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name: "computer", arguments: JSON.stringify(args),
-      ...(ok ? { status: "completed", output: JSON.stringify({ content: [{ type: "text", text: "Done." }] }) } : { status: "failed", error: "unconfirmed" }) });
-    calls.accept(computer({ action: "screenshot" }));
+    // On the café computer only a step that may have been done counts, until that same step works.
+    const computer = (args: object, output: object) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name: "computer", arguments: JSON.stringify(args), status: "completed", output: JSON.stringify(output) });
+    const lost = desktopFailed(new Error("timed out")), worked = { content: [{ type: "text", text: "Done." }] };
+    for (const action of ["screenshot", "scroll", "close"]) calls.accept(computer({ action }, lost));
+    calls.accept(computer({ action: "open", url: "https://example.test" }, desktopFailed(new DesktopFailure("The café computer is still starting."))));
     expect(calls.failures.size).toBe(0);
-    calls.accept(computer({ action: "click", x: 1, y: 2 }));
+    calls.accept(computer({ action: "click", x: 1, y: 2 }, lost));
+    // Another step that worked says nothing about the one that was lost.
+    calls.accept(computer({ action: "click", x: 5, y: 6 }, worked));
+    calls.accept(computer({ action: "scroll", x: 5, y: 6 }, worked));
     expect([...calls.failures.values()]).toMatchObject([{ name: "computer" }]);
-    calls.accept(computer({ action: "click", x: 5, y: 6 }, true));
+    calls.accept(computer({ action: "click", x: 1, y: 2 }, worked));
     expect(calls.failures.size).toBe(0);
     calls.accept(failed("sales_summary"));
     expect([...calls.failures.values()]).toMatchObject([{ name: "sales_summary" }]);

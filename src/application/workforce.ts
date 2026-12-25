@@ -3093,10 +3093,10 @@ export class Workforce {
             ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}), basis: row.evidence!.basis, kind: "decision",
             review: { aim: aim.trim(), unit: unit.trim(), direction, target, method: how.trim(), period: { from, through }, problem: problem!.trim(), doing: doing!.trim(), who: person?.name ?? "outside",
               ...(same && review.image ? { image: review.image } : {}), ...(material!.trim() ? { material: material!.trim() } : {}) } }, async () => people);
-          const next = value.evidence!.review!;
+          const next = value.evidence!.review!, { of: _measuredFrom, ...saved } = review;
           if (next.due * 1000 <= Date.now()) throw new ToolFailure("The changed plan has no days left.");
-          // Nothing the owner is asked about is different, so they are not asked again.
-          if (value.lesson === row.lesson && isDeepStrictEqual([next.period, next.who?.id, next.material], [review.period, review.who?.id, review.material])) continue;
+          // The same plan in every part, so there is nothing to save or ask again.
+          if (value.lesson === row.lesson && isDeepStrictEqual(next, saved)) continue;
         }
         await this.withOwnerRead(owner, async connection => {
           const active = await this.dispatchEmployee(connection, owner, employee.id);

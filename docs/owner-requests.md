@@ -389,8 +389,9 @@ Discovery bounds matching settlements even if the native date is missing. It nev
 ### Missing or interrupted sources
 
 An employee's work is called interrupted only when something may be half done: a step that can change something failed and
-no later step of the same tool put it right. A failed read, card or drawing changes nothing, so it is not
-(`interrupts` in `mcp-calls.ts`).
+the same step has not worked since. A failed read, card or drawing changes nothing, so it is not (`interrupts` in
+`mcp-calls.ts`). The café computer says with each failure whether the step may have been done (`desktopFailed` in
+`vercel-desktop.ts`); one it refused before starting is not counted.
 
 The owner can check a source directly from an authorized employee conversation.
 The same private browser works when a connector is missing, a tool fails or

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { toastReads } from "../integration/business-mcp";
 import { instagramReads } from "../integration/composio-instagram";
@@ -39,16 +40,17 @@ export class McpCalls {
     if (item.type !== "mcp_call" || !item.turn_id || !item.name) return;
     if (!interrupts(item.name)) return;
     const args=decoded(item.arguments), computer=item.server_label==="aicafe" && (item.name===computerTool || item.name===shellTool);
-    // Looking at the screen changes nothing.
-    if (computer && args && typeof args==="object" && "action" in args && args.action==="screenshot") return;
+    // Looking around changes nothing, and the computer turns itself off when it is not used.
+    if (computer && args && typeof args==="object" && "action" in args && ["screenshot","scroll","close"].includes(String(args.action))) return;
     const result = nativeToolResult(decoded(item.output));
+    // The computer says when it refused a step before doing anything (desktopFailed).
+    if (computer && result.success && z.object({begun:z.literal(false)}).safeParse(result.data.structuredContent).success) return;
     const failed = mcpCallFailed(item, result);
     // The SDK delivers arguments as unknown. Compare complete JSON objects
     // regardless of encoding or property order. Missing arguments cannot
     // identify a recovery, but the native item still identifies a failure.
-    // A later step on the café computer shows the employee went on there, whatever that step was: they see its screen.
     const operation=args && typeof args==="object" && !Array.isArray(args) && item.server_label
-      ? this.signOperation(JSON.stringify([item.server_label,item.name,computer ? {} : args],(_key,value)=>
+      ? this.signOperation(JSON.stringify([item.server_label,item.name,args],(_key,value)=>
         value && typeof value==="object" && !Array.isArray(value)
           ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value))
       : undefined;
