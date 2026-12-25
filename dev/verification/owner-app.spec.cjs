@@ -3894,8 +3894,12 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   // Answered in the chat, it waits nowhere else: Home doesn't ask for it while the answer is on its way, and only a refusal
   // brings it back there, with the reason.
   const chat=page.url(), others=page.locator(".deck");
-  // Home draws the card in view: every card of the stack is looked at.
-  const onHome=async count=>expect(await bringUp(others,"We are open today.")).toHaveCount(count);
+  // Home draws the card in view, so every card of the stack is looked at. Without another decision there is no stack.
+  const onHome=async count=>{
+    await expect(page.locator(".lede")).toContainText(/decisions? needs? you|caught up/,{timeout:20000});
+    const reply=await others.count()?await bringUp(others,"We are open today."):planCard(others,"We are open today.");
+    await expect(reply).toHaveCount(count);
+  };
   let refuse,saw; const refused=new Promise(resolve=>{refuse=resolve;}), sent=new Promise(resolve=>{saw=resolve;});
   await page.route("**/approvals",async route=>{ if(route.request().method()!=="POST")return route.fallback();
     saw(); await refused; await route.fulfill({status:409,json:{error:"This reply changed while you were writing."}}); });
@@ -3906,7 +3910,6 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   await card.getByRole("button",{name:"Decline",exact:true}).click();
   await sent;
   await page.goto(url()+"/#home");
-  await expect(others).toBeVisible({timeout:20000});
   await onHome(0);
   await page.waitForTimeout(1500);
   await onHome(0);
@@ -3925,7 +3928,6 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^publication:/)});
   await expect(page.getByText(/free-form|wasn’t sent|went wrong/i)).toHaveCount(0);
   await page.goto(url()+"/#home");
-  await expect(others).toBeVisible();
   await onHome(0);
 });
 
