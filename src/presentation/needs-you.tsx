@@ -9,7 +9,7 @@ import { StatusIcon } from "./icons";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { openPlanAsks, pendingKey, pendingTitle, plansAskedIn, questionReminders, useWorkspace, type PendingItem } from "./workspace-data";
 
-type Brief = { plans?: ReviewEntry[]; entries: ReviewEntry[]; readAt?: number };
+type Brief = { plans?: ReviewEntry[]; dropped?: string[]; entries: ReviewEntry[]; readAt?: number };
 /** What waits for the owner among plans: those to approve, and those checked without anyone saying they were done. */
 export const plansToDecide = (brief: Brief | null | undefined) => ({
   proposals: (brief?.plans ?? []).filter(plan => plan.actions.includes("accept")), asks: (brief?.entries ?? []).filter(entry => entry.ask) });
@@ -115,9 +115,8 @@ export function useNeeds(brief: Brief | null | undefined) {
     const ref = p.kind === "prompt" ? onlyPlan(p.call.arguments)?.yes.proposal : undefined;
     if (!ref || !brief?.plans) return false;
     const plan = brief.plans.find(saved => saved.id === ref.id);
-    // A plan is saved before it is asked about, so plans read since then would have it.
-    return plan ? plan.revision > ref.revision && !namesPlan(plan, ref) && plan.actions.includes("accept")
-      : p.kind === "prompt" && p.askedAt !== undefined && (brief.readAt ?? 0) >= p.askedAt * 1000;
+    // Only what the records say: a plan can be missing from the list for other reasons, such as having no goal yet.
+    return !!brief.dropped?.includes(ref.id) || !!plan && plan.revision > ref.revision && !namesPlan(plan, ref) && plan.actions.includes("accept");
   };
   const items = data.pending.filter(p => data.employees.some(e => e.id === p.employeeId) && !outdated(p));
   // A plan an open card already asks about is decided on that card. Whether a checked plan was done is asked for as long

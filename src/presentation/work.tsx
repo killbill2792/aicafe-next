@@ -49,6 +49,8 @@ export function useWorkRows() {
 }
 
 type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string;
+  /** Plans that were withdrawn. */
+  dropped?:string[];
   /** When this page asked for it. */
   readAt?:number};
 

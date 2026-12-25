@@ -303,7 +303,8 @@ export async function workforceRequest(request: Request, path: string[]) {
             const calls=interruptedCalls(h);
             return calls.length ? [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:calls.join(", ")}] : [];
           });
-          return json({handoffs,daily,plans,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
+          return json({handoffs,daily,plans,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),

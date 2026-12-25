@@ -5338,6 +5338,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         evidence: { basis: [{ id: playbook, revision: 1 }], review: { target: 44, doing: "Keep the tray at the front", period: soon, who: { name: "The owner" } } } }, { revision: 1 }]);
       expect((await saved(trayPlan))[0].evidence.review).not.toHaveProperty("material");
       expect(await saved(stopped)).toMatchObject([{ revision: 2, retired: true }, { revision: 1 }]);
+      // The owner's pages are told which plan was dropped, so its question goes and no other does.
+      vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
+      const { dropped } = await (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"), ["cafe-knowledge"])).json();
+      expect([same, recounted, trayPlan, stopped, declinedPlan].filter(plan => dropped.includes(plan))).toEqual([stopped]);
       expect(await saved(declinedPlan)).toMatchObject([{ revision: 2, author: "owner" }, { revision: 1 }]);
       // The owner decides on the plan as it is now, not on the one from before the result.
       await expect(workforce.planAction(principal, { id: trayPlan, revision: 1 }, "accept")).rejects.toThrow();

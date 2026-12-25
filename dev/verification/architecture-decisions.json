@@ -36271,7 +36271,7 @@
         },
         {
           "path": "src/presentation/work.test.tsx",
-          "observation": "A question about an older version gives way to the plan as it is now; a plan just answered is not asked again before the plans are read."
+          "observation": "A question about an older version gives way to the plan as it is now, and one about a dropped plan goes only when the records say it was dropped; a plan just answered is not asked again before the plans are read."
         },
         {
           "path": "src/application/plan-words.test.ts",
@@ -36286,7 +36286,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "b26eadffad88fc7c3b9caaac37561deac5c961e14be62c60dec1b23f0f669ad1",
-          "after": "75d9bbe8575316a2797a02ef500e8984411f4b19ca94fb1735d1699cddf9934e",
+          "after": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -36310,7 +36310,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "b26eadffad88fc7c3b9caaac37561deac5c961e14be62c60dec1b23f0f669ad1",
-          "after": "75d9bbe8575316a2797a02ef500e8984411f4b19ca94fb1735d1699cddf9934e",
+          "after": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -36374,7 +36374,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "08a065fb5f606151a52ec55728e7f2ec5187c087cc21d0756d425ddc408e41a7",
-          "after": "4b1dcb95313b29f32d065063f5ffca8fa502f2b052db5894ef3c90fa44c96fa8",
+          "after": "b97dec84d00b28717780773c68fb45491bf9f02b6772ae29b270c32123464cdf",
           "locations": [
             "src/application/workforce-http.ts"
           ]
@@ -36390,7 +36390,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f2eddbde934701608ca850458a2c8651c009dfc9b01c8319cdb044535c37167d",
-          "after": "2d7f7bece288147f492398a4bab7eecd4829720aa9840055cfb6388edf8c59bc",
+          "after": "47066c5823780d8b37148698305de9e4e712a74444ec1d95f1b76d5ffd8bb56c",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -36398,7 +36398,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "ed3ce75f8ab37c064180108bfaa6ba103adbb0a1698d1366f9c5a71624a8cb6a",
-          "after": "c34cb6337438e8be42b1a0c72766cd2310eb25e4731a9836c73b8125859437a2",
+          "after": "c0097267712a445be1bcb2b663c83bbff7308deac3d4a68ba47f6ca944feed24",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -36470,7 +36470,7 @@
         {
           "id": "artifact:src/presentation/needs-you.tsx",
           "before": "d124b2fdf5f4d293eda72f61bcfda6857deae647334de24845fcbb3070b671de",
-          "after": "fcccf7224af39f2b1352ee8f2eca734283ba7b29fe7ae8814d7c577a4a3ca5d8",
+          "after": "3e2398af80df61559e3ccf29104c62cda326118a719066233437ab3250d45d53",
           "locations": [
             "src/presentation/needs-you.tsx"
           ]
@@ -36478,7 +36478,7 @@
         {
           "id": "artifact:src/presentation/work.test.tsx",
           "before": "9fdc03e07bf24b0fed5b08dfd64eb435bff3767391de8b8cd0ec45f62c54cf0b",
-          "after": "046c8097782fbca2d65807175ebae73bc02885f28736fef98c79740208b0c650",
+          "after": "a5e81c8e28df8446f799d2544dea9f79403c8ce75684683f4d72e05126ed55b4",
           "locations": [
             "src/presentation/work.test.tsx"
           ]
@@ -36486,7 +36486,7 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": "ac32ab8de7264733d65f78f853735ae49e4ed262bde4d1970b572c9344438896",
-          "after": "7440370be3ade9fc99627740b20ddfecb82e7673763c3a6e17829f2dd5ea0f2b",
+          "after": "959f82ce9002f40db3720bf4cbb87b1c76182cbfaf380b61993a301fdc7be4f7",
           "locations": [
             "src/presentation/work.tsx"
           ]
@@ -36614,7 +36614,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "491703ef2105b710dbb9fa79a0f2bea870cf8dd21304e02ce2d8c44b0ce49ac3",
-          "after": "f86db81b8efef27ab8ad4aa16df38b652a8abb3c0bab1608620a0dd1d827aea5",
+          "after": "567610d3b1667b8ececd0d35f3914cd0332baa8109df0d92d97ef3dba10dcd37",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -36641,6 +36641,14 @@
           "after": "e989099969e4e2ece9fc0edc23d2e24ac823e20312a6a6e3064e62652a49bf4e",
           "locations": [
             "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "1b967e06fef60b361213c1b60840d1a89cfb054bd129cc44824e2efb71437f2b",
+          "after": "a05ca03a9954fac3134f366b88e67e75a4d06f436cd38ef6555cf332284a8de3",
+          "locations": [
+            "src/business/workforce-store.ts"
           ]
         }
       ]

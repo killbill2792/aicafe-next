@@ -181,7 +181,8 @@ stays away too, until the plans have been read again.
 **After a result.** When a check has a result, the form the employee fills in as that work ends also lists their own plans the
 owner has not answered. For each one they keep it, change it or drop it, and say why (`waiting` in `learning.ts`). A changed
 plan is the next version of the same record and waits for the owner's yes like any other; an open question about the older
-version gives way to it, and one about a dropped plan leaves Home and Work. A plan the owner has answered is never touched.
+version gives way to it, and one about a plan the records say was dropped leaves Home and Work
+(`withdrawnDecisions` in `workforce-store.ts`); a plan that is only missing from the list is still asked about. A plan the owner has answered is never touched.
 
 **Was it done?** A staff member named in a plan gets **Done** and **Couldn't do it** on their own page, and that answer
 counts, tapped or typed in the same words. Any other reply is shown to the owner beside the question instead: the app

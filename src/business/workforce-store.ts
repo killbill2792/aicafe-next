@@ -1445,6 +1445,11 @@ export class WorkforceStore {
 
   /** With `meaning` (see WorkforceService.searchMeaning) entries matching every word come first, then the closest in
    * meaning. Without it, entries sharing some words are used when none matches every word. */
+  /** Decisions that were withdrawn: their latest version says so. The lists above and below leave them out. */
+  async withdrawnDecisions(businessId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ id: string }>(`select id from (select distinct on (id) id, kind, retired from aicafe_workforce.cafe_knowledge
+      where business_id=$1 order by id, revision desc) latest where retired and kind='decision'`, [businessId])).rows.map(row => row.id);
+  }
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
     reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>, meaning?: number[]) {
     const { terms, period, words } = knowledgeSearch(query.search, opening);
