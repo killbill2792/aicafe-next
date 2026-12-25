@@ -120,12 +120,14 @@ appears elsewhere. Several cards can be answered one after another, also while t
 a post is the exception: it says "Sending…" until it has really gone.
 
 **Getting an answer saved is the app's job** (`keepSending` in `src/presentation/managed-conversation-adapter.ts`). A lost
-connection, or a service that is busy or broken, never brings a card back: the app sends the same answer again, with
-growing pauses, for as long as the page is open, and says "Still sending your answer to Luna" when it takes long. Nothing
-happens twice: OpenAI takes a keyed result once, a plan and a routine know the decision they already have, and an email or a
-post carries a receipt that is checked before anything is sent again. The card comes back, on Home and in Work alike, only
-when the answer was refused because something changed (a plan's dates have passed, the draft was rewritten, Gmail says no),
-with what was typed and the reason. A decision that no longer waits simply goes.
+connection, or a service that is busy or broken, never brings a card back: the app sends the same answer again, with growing
+pauses, for as long as the page is open, and says "Still sending your answer to Luna" when it takes long. Nothing happens
+twice: OpenAI takes a keyed result once, a plan and a routine know the decision they already have, and an email or a post
+carries a receipt that is checked before anything is sent again. When the first confirmation was lost, the answer on record
+in the conversation decides: the same answer is confirmed and what follows from it completed, another one is refused, and a
+turn OpenAI has not saved yet is asked about again. The card comes back, on Home and in Work alike, only when the answer was
+refused because something changed (a plan's dates have passed, the draft was rewritten, Gmail says no), with what was typed
+and the reason. A decision that no longer waits simply goes.
 
 **The owner's words are never a decision.** Written without a choice, they go to the employee, who decides what to do and
 asks again if a decision is still needed. For a plan that is the `reply` action (`replyToPlan`): the plan leaves "Needs
