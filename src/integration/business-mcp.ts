@@ -132,13 +132,13 @@ const contribution = cafeKnowledgeInput.extend({
   outcome: z.strictObject({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
-const plan = cafeKnowledgeInput.omit({ lesson: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
-/** What an employee saves: an entry with its own text, or a plan's pieces, whose text the app writes. */
-export type Contribution = z.infer<typeof contribution> & { review?: undefined } | Omit<z.infer<typeof contribution>, "lesson"> & { review: z.infer<typeof planReview> };
+const plan = cafeKnowledgeInput.omit({ lesson: true, effectiveFrom: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
+/** What an employee saves: an entry with its own text and time, or a plan's pieces: the app writes its text and notes when it was saved. */
+export type Contribution = z.infer<typeof contribution> & { review?: undefined } | Omit<z.infer<typeof contribution>, "lesson" | "effectiveFrom"> & { review: z.infer<typeof planReview> };
 const planned = (input: z.infer<typeof plan>): Contribution => {
   const review = planReview.parse(Object.fromEntries(Object.entries(input).filter(([key]) => key in planReview.shape)));
-  const { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis } = input;
-  return { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis, kind: "decision", review };
+  const { subject, topic, source, conceptIds, links, effectiveUntil, basis } = input;
+  return { subject, topic, source, conceptIds, links, effectiveUntil, basis, kind: "decision", review };
 };
 const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
 export const cafeKnowledgeQuery = z.strictObject({

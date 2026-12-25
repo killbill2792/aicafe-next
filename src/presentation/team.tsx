@@ -48,8 +48,9 @@ function specDocuments(args: unknown): PresentedDocument[] {
 }
 
 /** Documents an employee showed the owner, from either card format. */
-export function presentedDocuments(item: { type: string; server_label?: string | null; name?: string | null; arguments?: unknown }): PresentedDocument[] {
-  if (item.type !== "mcp_call" || item.server_label !== "aicafe" || !item.arguments) return [];
+export function presentedDocuments(item: { type: string; server_label?: string | null; name?: string | null; arguments?: unknown; status?: string }): PresentedDocument[] {
+  // A refused card was never shown: the one sent instead of it holds the document.
+  if (item.type !== "mcp_call" || item.server_label !== "aicafe" || !item.arguments || item.status === "incomplete") return [];
   return item.name === "render_spec" ? specDocuments(item.arguments) : item.name === "present" ? documentsIn(item.arguments) : [];
 }
 

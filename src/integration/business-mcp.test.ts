@@ -792,7 +792,7 @@ it("refuses a field a form does not have and names it, instead of saving the res
     } }));
   const id = "00000000-0000-4000-8000-000000000001";
   const note = { subject: "Counter sign", topic: "Sales", lesson: "Sam puts up the sign", source: "Owner", effectiveFrom: "2026-12-24", kind: "decision" };
-  const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", effectiveFrom: "2026-12-24", problem: "No samosas were sold", aim: "Sell",
+  const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", problem: "No samosas were sold", aim: "Sell",
     doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam" };
   try {
     // An employee who fills in a plan's goal on the form for notes hears that it is not there, so the goal is never lost unsaid.
@@ -801,6 +801,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
       ["revise_cafe_knowledge", { id, revision: 1, replacement: { ...note, review: {} } }, "review"],
       ["propose_plan", { ...plan, direction: "at_least", budget: 5 }, "budget"],
       ["propose_plan", plan, "direction"],
+      // A plan has one place for its days: with a second, a plan about tomorrow could not be decided today.
+      ["propose_plan", { ...plan, direction: "at_least", effectiveFrom: "2026-12-24" }, "effectiveFrom"],
       // Somebody is always named, or said to be from outside, so an approved plan never tells nobody.
       ["propose_plan", { ...plan, direction: "at_least", who: undefined }, "who"],
       // The app writes the goal from its pieces: a whole sentence has no field that takes it.

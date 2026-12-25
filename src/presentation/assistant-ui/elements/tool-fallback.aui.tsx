@@ -999,6 +999,13 @@ function ToolFallbackApprovalImpl({
           rows={1}
           value={answer}
           onChange={(event) => setAnswer(event.target.value)}
+          // Enter sends, as in the message box; Shift+Enter starts a new line.
+          enterKeyHint={question ? "send" : undefined}
+          onKeyDown={(event) => {
+            if (!question || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (answer.trim()) submitAnswer();
+          }}
           disabled={locked}
           aria-label={question ? (approval?.prompt ?? "Answer") : "Note"}
           placeholder={

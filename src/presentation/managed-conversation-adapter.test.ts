@@ -224,7 +224,7 @@ it("projects an open routine request once as an Add or Dismiss decision, and clo
   const item: ConversationItem = { id:"routine-item",type:"function_call",name:"request_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{schedule} };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”"}}
+    {type:"tool-call",toolCallId:"call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”",allowFreeform:true}}
   ]);
   const decided = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"created"}} as ConversationItem]});
   // The same part shows what came of it, so the card stays where it was answered.
@@ -237,7 +237,7 @@ it("projects an open email request once as a Send or Discard decision, and close
   const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"call",toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”"}}
+    {type:"tool-call",toolCallId:"call",toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”",allowFreeform:true}}
   ]);
   const edited = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,arguments:{...email,body:"Different message"}} as ConversationItem]});
   const decision = (messages: unknown) => JSON.stringify(messages).match(/email:turn:call:[^"]+/)?.[0];
@@ -836,6 +836,12 @@ it("keeps the last usable card across a failed patch, duplicate snapshot and ful
   expect(parts([root,bad,bad])).toEqual(prior);
   // Once corrected, the owner sees the card and no trace of the attempt.
   expect(parts([root,bad,recovered,recovered])).toEqual([prior[0],["next","render_spec",false]]);
+  // One refused for having no title is corrected by whatever card the same reply shows next; until then its trouble shows.
+  const untitled=card("untitled",{title:undefined,spec:{root:"fact",elements:{}}});
+  const nameless={...untitled,status:"incomplete",output:null,error:"title is required"} as ConversationItem;
+  expect(parts([nameless,root])).toEqual([prior[0]]);
+  expect(parts([nameless])).toEqual([["untitled","presentation_error",true]]);
+  expect(parts([nameless,{...root,turn_id:"later"} as ConversationItem])).toContainEqual(["untitled","presentation_error",true]);
   // A card drawn for a colleague was never the owner's to miss.
   const refused={...card("refused",{spec:{root:"fact",elements:{}}}),output:colleagueReads} as ConversationItem;
   expect(parts([refused])).toEqual([]);

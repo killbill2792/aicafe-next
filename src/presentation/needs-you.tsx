@@ -111,12 +111,19 @@ export function useNeeds(brief: Brief | null | undefined) {
   // Only what can be shown: a question of someone who left the team has no card.
   const items = data.pending.filter(p => data.employees.some(e => e.id === p.employeeId));
   // A plan an open card already asks about is decided on that card. Whether a checked plan was done is asked for as long
-  // as any other question waits, and a plan the owner wrote about is with its employee; both stay in Work.
+  // as any other question waits, and a plan the owner wrote about is with its employee until they have finished with it; both stay in Work.
   const carded = items.flatMap(p => p.kind === "prompt" ? promptQuestions(p.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal ?? [])) : []);
   const waiting = plansToDecide(brief), asked = new Set(openPlanAsks(data.questions).map(q => q.callId));
-  const written = new Set(data.questions.flatMap(q => q.employeeId && q.settledAt !== undefined ? [q.callId] : []));
+  const written = new Map(data.questions.flatMap(q => q.employeeId && q.settledAt !== undefined ? [[q.callId, { at: q.settledAt, session: q.session }] as const] : []));
+  const wroteAbout = (plan: ReviewEntry) => [plan.revision, plan.of].flatMap(revision => (revision && written.get(planAsk({ id: plan.id, revision }))) || []).sort((a, b) => b.at - a.at)[0];
+  // The employee has it until the conversation the words went to has moved on since and stopped.
+  const chatAbout = (plan: ReviewEntry) => { const session = wroteAbout(plan)?.session; return session ? data.conversations.find(c => c.id === session) : undefined; };
+  const withEmployee = (plan: ReviewEntry) => {
+    const wrote = wroteAbout(plan), chat = chatAbout(plan);
+    return !!wrote && (chat ? !chat.status || chat.status === "in_progress" || (chat.lastActiveAt ?? 0) < Math.floor(wrote.at / 1000) : data.catalog !== "confirmed");
+  };
   const plans = [...waiting.asks.filter(plan => asked.has(planAsk(plan))),
-    ...waiting.proposals.filter(plan => !carded.some(ref => namesPlan(plan, ref)) && ![plan.revision, plan.of].some(revision => revision && written.has(planAsk({ id: plan.id, revision }))))];
+    ...waiting.proposals.filter(plan => !carded.some(ref => namesPlan(plan, ref)) && !withEmployee(plan))];
   const planKey = (plan: ReviewEntry) => "plan:" + plan.id + plan.revision + plan.adoption;
   const { answers, markAnswer } = data;
   // An answered card stays away while the app sends the answer, on every page. Once its decision is gone, so is the note of it.
@@ -136,7 +143,8 @@ export function useNeeds(brief: Brief | null | undefined) {
     return { key: pendingKey(item), employeeId: item.employeeId, title: pendingTitle(item), conversationId: item.conversationId, item,
       note: [item.kind === "prompt" && questionReminders(item.askedAt) > 0 && "Reminder", at && "since " + relativeTime(at),
         also.length ? also.join(" and ") + " asked too" : copies > 1 && `asked ${copies} times`].filter(Boolean).join(" · ") };
-  }), ...plans.map((plan): Need => ({ key: planKey(plan), employeeId: plan.employeeId, plan, note: "",
+  }), ...plans.map((plan): Need => ({ key: planKey(plan), employeeId: plan.employeeId, plan,
+    ...(!plan.ask && chatAbout(plan) ? { conversationId: chatAbout(plan)?.id, note: (data.employees.find(e => e.id === plan.employeeId)?.name ?? "Your team") + " answered you" } : { note: "" }),
     title: plan.ask ? "Was this done? " + plan.doing : asQuestion(plan.doing) }))].filter(need => !answered(need.key)) };
 }
 

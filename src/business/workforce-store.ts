@@ -7,6 +7,8 @@ export type WorkforceConnection = PoolClient;
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
 export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; ageUnknown?: boolean; settledAt?: number; reminders: number;
+  /** For a plan the owner wrote about: the conversation their words went to. */
+  session?: string;
   /** Asked while the team was already waiting on the owner's answer to another question, with nothing from the owner
    * since: never shown or reminded, and no answer reaches it. */
   held?: boolean;
@@ -102,7 +104,7 @@ export type KnowledgeEvidence = {
     /** The revision this was added to by the form about that work. The proposal's own words are unchanged. */
     of?: number };
   /** App-only private proposal metadata. */
-  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];answer?:KnowledgeVersion;recovered?:true};
+  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];recovered?:true};
   daily?:{owner:string;day:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
@@ -564,12 +566,12 @@ export class WorkforceStore {
       `select session_id as "conversationId", substr(tool_call_id,10) as "callId", interaction#>>'{payload,key}' as key,
          (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
          coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>>'{payload,dated}' is distinct from 'true' as "ageUnknown", interaction#>'{payload,held}' is not null as held,
-         interaction#>>'{payload,same}' as same, case when tool_call_id like 'question:plan:%' then employee_id end as "employeeId"
+         interaction#>>'{payload,same}' as same, interaction#>>'{payload,session}' as session, case when tool_call_id like 'question:plan:%' then employee_id end as "employeeId"
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and ($4::text is null or session_id = $4)
        and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids, only ?? null]))
-      .rows.map(({ settledAt, held, same, employeeId, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}),
-        ...(same ? { same } : {}), ...(employeeId ? { employeeId } : {}) }));
+      .rows.map(({ settledAt, held, same, session, employeeId, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}),
+        ...(same ? { same } : {}), ...(session ? { session } : {}), ...(employeeId ? { employeeId } : {}) }));
   }
 
   /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
@@ -709,15 +711,16 @@ export class WorkforceStore {
 
   /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
   async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, key: string, now: number,
-    connection: WorkforceConnection) {
+    connection: WorkforceConnection, session?: string) {
     await this.lockOwnerQuestions(owner, connection);
     await connection.query(
       `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
        values($1,$2,$3,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$7::bigint,'payload',
-         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)))
+         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)||$8::jsonb))
        on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update
-       set interaction=jsonb_set(widget_interactions.interaction,'{payload,settledAt}',to_jsonb($7::bigint)),updated_at=now()`,
-      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
+       set interaction=jsonb_set(widget_interactions.interaction,'{payload}',
+         (widget_interactions.interaction->'payload')||jsonb_build_object('settledAt',$7::bigint)||$8::jsonb),updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now, JSON.stringify(session ? { session } : {})]);
   }
 
   /** The sessions in which an employee's question to the owner is still open, newest question first. */

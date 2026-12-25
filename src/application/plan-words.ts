@@ -29,11 +29,26 @@ export function cardFigure(amount: number, unit: string, beside: "at_least" | "a
     : [rest, beside === "at_least" ? "or more" : "or less"].filter(Boolean).join(" ") };
 }
 
+const month = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+const datesAtEnd = new RegExp(`\\s+(?:on|by|across|from|during|over|between|for)\\s+((?:(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|${month}|to|and|through|\\d{1,2}(?:st|nd|rd|th)?|\\d{4})(?![a-z\\d])|[\\s,.–—-])+)$`, "i");
+/** What is counted, without the plan's own days at the end of it: the app says when, next to it. Other words, and days that
+ * are not exactly the plan's, stay as the employee wrote them. */
+function counted(unit: string, period: ReviewPeriod | undefined) {
+  const said = unit.trim(), named = period && datesAtEnd.exec(said);
+  if (!named) return said;
+  const months = [...named[1].matchAll(new RegExp(`\\b(?:${month})(?![a-z])`, "gi"))].map(([name]) => name.slice(0, 3).toLowerCase());
+  const days = [...named[1].matchAll(/(?<!\d)(\d{1,2})(?!\d)/g)].map(([number]) => Number(number));
+  const ends = [period.from, period.through].map(date => ({ day: Number(date.slice(8)), month: new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short" }).toLowerCase() }));
+  const same = months.length > 0 && days.length > 0 && days.length <= 2 && days[0] === ends[0].day && days.at(-1) === ends[1].day
+    && months[0] === ends[0].month && months.at(-1) === ends[1].month;
+  return same ? said.slice(0, named.index) : said;
+}
+
 /** A goal from the pieces an employee gives, such as "Sell", 20 and "samosas before noon", and the short name of what is
  * counted. The app writes the sentence, so no date, source or record number ends up in the middle of it. */
-export function goalOf({ aim, direction, target, unit }: { aim: string; direction: "at_least" | "at_most"; target: number; unit: string }) {
-  const start = aim.trim().replace(/\s+at (?:least|most)$/i, ""), end = unit.trim();
-  return { goal: [start, direction === "at_least" ? "at least" : "at most", figure(target, end)].join(" "),
+export function goalOf({ aim, direction, target, unit, period }: { aim: string; direction: "at_least" | "at_most"; target: number; unit: string; period?: ReviewPeriod }) {
+  const start = aim.trim().replace(/\s+at (?:least|most)$/i, ""), end = counted(unit, period);
+  return { unit: end, goal: [start, direction === "at_least" ? "at least" : "at most", figure(target, end)].join(" "),
     metric: /^\W/.test(end) || / to$/i.test(start) ? start.replace(/ to$/i, "") + " (" + end + ")" : start + " " + end };
 }
 

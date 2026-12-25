@@ -1,6 +1,5 @@
 "use client";
 
-import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
 import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { CardPlaceContext } from "./decision-card";
@@ -246,7 +245,6 @@ export function Work() {
           <h2 className="group-h">{data.employees.find(e=>e.id===h.employee)?.name} was interrupted</h2>
           <p>Something they started may not have finished. Open the work to check before asking for it again.</p>
           <button className="btn" onClick={()=>nav.go({name:"thread",id:h.session})}>Open the work</button>
-          <ShareSource handoff={h} refresh={refresh}/>
         </section>)}
       <NeedsYou needs={needs} refresh={refresh} list />
       <StillSending />

@@ -6,9 +6,8 @@ import { LockKeyhole, Monitor } from "lucide-react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationEmployee } from "./conversation-runtime";
 import { openOwnerRequests, sourceInterrupted } from "../application/conversation-contract";
-import { workspaceEndpoints, type EmployeeSummary } from "../application/workspace-contract";
+import { type EmployeeSummary } from "../application/workspace-contract";
 import { useNav } from "./ui";
-import { useWorkspace } from "./workspace-data";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 // A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
@@ -19,59 +18,6 @@ type Item = ManagedConversation["history"]["items"][number];
 export type ComputerAccess = Pick<ManagedConversation, "desktop" | "connected"> & {
   history?: Pick<ManagedConversation["history"], "ownerBrowser" | "status">; takeOver?: () => void };
 type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: string; call_id?: string; arguments?: unknown; output?: unknown };
-
-// The owner chooses exactly what becomes team knowledge. Do not prefill
-// the address, clipboard, browser text, a screen capture or an agent claim.
-export function ShareSource({handoff,refresh}:{handoff?:{id:string;revision:number};refresh?:()=>void}={}) {
-  const {request}=useWorkspace();
-  const [busy,setBusy]=useState(false);
-  const [saved,setSaved]=useState<{id:string;revision:number}>();
-  const [error,setError]=useState(false);
-  const attempt=useRef<{id:string;body:string} | undefined>(undefined);
-  if(saved)return <div role="status">Shared with your team · Revision {saved.revision}
-    {handoff && <button className="btn" disabled={busy} onClick={async()=>{
-      setBusy(true);
-      try {
-        await request(workspaceEndpoints.resumeSource,{method:"POST",json:{ref:{id:handoff.id,revision:handoff.revision},answer:saved}});
-        refresh?.();
-      } catch {setError(true);setBusy(false);}
-    }}>Resume with this fact</button>}
-    {error && <p role="alert">Delivery unconfirmed. Check the original conversation before retrying.</p>}
-  </div>;
-  return <details className="work-report">
-    <summary>Share a verified fact with the team</summary>
-    <form onSubmit={async event=>{
-      event.preventDefault();
-      if(busy)return;
-      const form=event.currentTarget;
-      const fields=new FormData(form);
-      const subject=String(fields.get("subject")).trim(),lesson=String(fields.get("lesson")).trim();
-      const source=String(fields.get("source")).trim(),effectiveFrom=String(fields.get("date"));
-      if(!subject || !lesson || !source || !effectiveFrom){setError(true);return;}
-      const value={subject,topic:subject,lesson,source,effectiveFrom};
-      const body=JSON.stringify(value);
-      if(attempt.current?.body!==body)attempt.current={id:crypto.randomUUID(),body};
-      const id=attempt.current.id;
-      setBusy(true);
-      setError(false);
-      try{
-        const result=await request<{id:string;revision:number}>(workspaceEndpoints.knowledge,{method:"POST",json:{id,...value}});
-        if(result.id!==id || !result.revision)throw Error();
-        form.reset();
-        setSaved({id:result.id,revision:result.revision});
-      }catch{setError(true);}
-      finally{setBusy(false);}
-    }}>
-      <p>Everyone at this café can use this fact. Leave out names, private messages and sign-in details.</p>
-      <label>Subject<input name="subject" required disabled={busy}/></label>
-      <label>Verified fact<input name="lesson" required disabled={busy}/></label>
-      <label>Source reference<input name="source" required disabled={busy}/></label>
-      <label>Effective date<input name="date" type="date" required disabled={busy}/></label>
-      <button className="btn primary" disabled={busy}>Share with team</button>
-      {error && <p role="alert">Saving wasn’t confirmed. Check the fields and retry.</p>}
-    </form>
-  </details>;
-}
 
 const useManaged = () => useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
 const ownTool = (item: Item) => item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe"
@@ -126,17 +72,16 @@ export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
   </p>;
 };
 
-/** What the conversation offers after its messages when it waits on nothing: help after a failed tool, sharing a
- * verified fact, and, in Work, a way to the employee's chat. The café computer itself is in the Computer panel. */
+/** What the conversation offers after its messages when it waits on nothing: help after a failed tool and, in Work, a way
+ * to the employee's chat. The café computer itself is in the Computer panel. */
 export function SourceHelp({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
   const { history } = managed;
   const nav = useNav();
   if (history.status !== "idle" || !managed.connected || employee?.state !== "active") return null;
   const failed = sourceInterrupted(history) && !openOwnerRequests(history).length;
-  if (!failed && history.kind !== "conversation" && history.kind !== "work") return null;
+  if (!failed && history.kind !== "work") return null;
   return <div className="source-help">
-    {failed && <span>{employee.name} couldn’t reach some of the information. If you have it, you can share it here.</span>}
-    {history.kind === "conversation" && <ShareSource />}
+    {failed && <span>{employee.name} couldn’t reach some of the information. If you have it, write it here.</span>}
     {history.kind === "work" && <button type="button" className="chip-btn"
       onClick={() => nav.go({ name: "home", employee: employee.id })}>Check with {employee.name} in chat</button>}
   </div>;

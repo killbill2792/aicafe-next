@@ -34,6 +34,16 @@ describe("a plan in the owner's words", () => {
     // The owner's changed target is in the result too.
     expect(foundWords({ ...goalOf({ aim: "Sell", direction: "at_least", target: 20, unit: "samosas" }), direction: "at_least", target: 30, unit: "samosas" }, 24)).toBe("Found 24 samosas. Goal: Sell at least 30 samosas.");
   });
+  it("says the plan's days once, however the employee wrote what is counted", () => {
+    const unit = (words: string, from: string, through = from) => goalOf({ aim: "Sell", direction: "at_least", target: 4, unit: words, period: { from, through } }).unit;
+    for (const words of ["samosas on Dec 25", "samosas on Friday, December 25, 2026", "samosas on Fri, Dec 25th"]) expect(unit(words, "2026-12-25")).toBe("samosas");
+    expect(unit("samosas from Dec 24 to Dec 28", "2026-12-24", "2026-12-28")).toBe("samosas");
+    expect(unit("samosas across December 24–28", "2026-12-24", "2026-12-28")).toBe("samosas");
+    // Anything that is not exactly those days says something of its own.
+    for (const words of ["samosas before noon", "samosas on Fridays", "samosas on Friday", "samosas on Dec 26", "samosas between 2 and 4 PM", "guests of May", "samosas on shelf 25", "orders from Dec 25 catering"])
+      expect(unit(words, "2026-12-25")).toBe(words);
+    expect(unit("samosas on Dec 25", "2026-12-25", "2026-12-28")).toBe("samosas on Dec 25");
+  });
   it("always says who does it, whatever words the plan uses", () => {
     const rows = (who: ReviewEntry["who"], doing: string) => Object.fromEntries(planRows({ who, doing } as ReviewEntry));
     expect(rows({ name: "Sam", kind: "staff" }, "Reduce samosa waste")["Who does it"]).toBe("Sam");
