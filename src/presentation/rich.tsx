@@ -5,7 +5,7 @@ import { cloneElement, Component, isValidElement, useEffect, useId, useRef, useS
 import { createPortal } from "react-dom";
 import { Chart } from "diagrammatic/spec";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
-import { BrowserControl, ComputerPart, type ComputerAccess } from "./live-browser";
+import { BrowserControl, ComputerPart, type ComputerAccess, type View } from "./live-browser";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { asQuestion, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useAsker, useReaction, yesNo, type OwnerResponse, type Said, type Settled } from "./decision-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
@@ -391,7 +391,8 @@ function CoworkerMessageReceipt(props:PresentProps) {
  * own screen, live; Take over opens it large in the Computer panel, and giving it back answers the request. */
 export function ComputerRequest({ args, result, approval, access }: Pick<RequestProps, "args" | "result" | "approval"> & { access?: ComputerAccess | undefined }) {
   const asker = useAsker(), nav = useNav();
-  const [held, setHeld] = useState(false);
+  const [view, setView] = useState<View>();
+  const held = !!view?.held?.length;
   const waiting = isWaiting(approval), callId = approval?.id.slice("desktop:".length);
   const given = args as { reason?: unknown; url?: unknown } | undefined;
   const reason = typeof given?.reason === "string" ? given.reason : approval?.prompt;
@@ -403,17 +404,20 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
   const said = useReaction(settled);
   const beside = nav.panel?.kind === "computer";
   const ready = !!access && access.connected && asker?.state === "active";
+  // While the owner holds private control, giving it back is the answer: any other would leave the computer locked to the
+  // employee it went back to. The panel open beside the card is where control is held, and has every answer too.
+  const inControl = beside || !!view?.locked;
   return <DecisionCard ask="needs your help on the computer" question={reason ?? "I need your help on the café computer"} settled={settled} said={said}
     controls={waiting && ready && <>
       <button type="button" className="btn decision-take" onClick={access.takeOver}>Take over</button>
-      <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
+      {!inControl && <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
         const { choice, note } = readYesNo(response);
         return said.answer(choice === "yes" ? { words: held ? "Allowed" : "Done", way: "yes" } : choice === "words" ? sentTo(asker) : declined,
           () => access.desktop({ type: choice !== "yes" ? "decline" : held ? "allow" : "done", ...(note ? { note } : {}) }, callId).then(() => undefined));
-      }} />
+      }} />}
     </>}>
-    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this.</p>
-      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof given?.url === "string" ? given.url : undefined} onHeld={setHeld} />)}
+    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this. Finish there and give it back.</p>
+      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof given?.url === "string" ? given.url : undefined} onSeen={setView} />)}
   </DecisionCard>;
 }
 const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {

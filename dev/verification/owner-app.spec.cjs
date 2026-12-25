@@ -1689,6 +1689,9 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await take.click();
   await expect(pane.getByText(/You're in control/)).toBeVisible();
   expect(actions.filter(type=>type==="take")).toHaveLength(1);
+  // In control, giving it back is the answer: the card offers no other that would leave the computer locked.
+  await expect(thread.getByRole("button",{name:/^(I’m done|Allow sending|Decline)$/})).toHaveCount(0);
+  await expect(pane.getByRole("button",{name:"Give control back to Luna",exact:true})).toBeVisible();
 });
 
 test("an answer opens with the employee's words, whose face moves once and only for the newest answer in view", async ({ page }, testInfo) => {

@@ -35057,7 +35057,7 @@
         {
           "name": "generative-frame spec guidance (customRules) and catalog checks",
           "reference": "https://www.npmjs.com/package/generative-frame",
-          "result": "Used. Its rule to point at earlier tool results is left out, because the owner's page never receives them; values are checked again after formulas and references are filled in."
+          "result": "Used. customRules carry only the look the owner chose for every answer, in one paragraph, never per question; the library alone decides what is valid, and an answer built another way is shown. Its rule to point at earlier tool results is left out, because the owner's page never receives them; values are checked again after formulas and references are filled in."
         },
         {
           "name": "OpenAI Agents session items",
@@ -35111,11 +35111,35 @@
       ],
       "changes": [
         {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "59ee030dc233deaf48c21d0806b3c1387864f8bc06563925b1f1c0c03050482a",
+          "after": "5be9cff4b5488aca1b19b6c71aa7536d44c2605bd04764bb080e992fea6f2e2f",
+          "locations": [
+            "ARCHITECTURE.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/connector-only-review.md",
+          "before": "6fa3b37d4d3d37274a92dd6d21a588b61206b6be7214ac8fc947301c4c598298",
+          "after": "112c261f356711314717213b8a6a915e177ab2a66a3a30a5e86aa3cc5505ee1b",
+          "locations": [
+            "docs/connector-only-review.md"
+          ]
+        },
+        {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
-          "after": "bc1afee67310a6ee5fcc15a453f74e36dd5578623cfefc17579876c8153e763f",
+          "after": "21fe86f171a14312204e7b592392e6b7cc91bbf89e48a75791858999b3b9d658",
           "locations": [
             "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "59ee030dc233deaf48c21d0806b3c1387864f8bc06563925b1f1c0c03050482a",
+          "after": "5be9cff4b5488aca1b19b6c71aa7536d44c2605bd04764bb080e992fea6f2e2f",
+          "locations": [
+            "ARCHITECTURE.md"
           ]
         },
         {
@@ -35137,15 +35161,23 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6ac82f9d0f4facc66a034231e4e799d55d83061977808dfc6644622cf811c93e",
-          "after": "7fd468dc9536c5240fb735dbf3a8e0a0d834019e1a355d091792c4f89adb0c31",
+          "after": "72677225865825e52a660454b3b62d1aa6101e5400d81037f1272be067615258",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
         },
         {
+          "id": "artifact:docs/connector-only-review.md",
+          "before": "6fa3b37d4d3d37274a92dd6d21a588b61206b6be7214ac8fc947301c4c598298",
+          "after": "112c261f356711314717213b8a6a915e177ab2a66a3a30a5e86aa3cc5505ee1b",
+          "locations": [
+            "docs/connector-only-review.md"
+          ]
+        },
+        {
           "id": "artifact:docs/owner-requests.md",
           "before": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
-          "after": "bc1afee67310a6ee5fcc15a453f74e36dd5578623cfefc17579876c8153e763f",
+          "after": "21fe86f171a14312204e7b592392e6b7cc91bbf89e48a75791858999b3b9d658",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -35353,7 +35385,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "47744af5109b71775027d90f9b61fc581057d7a01a05412259cc27926e8e926c",
-          "after": "16c788d48c06c5eb4daea4ae44a6899b833a9138cc97dd09c6eed1ed515d31e5",
+          "after": "fc89ff1f50172c920151befe6545acd254bca6b810ed1a1b13868fc2b0779e14",
           "locations": [
             "src/presentation/live-browser.tsx"
           ]
@@ -35393,7 +35425,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0555b7bb37ef1a32ff221b1c5d6db37854acebee4f3e28936b379c256febf4fd",
-          "after": "2f9225a6760e6bc5c29b05024a3a5396529209676ad51102cf0cdb3fa0941382",
+          "after": "8f51b792fdf6bb000e137cd83a9dc8cd6c997aad039e708e1d39c34d0eda908c",
           "locations": [
             "src/presentation/rich.tsx"
           ]

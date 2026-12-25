@@ -152,10 +152,10 @@ export function takeoverAction(view: View, restart?: string): { type: "take" | "
 
 /** The café computer, live, in the Computer panel: watch while the employee works, Take control, give it back,
  * turn it off, and answer a waiting request (callId). take asks for control as soon as the panel opens.
- * In a request's card it is the screen alone, for ten minutes at a time: a card left open never keeps the computer on. onHeld says whether something waits to be sent. */
-export function BrowserControl({ managed, employee, callId, reason, url, restart: start, take, card, onHeld }: {
+ * In a request's card it is the screen alone, for ten minutes at a time: a card left open never keeps the computer on. onSeen says what the computer is like now. */
+export function BrowserControl({ managed, employee, callId, reason, url, restart: start, take, card, onSeen }: {
   managed: ComputerAccess; employee: string; callId?: string | undefined; reason?: string | undefined; url?: string | undefined;
-  restart?: string | undefined; take?: number | undefined; card?: boolean; onHeld?: (held: boolean) => void;
+  restart?: string | undefined; take?: number | undefined; card?: boolean; onSeen?: (view: View | undefined) => void;
 }) {
   const [paused, setPaused] = useState(false);
   const shownSince = useRef(Date.now());
@@ -204,8 +204,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); };
   // Every Take control press in chat checks again, so one after a lost connection is not left waiting for a state.
   }, [busy, lease, callId, version, take, paused, card]);
-  const holds = !!view?.held?.length;
-  useEffect(() => { onHeld?.(holds); }, [holds]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onSeen?.(view); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function act(type: string, data?: Record<string, unknown>) {
     if (busy) return;
