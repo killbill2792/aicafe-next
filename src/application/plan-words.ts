@@ -37,6 +37,10 @@ export function goalOf({ aim, direction, target, unit }: { aim: string; directio
     metric: /^\W/.test(end) || / to$/i.test(start) ? start.replace(/ to$/i, "") + " (" + end + ")" : start + " " + end };
 }
 
+/** A plan as it reads wherever its text is shown or searched: what it answers when that is known, what the café does, and its goal. */
+export const planText = (plan: { problem?: string; doing?: string; goal?: string }) =>
+  [plan.problem, plan.doing, plan.goal].flatMap(said => said?.trim() ? said.replace(/[.\s]*$/, ".") : []).join(" ");
+
 /** The amount for this measure. A unit its name already says is not said twice. */
 function amountOf({ metric, unit }: Pick<PlanMeasure, "metric" | "unit">, amount: number) {
   const said = (" " + plain(metric) + " ").includes(" " + plain(unit) + " ") && plain(unit) !== "";

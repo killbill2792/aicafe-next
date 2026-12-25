@@ -36366,7 +36366,7 @@
         {
           "id": "artifact:src/application/plan-words.ts",
           "before": "957023c49bb6a329340e2dd70e3ee926418ed7b59c251dad4351a4fd8b3e1319",
-          "after": "e5967dc9ede5f3961e6611b2a69799e78cf5d47abf0d8b7557eccefb1925167c",
+          "after": "cf969ff7d276e97536efd9095253d497e18ee7f8f033198f79e7494b54f4427b",
           "locations": [
             "src/application/plan-words.ts"
           ]
@@ -36382,7 +36382,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "24145056b3d471a3eccfda5d2588eddbe99fe84c3c62415fe1bf5cf4d69d78ee",
-          "after": "78099c05af35801e90e0c41475682f1aa105f67d7c23164542e37b512d1f7d03",
+          "after": "3c9feceb29c62493ccb29dd291d543c73777e7d0a2cfb259fd3e151dd75e43c3",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -36390,7 +36390,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f2eddbde934701608ca850458a2c8651c009dfc9b01c8319cdb044535c37167d",
-          "after": "47066c5823780d8b37148698305de9e4e712a74444ec1d95f1b76d5ffd8bb56c",
+          "after": "1a0011e898f2e68da081b68d8640a1ef9376bdcbbf21d85c32300e53b992e200",
           "locations": [
             "src/business/business-records.test.ts"
           ]

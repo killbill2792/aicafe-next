@@ -5,7 +5,7 @@ import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
-import { goalOf, momentWords, withoutOwnDays } from "./plan-words";
+import { goalOf, momentWords, planText, withoutOwnDays } from "./plan-words";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
@@ -3078,25 +3078,22 @@ export class Workforce {
     for (const [i, plan] of (form.waiting ?? []).entries()) {
       const { now, why, changed } = answer.waiting["waiting-" + (i + 1)];
       if (now === "keep") continue;
-      const read = await this.withEmployeeRead(owner, employee.id, async (current, connection) =>
-        ({ current, row: (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), people: await this.people(owner, connection) }));
-      const { current, row, people } = read, review = row?.evidence?.review;
+      const { row, zone } = await this.withEmployeeRead(owner, employee.id, async (current, connection) =>
+        ({ row: (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), zone: await this.zoneOf(owner, connection) }));
+      const review = row?.evidence?.review;
       if (!row || !review || row.revision !== plan.revision) continue;
       try {
         let value: CafeKnowledgeInput | undefined;
         if (now === "change") {
-          const { measure, problem, doing, material, who } = changed ?? {};
-          if (!measure || ![measure.aim, measure.unit, measure.how, problem, doing].every(said => said?.trim())) throw new ToolFailure("The changed plan is not complete.");
-          const { aim, unit, direction, target, how, from, through } = measure, same = doing!.trim() === review.doing;
-          const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : review.who;
-          value = await this.publication(current, { subject: row.subject, topic: row.topic, source: why.trim() || row.source, conceptIds: row.concept_ids, links: row.links,
-            ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}), basis: row.evidence!.basis, kind: "decision",
-            review: { aim: aim.trim(), unit: unit.trim(), direction, target, method: how.trim(), period: { from, through }, problem: problem!.trim(), doing: doing!.trim(), who: person?.name ?? "outside",
-              ...(same && review.image ? { image: review.image } : {}), ...(material!.trim() ? { material: material!.trim() } : {}) } }, async () => people);
-          const next = value.evidence!.review!, { of: _measuredFrom, ...saved } = review;
-          if (next.due * 1000 <= Date.now()) throw new ToolFailure("The changed plan has no days left.");
+          const { of: _measuredFrom, ...saved } = review, { material: _needed, image, ...stays } = saved;
+          const given = changed && this.planReview(employee, form, changed, zone);
+          // What the form left empty is as the plan already says. Only a printed piece is no longer needed then.
+          const next = { ...stays, ...given, ...(image && (given?.doing ?? stays.doing) === stays.doing ? { image } : {}) };
+          if (!given || !next.doing) throw new ToolFailure("The changed plan is not complete.");
           // The same plan in every part, so there is nothing to save or ask again.
-          if (value.lesson === row.lesson && isDeepStrictEqual(next, saved)) continue;
+          if (isDeepStrictEqual(next, saved)) continue;
+          value = { subject: row.subject, topic: row.topic, lesson: planText(next), source: why.trim() || row.source, conceptIds: row.concept_ids, links: row.links,
+            ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}), kind: "decision", status: "proposed", evidence: { basis: [], ...row.evidence, review: next } };
         }
         await this.withOwnerRead(owner, async connection => {
           const active = await this.dispatchEmployee(connection, owner, employee.id);
@@ -3111,10 +3108,27 @@ export class Workforce {
     }
   }
 
+  /** The café's own clock. */
+  private async zoneOf(owner: Owner, connection: WorkforceConnection) {
+    return (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC";
+  }
+
+  /** What a form says about a plan, as it is saved: the one reading of it, for a new plan and for a changed one. Nothing
+   * when it cannot be checked. Every other part may be left empty. */
+  private planReview(employee: Pick<Employee, "id">, form: LearningForm, { measure, who, doing, problem, material }: LearningAnswer["plans"][string], zone: string, accepted = false) {
+    if (!measure) return;
+    const { how, aim, unit, direction, target, from, through } = measure, days = { from, through };
+    const period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days, due = period && reviewDayCount(period) && reviewAt(period, zone);
+    if (!due || due * 1000 <= Date.now() || !aim.trim() || !unit.trim() || !how.trim()) return;
+    const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
+    return { ...goalOf(measure), unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: employee.id, ...(doing.trim() ? { doing: doing.trim() } : {}),
+      ...(problem.trim() ? { problem: problem.trim() } : {}), ...(material.trim() ? { material: material.trim() } : {}), ...(person ? { who: person } : {}) };
+  }
+
   /** Adds the measure the form gave each proposal. One the owner has already said yes to starts with it. */
   private async keepPlans(owner: Owner, employee: Employee, form: LearningForm, answer: LearningAnswer) {
     for (const [i, plan] of (form.plans ?? []).entries()) {
-      const { measure, who, doing: act, problem, material } = answer.plans["plan-" + (i + 1)];
+      const given = answer.plans["plan-" + (i + 1)];
       const started = await this.withOwnerRead(owner, async connection => {
         const current = await this.dispatchEmployee(connection, owner, employee.id);
         const row = (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), accepted = !!row && acceptedBy(row, owner.userId);
@@ -3124,17 +3138,13 @@ export class Workforce {
         const starts = accepted && await this.evidenceHolds(current, row, connection);
         if (row.evidence?.review) return starts ? row : undefined;
         // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
-        if (!measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
-        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, aim, unit, direction, target } = measure, { goal, metric } = goalOf(measure);
-        const days = { from: measure.from, through: measure.through }, period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days;
-        const due = period && reviewDayCount(period) && reviewAt(period, zone);
-        if (!due || due * 1000 <= Date.now() || !aim.trim() || !unit.trim() || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
-        const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
+        if (!given.measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
+        const review = this.planReview(current, form, given, await this.zoneOf(owner, connection), accepted);
+        if (!review) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
         const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
           subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
           effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
-          kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence,
-            review: { metric, goal, unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(act.trim() ? { doing: act.trim() } : {}), ...(problem.trim() ? { problem: problem.trim() } : {}), ...(material.trim() ? { material: material.trim() } : {}), ...(person ? { who: person } : {}) } } }, connection);
+          kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence, review: { ...review, of: row.revision } } }, connection);
         // Changed since it was read: the next delivery reads it again.
         if (!saved) throw conflict();
         if (starts) await this.tellStaff(owner, saved, connection);
@@ -5662,7 +5672,7 @@ export class Workforce {
     const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
     // A saved plan reads as what the owner is asked, wherever its text is shown or searched. It is theirs to decide from
     // the moment it is saved; the days it is about are its period.
-    const value = "lesson" in rest ? rest : {...rest,lesson:[review!.problem,review!.doing,goal!.goal].map(said=>said.replace(/[.\s]*$/,".")).join(" ")};
+    const value = "lesson" in rest ? rest : {...rest,lesson:planText({...review!,...goal!})};
     if (!measurement && !basis.length && !review && !outcome) return value;
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");
     if (review && (value.kind !== "decision" || outcome || value.role))
