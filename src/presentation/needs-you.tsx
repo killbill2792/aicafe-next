@@ -138,6 +138,7 @@ export function NeedsYou({ needs, refresh, list }: { needs: Need[]; refresh: () 
   const data = useWorkspace(), nav = useNav();
   const [chosen, setChosen] = useState({ key: "", at: 0 });
   const [answered, setAnswered] = useState<ReadonlyMap<string, { need: Need; left: boolean; saved: boolean }>>(new Map());
+  const [arrived] = useState(() => new Map<string, number>());
   const deck = useRef<HTMLDivElement>(null);
   const mark = (need: Need, change: Partial<{ left: boolean; saved: boolean }> | undefined) => setAnswered(current => {
     const next = new Map(current);
@@ -145,10 +146,12 @@ export function NeedsYou({ needs, refresh, list }: { needs: Need[]; refresh: () 
     else next.delete(need.key);
     return next;
   });
-  const open = needs.filter(need => !answered.has(need.key)), leaving = [...answered.values()].find(entry => !entry.left);
+  // In the order they arrived here: decisions that load or come later go behind the ones already shown.
+  needs.forEach(need => { if (!arrived.has(need.key)) arrived.set(need.key, arrived.size); });
+  const open = needs.filter(need => !answered.has(need.key)).sort((a, b) => arrived.get(a.key)! - arrived.get(b.key)!), leaving = [...answered.values()].find(entry => !entry.left);
   const found = open.findIndex(need => need.key === chosen.key), at = found < 0 ? Math.max(0, Math.min(chosen.at, open.length - 1)) : found;
   const shown = leaving?.need ?? open[at], next = (at + 1) % (open.length || 1), count = open.length + (leaving ? 1 : 0);
-  // The card in view stays when others load or arrive: nobody taps one decision and answers another.
+  // The card in view stays when another is answered elsewhere: nobody taps one decision and answers another.
   useEffect(() => { if (shown && !leaving && shown.key !== chosen.key) setChosen({ key: shown.key, at }); }, [shown?.key, leaving, chosen.key, at]); // eslint-disable-line react-hooks/exhaustive-deps
   // An answer still being saved keeps its card, out of sight.
   const mounted = [...new Map([...[...answered.values()].filter(entry => !entry.left || !entry.saved).map(entry => entry.need), ...shown ? [shown] : []].map(need => [need.key, need])).values()];

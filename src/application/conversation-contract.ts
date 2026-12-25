@@ -578,8 +578,8 @@ export const standingContinuation = "Continue your assigned standing responsibil
 export const standingInputs: readonly string[] = [standingHandover, standingStart, standingContinuation];
 /** Starts an approved plan with the employee who carries it out. The approval is the owner's; these words are the app's. */
 export const planPrefix = "The owner approved this plan: ";
-/** Gives the owner's words about a plan they have not decided to the employee whose plan it is. */
-export const planReply = "The owner wrote about this plan and has not decided it: ";
+/** Gives the owner's words about a plan to the employee whose plan it is, before it is decided or once it was checked. */
+export const planReply = "The owner wrote about this plan. Their words are not a yes or a no to it: ";
 /** Whether the app itself wrote an input in standing work. */
 export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix) || text.startsWith(planReply);
 

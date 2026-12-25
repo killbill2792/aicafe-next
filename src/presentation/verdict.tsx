@@ -53,11 +53,13 @@ function SpeaksOnce({ target }: { target: RefObject<HTMLElement | null> }) {
 export function Verdict({ status = "good", says, about, figure, figureNote, catch: catches }: Partial<VerdictProps>) {
   const employee = useConversationEmployee();
   const element = useRef<HTMLDivElement>(null);
-  // The figure is said once: a card below that holds the same number and nothing more adds only reading.
+  // The figure is said once: the card below that holds only this figure again adds reading and nothing else. One with a
+  // change of its own stays, and so does a small count, which can be equal by chance.
   useLayoutEffect(() => {
     const amount = (text?: string | null) => text?.trim().replace(/\.00$/, "").toLowerCase();
+    const telling = (figure?.match(/\d/g)?.length ?? 0) > 2;
     element.current?.closest("[data-gf-spec],[data-aui=root]")?.querySelectorAll<HTMLElement>("[data-aui=fact]").forEach(fact => {
-      fact.hidden = !!figure && amount(fact.querySelector("[data-aui=fact-value]")?.textContent) === amount(figure);
+      fact.hidden = telling && !fact.querySelector("[data-aui=fact-delta]") && amount(fact.querySelector("[data-aui=fact-value]")?.firstChild?.textContent) === amount(figure);
     });
   });
   if (!says) return null;

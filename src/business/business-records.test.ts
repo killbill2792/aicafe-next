@@ -1475,7 +1475,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await act(proposals[2],1,"reply"," ")).status).toBe(400);
         expect((await act(proposals[2],1,"reply","Can it be smaller?")).status).toBe(200);
         expect(told.mock.calls.map(([,employee,session,input])=>[employee,session,(input as {text:string}[])[0].text])).toEqual([[ids[1],work,
-          "The owner wrote about this plan and has not decided it: "+lessons[2]+"\n"+JSON.stringify({decision:{id:proposals[2],revision:1},ownerWords:"Can it be smaller?"})]]);
+          "The owner wrote about this plan. Their words are not a yes or a no to it: "+lessons[2]+"\n"+JSON.stringify({decision:{id:proposals[2],revision:1},ownerWords:"Can it be smaller?"})]]);
         const asked = "plan:"+proposals[2]+"/1";
         expect((await admin.query("select interaction->'payload'->>'settledAt' is not null settled from aicafe_workforce.widget_interactions where interaction->'payload'->>'key'=$1",[asked])).rows).toEqual([{settled:true}]);
         expect((await brief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({id:proposals[2],actions:["accept","decline"]})]));

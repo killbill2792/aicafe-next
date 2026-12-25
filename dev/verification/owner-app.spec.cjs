@@ -726,7 +726,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   const needs = page.locator("section[aria-label='Needs you'] :is(.decision:visible,.lrow)");
   await expect(needs.first()).toBeVisible();
   const before = await needs.count();
-  await page.locator(".lrow", { hasText: "Send this email to Coastline Dairy" }).click();
+  await openNeed(page, "Send this email to Coastline Dairy");
   // It opens in place, on Work itself, and is answered there. Maya asks before sending: the email is in the question, and the owner can add changes in their own words.
   const draft = questionCard(page, "Send this email to Coastline Dairy");
   await expect(draft).toContainText("Hi Jess");
@@ -3560,10 +3560,17 @@ const shelfPlan = { id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, emp
   period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"], state: "Needs your yes", deliveries: [], adoption: "unknown", figure: { value: "4", note: "minutes or less" } };
 const planCard = (scope, text) => scope.locator(".decision").filter({ hasText: text });
 /** In Work one decision is open at a time; the others are rows that open it. */
-const openPlan = async (page, text) => {
+const openNeed = async (page, text) => {
   const row = page.locator("section[aria-label='Needs you'] .lrow").filter({ hasText: text });
   await expect(planCard(page, text).or(row).first()).toBeVisible();
   if (await row.count()) await row.click();
+};
+/** Home shows one decision of the stack, in the order they arrived; Next goes through them. */
+const bringUp = async (stack, text) => {
+  const total = Number((await stack.locator(".decision-top").textContent()).match(/\d+ of (\d+)/)?.[1] ?? 1);
+  for (let i = 0; i < total && !await planCard(stack, text).filter({ visible: true }).count(); i++)
+    await stack.getByRole("button", { name: "Next", exact: true }).click();
+  return planCard(stack, text);
 };
 
 test("Work decides a plan with one tap and an optional note, then asks whether it was done and lets the owner change that", async ({ page }, testInfo) => {
@@ -3581,7 +3588,7 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
   await page.route("**/cafe-knowledge/decision", route => { actions.push(route.request().postDataJSON()); return route.fulfill({ json: { id: plan.id, revision: 2 } }); });
   await page.goto(url() + "/#work");
   const card = planCard(page, plan.doing).last();
-  await openPlan(page, plan.doing);
+  await openNeed(page, plan.doing);
   for (const text of [plan.doing + "?", plan.problem, "4", "minutes or less", "If you say yes", "Pat", "I need a shelf sign"]) await expect(card).toContainText(text);
   // Nothing about how the app works: no method, source or record words, and nothing to send after a tap.
   await expect(card).not.toContainText(/method|source|revision|proposal|business date/i);
@@ -3600,7 +3607,7 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
   const { material: _made, ...withSign } = plan;
   shown = { ...withSign, image: sign };
   await page.reload();
-  await openPlan(page, plan.doing);
+  await openNeed(page, plan.doing);
   await expect.poll(() => card.locator("img").evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   await expect(card).not.toContainText("I need a");
   // The card in view stays while the café's other decisions load.
@@ -3689,12 +3696,12 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
   await signIn(page);
   await page.goto(url() + "/#home");
   await expect(page.getByRole("list", { name: "Results" })).toContainText("Found 12 pastries");
-  const stack = page.locator(".deck"), next = stack.getByRole("button", { name: "Next", exact: true });
+  const stack = page.locator(".deck");
   await expect(stack.locator(".decision-top")).toContainText(/1 of \d/);
   const cards = Number((await stack.locator(".decision-top").textContent()).match(/1 of (\d)/)[1]);
   expect(cards).toBeGreaterThanOrEqual(3);
-  for (let i = 1; i <= cards - 3; i++) await next.click();
-  const ask = planCard(stack, checked.doing);
+  await expect(page.locator(".lede")).toContainText(cards + " decisions need you");
+  const ask = await bringUp(stack, checked.doing);
   for (const text of ["Did Pat do this?", "24", "samosas, goal was 20", "Pat hasn’t replied yet"]) await expect(ask).toContainText(text);
   await expect(stack.locator(".decision:visible")).toHaveCount(1);
   // One stack: the owner's questions and plans together, one in view, with how many there are and a way to the next.
@@ -3711,7 +3718,8 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
   await ask.getByRole("button", { name: "Yes, it was done", exact: true }).click();
   expect(actions).toEqual([{ id: checked.id, revision: 2, action: "observed" }]);
   // The next one takes its place, and the owner changes its goal and dates before saying yes.
-  const review = planCard(stack, plan.doing);
+  await expect(ask).toHaveCount(0);
+  const review = await bringUp(stack, plan.doing);
   await expect(review).toContainText(plan.problem, { timeout: 15_000 });
   await review.getByText("Change goal").click();
   await review.getByLabel("Number (pastries)").fill("8");
@@ -3726,7 +3734,7 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
   await expect(review).toHaveCount(0);
   expect(actions[1]).toEqual({ id: plan.id, revision: 2, action: "accept", goal: { direction: "at_least", target: 8, period: { from: year + "-04-03", through: year + "-04-08" } } });
   // One whose dates have passed asks for new ones before it can be approved.
-  const old = planCard(stack, late.doing);
+  const old = await bringUp(stack, late.doing);
   await old.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(old.getByRole("alert")).toContainText("Choose new dates first.");
   expect(actions).toHaveLength(2);
