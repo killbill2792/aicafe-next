@@ -170,6 +170,35 @@ it("keeps a running Google session's access while a newly connected Square grant
   expect(credentialVaultAttached(running,binding,"unknown-credential")).toBe(false);
 });
 
+it("sends a Sandbox Square tool's preview authentication to OpenAI and accepts the readback that omits it",async()=>{
+  const {squareConfig,squareSessionTool}=await import("../integration/square-mcp");
+  const config=squareConfig({SQUARE_OAUTH_REDIRECT_URI:"https://cafe.test/api/workspace/square/callback",SQUARE_ENVIRONMENT:"sandbox",
+    SQUARE_SANDBOX_APPLICATION_ID:"sandbox-app",SQUARE_SANDBOX_APPLICATION_SECRET:"secret",VERCEL_AUTOMATION_BYPASS_SECRET:"bypass-secret"})!;
+  const square=squareSessionTool(config,"square-credential");
+  const endpoints={square:"https://cafe.test/api/square-sandbox-mcp"};
+  let native:any={id:"native-session",status:"idle",environment:{type:"none"},vault_ids:["business-vault"],agent:{model:"m",tools:[
+    {type:"mcp",server_label:"aicafe",credential_id:"business-credential",transport:{type:"http",server_url:"https://cafe.test/api/employee-mcp"}}]}};
+  const writes:any[]=[];
+  const api=new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async(_request,init)=>{
+    if(init?.method==="GET")return Response.json(native);
+    const body=JSON.parse(String(init?.body));writes.push(body);
+    // OpenAI's readback omits write-only transport headers.
+    const tools=body.agent.tools?.map((t:any)=>t.type==="mcp"?{...t,transport:{type:"http",server_url:t.transport.server_url}}:t);
+    native={...native,...(body.vault_ids?{vault_ids:body.vault_ids}:{}),agent:{...native.agent,...body.agent,...(tools?{tools}:{})}};
+    return Response.json(native);
+  }});
+  const agents=new ManagedAgents(api,"m","https://cafe.test/api/employee-mcp");
+  const vaults={vaultIds:["square-vault"],managedVaultIds:["square-vault"],credentialVaults:{"square-credential":"square-vault"}};
+  expect(await agents.updateExternalMcp(native,vaults,[square],endpoints,"signed","x-test")).toBe(true);
+  expect(writes[0].agent.tools.find((t:any)=>t.server_label==="square").transport.headers).toEqual({"x-vercel-protection-bypass":"bypass-secret"});
+  // Again with the same grant: the readback without headers is recognized, so nothing is rewritten.
+  expect(await agents.updateExternalMcp(native,vaults,[square],endpoints,"signed","x-test")).toBe(true);
+  expect(writes).toHaveLength(1);
+  // A header the application did not confirm is not preserved.
+  native.agent.tools.find((t:any)=>t.server_label==="square").transport.headers={"x-vercel-protection-bypass":"other"};
+  await expect(agents.ensureSessionModel(native.id,{header:"x-test",value:"signed-new",external:{...vaults,tools:[square]}})).rejects.toThrow("Cannot safely preserve");
+});
+
 it("offers draft requests in owner conversations and standing work only, without limits of its own on recipients, subject or message", async () => {
   const { emailFunctions, parseEmailRequest } = await import("./email");
   expect(emailFunctions({ kind: "work" })).toMatchObject([{ name:"send_email", async:true }]);

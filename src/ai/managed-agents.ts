@@ -321,7 +321,10 @@ export class ManagedAgents {
          tool.transport.server_url!==allowed.transport.server_url||(tool.connection_origin??"service")!=="service"||
          tool.transport.authorization||!Array.isArray(tool.allowed_tools)||!Array.isArray(allowed.allowed_tools)||
          !isDeepStrictEqual([...tool.allowed_tools].sort(),[...allowed.allowed_tools].sort()))return false;
-      if(allowed.credential_id)return tool.credential_id===allowed.credential_id&&!tool.transport.headers;
+      // A credentialed tool may also carry application-confirmed headers (a protected preview's machine authentication):
+      // the provider's readback omits them, and anything sent must equal what the application confirmed.
+      if(allowed.credential_id)return tool.credential_id===allowed.credential_id&&
+        (!tool.transport.headers||isDeepStrictEqual(tool.transport.headers,allowed.transport.headers));
       // An application-confirmed inline MCP grant is the native encrypted
       // session header configuration. Readback omits the secret; the exact
       // provider reference and endpoint must match the confirmed scope.

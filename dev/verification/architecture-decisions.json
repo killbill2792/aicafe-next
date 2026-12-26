@@ -36739,7 +36739,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "65526383d4e8b941c844bbefa92551ea10f7a01c8e2529afda0d16e5d4f4bc01",
-          "after": "d64f1497238a2f7c869e5c290d344dbe9b2be995673c79299263ac310b4a44c1"
+          "after": "7fe41168b7db0e7c16fb90d86b8536a7bbd8d7fb9ccbcb46fdfc5b6defae18f7"
         },
         {
           "id": "artifact:docs/square-connector.md",
@@ -36764,12 +36764,12 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "4188dec8deec6d43f5b53704455fa3b8e162b0f7097edeb1e5509fc35d506850",
-          "after": "cb55f397d6f22e85d6a9d26c09e1164eb4b3096543b11a32301c617ae0a8f916"
+          "after": "b90d62f9ba481d6f60bbc1cdd9594a67137cf940b49b11865a930dc74d38dc35"
         },
         {
           "id": "artifact:src/application/google-session.test.ts",
           "before": "156fa1372a551e9f95cdb8913b16f51200d65a242efe522f352400a7e3d9084b",
-          "after": "32273b78622c8f7bdbbe5b077c2d4ac0a9faf5ac793fbc405ab0cd80865a8870"
+          "after": "7f55b38940eae0f3b3ff9f758a4e38813297a98ceb630ff00a992e0de342ff29"
         },
         {
           "id": "artifact:src/application/mcp-calls.test.ts",
@@ -36854,7 +36854,7 @@
         {
           "id": "cross-block-use:application->src/integration/square-mcp.ts",
           "before": null,
-          "after": "d3aea1c09049c5d2339e3c3240327bb0a4d5d96a9af0114d9ac63a8e5e81a708"
+          "after": "616da80426f7b7d7a6b66009878bdc6adac5b394083fee7b3bb8f1061a1b6a0a"
         },
         {
           "id": "cross-block-use:application->src/integration/square-sandbox-bridge.ts",
@@ -36979,7 +36979,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "87702792fb554e6a7cd1962a052edf5e05d633cad1550a01108c62619b514d62",
-          "after": "b1010e6562bc5f46a69326e33b302e8aed2f017d4cd196baae5f46f884af797b"
+          "after": "84befe1c8c0291635f5925a07914648bc3bb00c6435353fcdbb9c5eb280f8437"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
