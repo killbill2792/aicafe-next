@@ -24,7 +24,9 @@ export type SquareConfig =
   | { environment: "production"; redirectUri: string }
   /** Sandbox signs in with the owner's own Square Sandbox application (Developer Console), because Square's
    * hosted MCP and its client registration do not serve Sandbox. */
-  | { environment: "sandbox"; redirectUri: string; clientId: string; clientSecret: string };
+  | { environment: "sandbox"; redirectUri: string; clientId: string; clientSecret: string;
+      /** Vercel's automation bypass for a protected preview, which OpenAI must present to reach the Sandbox route. */
+      protectionBypass?: string };
 
 /** The configured environment from the deployment's variables, or nothing when Square is not set up. */
 export function squareConfig(env: Record<string, string | undefined>): SquareConfig | undefined {
@@ -32,7 +34,8 @@ export function squareConfig(env: Record<string, string | undefined>): SquareCon
   if (!redirectUri) return undefined;
   if ((env.SQUARE_ENVIRONMENT ?? "production") === "production") return { environment: "production", redirectUri };
   if (env.SQUARE_ENVIRONMENT === "sandbox" && env.SQUARE_SANDBOX_APPLICATION_ID && env.SQUARE_SANDBOX_APPLICATION_SECRET)
-    return { environment: "sandbox", redirectUri, clientId: env.SQUARE_SANDBOX_APPLICATION_ID, clientSecret: env.SQUARE_SANDBOX_APPLICATION_SECRET };
+    return { environment: "sandbox", redirectUri, clientId: env.SQUARE_SANDBOX_APPLICATION_ID, clientSecret: env.SQUARE_SANDBOX_APPLICATION_SECRET,
+      ...(env.VERCEL_AUTOMATION_BYPASS_SECRET ? { protectionBypass: env.VERCEL_AUTOMATION_BYPASS_SECRET } : {}) };
   return undefined;
 }
 
@@ -194,5 +197,8 @@ export function squareCredentialParams(config: SquareConfig, grant: SquareGrant,
 export function squareSessionTool(config: SquareConfig, credentialId: string): Extract<AgentToolParam, { type: "mcp" }> {
   if (!credentialId) throw new Error("Square credential has not been confirmed.");
   return { type: "mcp", server_label: squareLabel, connection_origin: "service", required: false,
-    transport: { type: "http", server_url: squareEndpoint(config) }, credential_id: credentialId, allowed_tools: [...squareTools] };
+    transport: { type: "http", server_url: squareEndpoint(config),
+      // The same native machine authentication the preview's employee MCP uses (configuredWorkforce stagingMcp).
+      ...(config.environment === "sandbox" && config.protectionBypass ? { headers: { "x-vercel-protection-bypass": config.protectionBypass } } : {}) },
+    credential_id: credentialId, allowed_tools: [...squareTools] };
 }

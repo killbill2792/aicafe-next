@@ -36739,12 +36739,12 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "65526383d4e8b941c844bbefa92551ea10f7a01c8e2529afda0d16e5d4f4bc01",
-          "after": "6395f7a40d7db5509e496b7d0111e245f01125397ac0e2c5e3446208190e7e70"
+          "after": "d64f1497238a2f7c869e5c290d344dbe9b2be995673c79299263ac310b4a44c1"
         },
         {
           "id": "artifact:docs/square-connector.md",
           "before": null,
-          "after": "d233374ed0d85d8d6a5148588998ef4317e1eb8f05510e3f4493f68f8db71052"
+          "after": "daa6704b55d23854e3ae3ed0555bcbf46cf605c469a10b182506d8f5e0bb7dc9"
         },
         {
           "id": "artifact:next.config.ts",
@@ -36764,12 +36764,12 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "4188dec8deec6d43f5b53704455fa3b8e162b0f7097edeb1e5509fc35d506850",
-          "after": "b2a744ac43296562b6cab518fe95e3e1448b4d3645b55761ed34c65262b447ba"
+          "after": "cb55f397d6f22e85d6a9d26c09e1164eb4b3096543b11a32301c617ae0a8f916"
         },
         {
           "id": "artifact:src/application/google-session.test.ts",
           "before": "156fa1372a551e9f95cdb8913b16f51200d65a242efe522f352400a7e3d9084b",
-          "after": "dd960d1742c4a2d15c24791ff5c7f9dc974a18f30d6ced0974560357c2d220cd"
+          "after": "32273b78622c8f7bdbbe5b077c2d4ac0a9faf5ac793fbc405ab0cd80865a8870"
         },
         {
           "id": "artifact:src/application/mcp-calls.test.ts",
@@ -36789,7 +36789,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "3c9feceb29c62493ccb29dd291d543c73777e7d0a2cfb259fd3e151dd75e43c3",
-          "after": "2629724d428a66b3fb284afe8191c86890da69a001df1550baf24941d68cc846"
+          "after": "5b173428ab508a1b0f9c09094fe60b4ac2b822f8fd3fc63a889869bceed3460a"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -36799,12 +36799,12 @@
         {
           "id": "artifact:src/integration/square-mcp.test.ts",
           "before": null,
-          "after": "85fe88b1a75b865b737f8786511f4f7c221870d03531d65e90950d1368b13f2c"
+          "after": "94f880a437e4801ef1c55b6aae794fb7df6ddb8a43f1be8da84ee9f2ae2f64f8"
         },
         {
           "id": "artifact:src/integration/square-mcp.ts",
           "before": null,
-          "after": "99f440b9b3529c273f42c6d7a33b6c876b204d45339ce55e7d56a97c83a4e152"
+          "after": "e9c53e96de76785e27f253a8346436d030eb95ee8c6088ce52a6df9e4dd18406"
         },
         {
           "id": "artifact:src/integration/square-sandbox-bridge.test.ts",
@@ -36840,6 +36840,11 @@
           "id": "contract:application->src/integration/square-sandbox-bridge.ts",
           "before": null,
           "after": "1b116e061f51e053961c1680486dbdb1bf5877e62a075e87b6878985ba3d2e93"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "02a48ce403b0f0968e35d7439fcc68269d54e2c869bf591c2c77d767347a3d81",
+          "after": "22888b236f1fdaff10d333417ea028d911392dc194f6eb908c32b48830105e52"
         },
         {
           "id": "cross-block-use:application->src/integration/google-workspace.ts",
@@ -36969,7 +36974,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "87702792fb554e6a7cd1962a052edf5e05d633cad1550a01108c62619b514d62",
-          "after": "3d55e9ebb4e21936b61a3f32fa342a8a4af384403bd391a62708c0bb5d87f0b4"
+          "after": "b1010e6562bc5f46a69326e33b302e8aed2f017d4cd196baae5f46f884af797b"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -36979,7 +36984,7 @@
         {
           "id": "public-interface:src/integration/square-mcp.ts",
           "before": null,
-          "after": "30d927a6170cb946366ce48a500726ced4ff86cc294aebaac07434050dfc69c3"
+          "after": "1a588b041215ff69d22aeacde356282b7be481654010b8e912ae52ebae3a7181"
         },
         {
           "id": "public-interface:src/integration/square-sandbox-bridge.ts",
@@ -37044,7 +37049,7 @@
         {
           "id": "unclassified-artifact:docs/square-connector.md",
           "before": null,
-          "after": "28241054aedb96d0466ffe479c05d577a35921ad621bc963516cb60ca6bf0655"
+          "after": "d8c3c0e2059f3d39644d6032194e0cef4eebd7f4b5ce0091c9a94de9db6579af"
         },
         {
           "id": "wire-format:src/integration/square-mcp.test.ts",

@@ -19,7 +19,7 @@ import { z } from "zod";
 import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineNameLimit, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
-import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
+import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
@@ -2075,7 +2075,8 @@ export class Workforce {
   /** Every owner Vault the bindings govern, and the ones whose credentials a granted tool uses. */
   private externalVaults(bindings:(VaultBinding|undefined)[]) {
     const known=bindings.filter((b):b is VaultBinding=>!!b);
-    return {managedVaultIds:known.map(b=>b.vaultId),vaultIds:known.filter(b=>b.tools.some(t=>t.credential_id)).map(b=>b.vaultId)};
+    return {managedVaultIds:known.map(b=>b.vaultId),vaultIds:known.filter(b=>b.tools.some(t=>t.credential_id)).map(b=>b.vaultId),
+      credentialVaults:Object.fromEntries(known.flatMap(b=>b.tools.flatMap(t=>t.credential_id?[[t.credential_id,b.vaultId]]:[])))};
   }
 
   private vaultEndpoints():Record<string,string> {
@@ -2560,7 +2561,7 @@ export class Workforce {
         (tool.server_label!==instagramLabel || Array.isArray(tool.allowed_tools) && Array.isArray(expected.allowed_tools) &&
           JSON.stringify([...tool.allowed_tools].sort())===JSON.stringify([...expected.allowed_tools].sort()))&&
         tool.transport.type==="http"&&expected.transport.type==="http"&&expected.transport.server_url===tool.transport.server_url&&
-        (!tool.credential_id||!!binding.vaultIds?.length&&binding.vaultIds.every(id=>session.vault_ids?.includes(id)))));
+        (!tool.credential_id||credentialVaultAttached(session,binding,tool.credential_id))));
   }
 
   private async applyExternalBinding(employee:Employee,session:AgentSession,binding:ExternalBinding,connection?:WorkforceConnection, verified?: (session: AgentSession) => void) {

@@ -112,4 +112,13 @@ describe("Square hosted MCP sign-in", () => {
       transport: { type: "http", server_url: "https://mcp.squareup.com/mcp" }, credential_id: "cred-1", allowed_tools: [...squareTools] });
     expect(() => squareSessionTool(production, "")).toThrow();
   });
+
+  it("presents the preview's own protection bypass to the Sandbox route, and nothing extra to Square", () => {
+    const preview = squareConfig({ SQUARE_OAUTH_REDIRECT_URI: redirectUri, SQUARE_ENVIRONMENT: "sandbox", SQUARE_SANDBOX_APPLICATION_ID: sandbox.clientId,
+      SQUARE_SANDBOX_APPLICATION_SECRET: sandbox.clientSecret, VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-secret" })!;
+    expect(squareSessionTool(preview, "cred-1").transport).toEqual({ type: "http", server_url: "https://cafe.test/api/square-sandbox-mcp",
+      headers: { "x-vercel-protection-bypass": "bypass-secret" } });
+    const live = squareConfig({ SQUARE_OAUTH_REDIRECT_URI: redirectUri, VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-secret" })!;
+    expect(squareSessionTool(live, "cred-1").transport).toEqual({ type: "http", server_url: "https://mcp.squareup.com/mcp" });
+  });
 });

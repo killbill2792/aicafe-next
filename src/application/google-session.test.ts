@@ -142,19 +142,32 @@ it("keeps Google and Square on one session and detaches only the Vault being dis
   }});
   const agents=new ManagedAgents(api,"m","https://cafe.test/api/employee-mcp");
   const managedVaultIds=["google-vault","square-vault"];
+  const credentialVaults={...Object.fromEntries(google.map(t=>[t.credential_id!,"google-vault"])),"square-credential":"square-vault"};
   const labels=()=>native.agent.tools.filter((t:any)=>t.type==="mcp"&&t.server_label!=="aicafe").map((t:any)=>t.server_label).sort();
-  expect(await agents.updateExternalMcp(native,{vaultIds:managedVaultIds,managedVaultIds},[...google,square],endpoints,"signed","x-test")).toBe(true);
+  expect(await agents.updateExternalMcp(native,{vaultIds:managedVaultIds,managedVaultIds,credentialVaults},[...google,square],endpoints,"signed","x-test")).toBe(true);
   expect(native.vault_ids).toEqual(["business-vault","google-vault","square-vault"]);
   // Disconnecting Square leaves Google's Vault and tools in place.
-  expect(await agents.updateExternalMcp(native,{vaultIds:["google-vault"],managedVaultIds},google,endpoints,"signed","x-test")).toBe(true);
+  expect(await agents.updateExternalMcp(native,{vaultIds:["google-vault"],managedVaultIds,credentialVaults},google,endpoints,"signed","x-test")).toBe(true);
   expect(native.vault_ids).toEqual(["business-vault","google-vault"]);
   expect(labels()).toEqual(google.map(t=>t.server_label).sort());
   // And disconnecting Google leaves Square's.
-  expect(await agents.updateExternalMcp(native,{vaultIds:managedVaultIds,managedVaultIds},[...google,square],endpoints,"signed","x-test")).toBe(true);
-  expect(await agents.updateExternalMcp(native,{vaultIds:["square-vault"],managedVaultIds},[square],endpoints,"signed","x-test")).toBe(true);
+  expect(await agents.updateExternalMcp(native,{vaultIds:managedVaultIds,managedVaultIds,credentialVaults},[...google,square],endpoints,"signed","x-test")).toBe(true);
+  expect(await agents.updateExternalMcp(native,{vaultIds:["square-vault"],managedVaultIds,credentialVaults},[square],endpoints,"signed","x-test")).toBe(true);
   expect(native.vault_ids).toEqual(["business-vault","square-vault"]);
   expect(labels()).toEqual(["square"]);
   expect(native.agent.tools.filter((t:any)=>t.type==="memory"||t.type==="history")).toHaveLength(2);
+});
+
+it("keeps a running Google session's access while a newly connected Square grant waits to be attached",async()=>{
+  const {credentialVaultAttached}=await import("../ai/managed-agents");
+  // Square was just connected: both Vaults are active, but this session is mid-turn and still holds only Google's.
+  const binding={vaultIds:["google-vault","square-vault"],credentialVaults:{"credential-gmail":"google-vault","square-credential":"square-vault"}};
+  const running={vault_ids:["business-vault","google-vault"]};
+  expect(credentialVaultAttached(running,binding,"credential-gmail")).toBe(true);
+  expect(credentialVaultAttached(running,binding,"square-credential")).toBe(false);
+  // A credential whose own Vault left the session is not current, whatever other Vault is attached.
+  expect(credentialVaultAttached({vault_ids:["business-vault","square-vault"]},binding,"credential-gmail")).toBe(false);
+  expect(credentialVaultAttached(running,binding,"unknown-credential")).toBe(false);
 });
 
 it("offers draft requests in owner conversations and standing work only, without limits of its own on recipients, subject or message", async () => {

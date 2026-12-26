@@ -30,12 +30,12 @@
       "positive": "src/integration/square-mcp.test.ts::Square hosted MCP sign-in registers AI Cafe with Square and starts PKCE sign-in for read permissions"
     },
     "recovery": {
-      "expected": "Disconnecting Square detaches only its Vault; disconnecting Google leaves Square.",
-      "negative": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected",
-      "positive": "src/application/google-session.test.ts::uses one native session update for Google Vault and encrypted Composio headers, preserving history on either disconnect"
+      "expected": "Disconnecting Square detaches only its Vault; disconnecting Google leaves Square; a session mid-turn keeps the access it has while a new grant waits.",
+      "negative": "src/application/google-session.test.ts::keeps a running Google session's access while a newly connected Square grant waits to be attached",
+      "positive": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected"
     },
     "verification": {
-      "expected": "The Sandbox route exists only in Sandbox, answers only this deployment's read-only Sandbox token, and Square's real server refuses a write.",
+      "expected": "The Sandbox route exists only in Sandbox, answers only this deployment's read-only Sandbox token, is reachable on a protected preview, and Square's real server refuses a write.",
       "negative": "src/integration/square-sandbox-bridge.test.ts::Square Sandbox MCP route answers only a read-only Sandbox token issued to this deployment's application",
       "positive": "src/integration/square-sandbox-bridge.test.ts::Square's open-source MCP server serves Square's three tools against Sandbox and refuses every write"
     },

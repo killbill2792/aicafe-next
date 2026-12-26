@@ -24,7 +24,7 @@ Permissions requested: `MERCHANT_PROFILE_READ ITEMS_READ ORDERS_READ PAYMENTS_RE
 | `SQUARE_SANDBOX_APPLICATION_ID` | Vercel, Sandbox only | Sandbox Application ID from the Square Developer Console |
 | `SQUARE_SANDBOX_APPLICATION_SECRET` | Vercel, Sandbox only | Sandbox Application secret from the Square Developer Console |
 
-`OPENAI_WEBHOOK_SECRET` and `TOKEN_ENCRYPTION_KEY` must already be set (both are used by the Google connection). Disconnect Square before switching `SQUARE_ENVIRONMENT`.
+`OPENAI_WEBHOOK_SECRET` and `TOKEN_ENCRYPTION_KEY` must already be set (both are used by the Google connection). On a protected Vercel preview, the Sandbox route is reached with the deployment's own `VERCEL_AUTOMATION_BYPASS_SECRET`, as the employee MCP already is. Disconnect Square before switching `SQUARE_ENVIRONMENT`.
 
 ## Test end to end on Square Sandbox (no real account needed)
 
