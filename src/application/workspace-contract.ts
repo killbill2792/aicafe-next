@@ -219,6 +219,9 @@ export type GoogleConnectionSummary = {
 };
 
 export type InstagramConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
+/** Square's own MCP, read only. `sandbox` means the deployment is set to Square's test environment with fake shops. */
+export type SquareConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
+  environment?: "production" | "sandbox"; sessionsPending?: boolean };
 
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
@@ -228,6 +231,7 @@ export const workspaceEndpoints = {
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
+  square: "/api/workspace/square",
   employees: "/api/workforce",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",

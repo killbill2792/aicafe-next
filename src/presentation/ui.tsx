@@ -54,7 +54,7 @@ export function viewToHash(view: View) {
 }
 export function hashToView(hash: string): View {
   const h = hash.replace(/^#/, "");
-  if (h.startsWith("google-consent?") || h.startsWith("instagram-consent?")) return { name: "connections" };
+  if (h.startsWith("google-consent?") || h.startsWith("instagram-consent?") || h.startsWith("square-consent?")) return { name: "connections" };
   const m = h.match(/^(?:thread-(.+)|employee-([^/]+)(?:\/(.+))?)$/);
   if (m) return m[1] ? { name: "thread", id: decodeURIComponent(m[1]) }
     : { name: "employee", id: decodeURIComponent(m[2]), ...(m[3] ? { section: decodeURIComponent(m[3]) } : {}) };

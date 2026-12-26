@@ -34,7 +34,7 @@ const labels: Record<string, string> = {
 
 // A service that did not connect is recorded as "<server>/initialize". Name the service, so the owner knows which one.
 const services: Record<string, string> = { google_gmail: "Gmail", google_drive: "Google Drive", google_calendar: "Google Calendar",
-  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram" };
+  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram", square: "Square" };
 
 export function toolLabel(name: string | undefined) {
   if (name === connectionStep) return "Connecting to the café's tools";

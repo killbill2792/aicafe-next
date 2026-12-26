@@ -79,6 +79,8 @@
     "src/application/generative-ui.ts",
     "src/integration/google-workspace.ts",
     "src/integration/composio-instagram.ts",
+    "src/integration/square-mcp.ts",
+    "src/integration/square-sandbox-bridge.ts",
     "src/integration/pos/security/tokenCrypto.ts",
     "src/integration/vercel-desktop.ts",
     "src/integration/desktop-viewer.ts"
@@ -223,6 +225,26 @@
       "identity": "Existing owner auth and authorization version, Composio private account ownership, native verifier and existing receipt",
       "errors": "Fixed provider diagnostic stage; never expose raw payload, keys or tokens",
       "replacementImpact": "Provider OAuth and tokens remain with Composio; existing owner surface and receipt lifecycle remain authoritative."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/square-mcp.ts",
+      "reason": "Connect one owner-approved Square seller to Square's own MCP (hosted in production, the open-source server on Sandbox) with read-only permissions.",
+      "inputs": "Square environment and redirect configuration, verified state and code, sealed pending consent",
+      "outputs": "Square consent URL, verified read-only grant, native Vault credential parameters and the read-only MCP tool definition",
+      "identity": "Existing owner membership, signed short-lived consent state, Square token status and OpenAI Vault",
+      "errors": "Fixed consent stage; no provider message, code or token returned",
+      "replacementImpact": "Square OAuth or MCP changes stay in integration; the existing owner/session external-binding lifecycle remains authoritative."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/square-sandbox-bridge.ts",
+      "reason": "Serve Square's open-source MCP server against Square Sandbox for testing, because Square's hosted MCP serves production sellers only.",
+      "inputs": "The MCP request and the caller's Sandbox bearer token presented by OpenAI from the owner's Vault credential",
+      "outputs": "Square's own MCP responses, unchanged",
+      "identity": "Square RetrieveTokenStatus: token issued to this deployment's Sandbox application with read permissions only",
+      "errors": "404 outside Sandbox, 401 for any other token; Square's own tool errors pass through",
+      "replacementImpact": "Test-only; absent in production configuration. Removing it leaves production on Square's hosted MCP unchanged."
     },
     {
       "to": "src/integration/pos/security/tokenCrypto.ts",
