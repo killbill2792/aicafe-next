@@ -1,89 +1,72 @@
 {
-  "goal": "A result reaches the employee's other plans, and an answered decision is asked nowhere again",
-  "base": "54809a3379cbb105fa1b785c2bef80a282e4ce00",
-  "prior": "54809a3379cbb105fa1b785c2bef80a282e4ce00",
-  "reason": "The live check on Dec 25, 2026 showed that a finished check changed nothing in the same employee's waiting plan, that work was called interrupted after a failed read or card, that a plan's date stood beside its number, and that a card answered in the chat stayed on Home for a few seconds.",
-  "failure": "1. The form an employee fills in when work ends never showed their own unanswered plans, so a result could not change them. 2. Any failed step without a later success of the same name counted as interrupted work, also one that only reads or draws. 3. The number on a plan's card used the saved measure as written, dates included. 4. Only Home told the shared record of answers that the owner had answered; the chat and the computer beside it did not.",
-  "preserve": "Only the owner's yes starts a plan. A plan the owner has answered is not touched. A failed step that can change something still counts as interrupted. A refused answer still comes back with its reason. No instruction to an employee and no extra AI run is added.",
-  "retirement": "The separate refresh for a routine's answer in the chat, the exemption of approvals from the list of accepted answers, and three copies of noting an accepted answer.",
-  "measure": "On the live café: after a pretend plan's check, the employee's other waiting plan is kept, changed or dropped with a reason; a card answered in the chat is not on Home; no date stands beside a plan's number; a failed read says nothing about interruption.",
+  "goal": "Square MCP available for café owners who use Square, connected by signing in like Gmail, and a way to check it works without a real Square account",
+  "base": "58a0b63a93c7e134d53f584adeac4cf656415d27",
+  "prior": "58a0b63a93c7e134d53f584adeac4cf656415d27",
+  "reason": "The owner asked on Dec 26, 2026 for Square's MCP for owners who use Square, and for a way to test it without any real Square account.",
+  "failure": "AI Cafe could connect only Toast as a point of sale. A café on Square had no way to give its employees Square data, and an employee session could hold only one owner Vault (Google), so a second signed-in provider could not be added beside it.",
+  "preserve": "Google and Instagram connect, disconnect and reach sessions exactly as before. No POS data is copied and no token is kept by AI Cafe. Employees cannot change anything in Square. Disconnecting one provider leaves the other in place.",
+  "retirement": "None: the single Google vaultId in external bindings is replaced by vaultIds and managedVaultIds, with no fallback path kept.",
+  "measure": "On a Square Sandbox test seller: the owner connects Square in Connections, an employee answers a question about items or orders matching the test dashboard, a request to change Square is refused, and Disconnect removes access. In production after Square allowlists the redirect host, the same with a real seller.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "After a result the employee looks at each of their own plans the owner has not answered, and keeps, changes or drops it.",
-      "negative": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now",
-      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "existing-records": {
-      "expected": "Plans saved before are read as they were written; one without a measure is left alone.",
-      "negative": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now",
-      "positive": "src/application/plan-words.test.ts::a plan in the owner's words says the plan's days once, however the employee wrote what is counted",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "owner": {
-      "expected": "A question or plan is asked about once, as it is now, and not again while its answer is being saved.",
-      "negative": "src/presentation/workspace-data.test.ts::counts the computer's own word as the end of a request, never the tap alone",
-      "positive": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved"
-    },
-    "recovery": {
-      "expected": "Only a step that can change something and was not put right says that work was interrupted; a refused answer brings the card back.",
-      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that may be half done, never a refusal, a failed look-up or a card that was not drawn",
-      "positive": "src/integration/business-mcp.test.ts::calls work interrupted only for a tool that does not say it only reads"
-    },
-    "conversation": {
-      "expected": "An answer given in the chat takes the item off every page, as one given on Home does.",
-      "negative": "src/presentation/workspace-data.test.ts::counts the computer's own word as the end of a request, never the tap alone",
-      "positive": "src/presentation/workspace-data.test.ts::takes an approval off the list once its answer was accepted, as it does a question"
-    },
-    "routines": {
-      "expected": "A routine answered in the chat leaves every page and the routine list is read again.",
-      "negative": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
-      "positive": "src/presentation/workspace-data.test.ts::takes an approval off the list once its answer was accepted, as it does a question"
+      "expected": "An owner signs in to Square with read permissions only; the employee session gets Square's three MCP tools through the confirmed Vault credential, beside Google's.",
+      "negative": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected",
+      "positive": "src/integration/square-mcp.test.ts::Square Sandbox sign-in keeps a read-only grant for OpenAI's Vault to renew"
     },
     "connector": {
-      "expected": "A connected service's failed read is not reported as unfinished work.",
-      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that may be half done, never a refusal, a failed look-up or a card that was not drawn",
-      "positive": "src/integration/business-mcp.test.ts::calls work interrupted only for a tool that does not say it only reads"
+      "expected": "A connection that could write, comes from another Square application or another authorization server is refused; a failed Square read is not unfinished work.",
+      "negative": "src/integration/square-mcp.test.ts::Square Sandbox sign-in refuses a grant that could change anything in Square",
+      "positive": "src/application/mcp-calls.test.ts::Square calls a failed Square call leaves nothing half done, because the Square grant only reads"
     },
-    "knowledge": {
-      "expected": "A changed plan is the next version of the same record, with its reason; the same delivery again changes nothing twice.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "positive": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
+    "existing-records": {
+      "expected": "Sessions already bound to Google keep their Vault and tools when Square is added or removed.",
+      "negative": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected",
+      "positive": "src/application/google-session.test.ts::updates the existing session's Google MCP and vault references without replacing other tools"
+    },
+    "owner": {
+      "expected": "Connections shows Square only where it is set up, opens only Square's own sign-in page, and marks test mode.",
+      "negative": "src/integration/square-mcp.test.ts::Square hosted MCP sign-in signs in only with Square's own authorization server",
+      "positive": "src/integration/square-mcp.test.ts::Square hosted MCP sign-in registers AI Cafe with Square and starts PKCE sign-in for read permissions"
+    },
+    "recovery": {
+      "expected": "Disconnecting Square detaches only its Vault; disconnecting Google leaves Square.",
+      "negative": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected",
+      "positive": "src/application/google-session.test.ts::uses one native session update for Google Vault and encrypted Composio headers, preserving history on either disconnect"
     },
     "verification": {
-      "expected": "The screen test answers a card in the chat and opens Home while the answer is still being sent, and again after a refusal.",
-      "negative": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
-      "positive": "src/presentation/workspace-data.test.ts::takes an approval off the list once its answer was accepted, as it does a question"
+      "expected": "The Sandbox route exists only in Sandbox, answers only this deployment's read-only Sandbox token, and Square's real server refuses a write.",
+      "negative": "src/integration/square-sandbox-bridge.test.ts::Square Sandbox MCP route answers only a read-only Sandbox token issued to this deployment's application",
+      "positive": "src/integration/square-sandbox-bridge.test.ts::Square's open-source MCP server serves Square's three tools against Sandbox and refuses every write"
     },
     "unmapped": {
-      "expected": "The documents say what happens to an employee's other plans after a result and when work counts as interrupted.",
-      "negative": "src/integration/business-mcp.test.ts::calls work interrupted only for a tool that does not say it only reads",
-      "positive": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now"
+      "expected": "The Square integration files, routes and setup document say which Square server and sign-in each environment uses.",
+      "negative": "src/integration/square-sandbox-bridge.test.ts::Square Sandbox MCP route does not exist outside Square Sandbox",
+      "positive": "src/integration/square-mcp.test.ts::Square configuration uses Square's hosted MCP in production and the app's Sandbox route for testing"
+    },
+    "conversation": {
+      "unaffected": "Conversations works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how messages are shown."
+    },
+    "routines": {
+      "unaffected": "Routines works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how routines run."
+    },
+    "knowledge": {
+      "unaffected": "Café knowledge works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how knowledge is saved."
     },
     "staff": {
-      "unaffected": "Messages with staff work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
+      "unaffected": "Messages with staff works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how staff messages work."
     },
     "coworker": {
-      "unaffected": "Messages between colleagues work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
+      "unaffected": "Messages between colleagues works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how they are delivered."
     },
     "deadlines": {
-      "unaffected": "Reminders and deadlines work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
+      "unaffected": "Reminders and deadlines works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how they are scheduled."
     },
     "meetings": {
-      "unaffected": "Meetings work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
+      "unaffected": "Meetings works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how meetings run."
     },
     "zero-staff": {
-      "unaffected": "Cafés without staff work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
+      "unaffected": "Cafés without staff works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing anything about staff."
     }
   }
 }

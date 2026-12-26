@@ -26,7 +26,9 @@ import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
-import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
+import type { AgentToolParam } from "openai/resources/beta/agents";
+import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
 import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
@@ -349,8 +351,12 @@ export function responsibilities(employee: Pick<Employee, "id" | "business_id" |
 }
 
 type EmployeeAuthority = { employee: Employee & { row_version: string }; ownerVersion: string };
-type GoogleBinding = { vaultId: string; tools: ReturnType<typeof googleSessionTool>[] };
+/** One owner Vault and the employee tools its credentials authorize (Google or Square). */
+type VaultBinding = { vaultId: string; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
+type GoogleBinding = VaultBinding;
 type ExternalBinding = ExternalMcpBinding & { endpoints: Readonly<Record<string,string>> };
+const squareConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), expires: z.number(),
+  redirectUri: z.string(), environment: z.enum(["production", "sandbox"]), consent: z.string() });
 const googleConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), verifier: z.string(), expires: z.number(), clientId: z.string(), redirectUri: z.string() });
 type PeerRead = (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>;
 export type EvidenceDelivery = <T>(deliver: () => T | Promise<T>) => Promise<T>;
@@ -365,6 +371,7 @@ export class Workforce {
     readonly nativeLearning = false,
     private readonly googleConfig?: GoogleOAuthConfig,
     private readonly instagram?: ComposioInstagram,
+    private readonly square?: SquareConfig,
   ) {}
 
   private token(id: string) {
@@ -1180,7 +1187,7 @@ export class Workforce {
       // Direct provider grants must both detach before native learning cleanup.
       if(session&&!isWorking(session)&&(this.hasExternalTools(session)||this.externalConfigured&&session.vault_ids?.length>1)){
         const desired=await this.externalDetachBinding(owner,connection);
-        if(this.hasExternalTools(session)||desired.vaultId&&session.vault_ids.includes(desired.vaultId)){
+        if(this.hasExternalTools(session)||desired.managedVaultIds?.some(id=>session!.vault_ids.includes(id))){
           if(!await withAuthority(()=>this.applyExternalBinding(employee,session!,desired,connection))){
             unsettled=true;return;
           }
@@ -1299,6 +1306,16 @@ export class Workforce {
             if(!await this.store.retireNativeReceipt(connection,request,runtime.native_id))return false;
           }
           if(!await this.store.retireNativeReceipt(connection,this.instagramRequest(owner),id))return false;
+        }
+        const square = await this.squareVaultReference(owner, connection);
+        if (square) {
+          const squareId = square.native_id ?? (await this.agents.findEmployeeVault(this.squareVaultMetadata(owner)))?.id;
+          if (!squareId) return false;
+          if (!square.native_id) await this.store.recordRequest(connection, this.squareVaultRequest(owner), squareId);
+          await this.verifiedSquareVault(owner, squareId);
+          await this.agents.deleteEmployeeVault(squareId);
+          if (await this.agents.nativeVault(squareId)) return false;
+          if (!await this.store.retireVaultReceipt(connection, this.squareVaultRequest(owner), squareId)) return false;
         }
         const receipt = await this.googleVaultReference(owner, connection);
         if (!receipt) return true;
@@ -1872,7 +1889,7 @@ export class Workforce {
     return { provider: "google", business_id: owner.businessId, owner_id: owner.userId };
   }
 
-  private get externalConfigured() { return !!(this.googleConfig || this.instagram); }
+  private get externalConfigured() { return !!(this.googleConfig || this.instagram || this.square); }
   private externalLock(owner: Owner) { return "google-account:" + owner.businessId + ":" + owner.userId; }
   /** Work that uses the owner's Google grant holds its lock shared, so chats, replies and colleague messages
    * run side by side; connecting, disconnecting or revoking holds it exclusively and waits for none of them. */
@@ -1969,8 +1986,9 @@ export class Workforce {
       pointOfSale: await (async () => {
         const state = !this.liveToast ? "not connected" : await this.liveToast(owner.businessId).then(toast => toast.locations())
           .then(found => (found as { locations: unknown[] }).locations.length ? "connected" : "not connected", () => "unknown");
-        return state === "connected" ? { system: "Toast", state } : { state, connectable: ["Toast"] };
+        return state === "connected" ? { system: "Toast", state } : { state, connectable: ["Toast", ...(this.square ? ["Square"] : [])] };
       })(),
+      ...(this.square ? { square: await this.squareConnection(owner).then(({ state }) => ({ state }), () => ({ state: "unknown" })) } : {}),
       googleWorkspace: google,
       managedBy: "The owner connects these in Settings.",
     };
@@ -2035,8 +2053,9 @@ export class Workforce {
     return {endpoint,runtime};
   }
 
-  private async externalBinding(owner:Owner,connection?:WorkforceConnection,googleOverride?:GoogleBinding,excludeInstagram=false):Promise<ExternalBinding|undefined> {
+  private async externalBinding(owner:Owner,connection?:WorkforceConnection,googleOverride?:GoogleBinding,excludeInstagram=false,squareOverride?:VaultBinding):Promise<ExternalBinding|undefined> {
     const google=googleOverride??await this.googleBinding(owner,connection);
+    const square=squareOverride??await this.squareBinding(owner,connection);
     const read=async(c:WorkforceConnection)=>{
       const receipt=await this.instagramReference(owner,c);
       if(!receipt?.native_id)return undefined;
@@ -2048,16 +2067,28 @@ export class Workforce {
       return {runtime:state?.runtime,endpoint:state?.endpoint,enabled};
     };
     const ig=this.instagram?(connection?await read(connection):await this.store.withConnection(read)):undefined;
-    if(!google&&!ig)return;
-    return {vaultId:google?.vaultId,endpoints:{...googleEndpoints,...(ig?.endpoint?{[instagramLabel]:ig.endpoint}:{})},
-      tools:[...(google?.tools??[]),...(ig?.enabled&&ig.runtime?[ig.runtime.tool]:[])]};
+    if(!google&&!ig&&!square)return;
+    return {...this.externalVaults([google,square]),endpoints:{...this.vaultEndpoints(),...(ig?.endpoint?{[instagramLabel]:ig.endpoint}:{})},
+      tools:[...(google?.tools??[]),...(square?.tools??[]),...(ig?.enabled&&ig.runtime?[ig.runtime.tool]:[])]};
+  }
+
+  /** Every owner Vault the bindings govern, and the ones whose credentials a granted tool uses. */
+  private externalVaults(bindings:(VaultBinding|undefined)[]) {
+    const known=bindings.filter((b):b is VaultBinding=>!!b);
+    return {managedVaultIds:known.map(b=>b.vaultId),vaultIds:known.filter(b=>b.tools.some(t=>t.credential_id)).map(b=>b.vaultId)};
+  }
+
+  private vaultEndpoints():Record<string,string> {
+    return {...googleEndpoints,...(this.square?{[squareLabel]:squareEndpoint(this.square)}:{})};
   }
 
   private async externalDetachBinding(owner:Owner,connection:WorkforceConnection):Promise<ExternalBinding> {
     const google=await this.googleVaultReference(owner,connection);
+    const square=await this.squareVaultReference(owner,connection);
     const receipt=this.instagram?await this.instagramReference(owner,connection):undefined;
     const ig=receipt?.native_id?await this.instagramRuntimeState(owner,connection,receipt.native_id):undefined;
-    return {vaultId:google?.native_id??undefined,tools:[],endpoints:{...googleEndpoints,...(ig?{[instagramLabel]:ig.endpoint}:{})}};
+    return {vaultIds:[],managedVaultIds:[google?.native_id,square?.native_id].filter((id):id is string=>!!id),tools:[],
+      endpoints:{...this.vaultEndpoints(),...(ig?{[instagramLabel]:ig.endpoint}:{})}};
   }
 
   private async instagramReference(owner:Owner,connection:WorkforceConnection) {
@@ -2519,17 +2550,17 @@ export class Workforce {
   }
 
   private hasExternalTools(session: AgentSession) {
-    return session.agent?.tools?.some(tool=>tool.type==="mcp"&&(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel))??false;
+    return session.agent?.tools?.some(tool=>tool.type==="mcp"&&(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel||tool.server_label===squareLabel))??false;
   }
 
   private externalAccessCurrent(session:AgentSession,binding:ExternalBinding) {
     return (session.agent?.tools??[]).every(tool=>tool.type!=="mcp"||
-      !(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel)||
+      !(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel||tool.server_label===squareLabel)||
       binding.tools.some(expected=>expected.server_label===tool.server_label&&expected.credential_id===tool.credential_id&&
         (tool.server_label!==instagramLabel || Array.isArray(tool.allowed_tools) && Array.isArray(expected.allowed_tools) &&
           JSON.stringify([...tool.allowed_tools].sort())===JSON.stringify([...expected.allowed_tools].sort()))&&
         tool.transport.type==="http"&&expected.transport.type==="http"&&expected.transport.server_url===tool.transport.server_url&&
-        (!tool.credential_id||!!binding.vaultId&&session.vault_ids?.includes(binding.vaultId))));
+        (!tool.credential_id||!!binding.vaultIds?.length&&binding.vaultIds.every(id=>session.vault_ids?.includes(id)))));
   }
 
   private async applyExternalBinding(employee:Employee,session:AgentSession,binding:ExternalBinding,connection?:WorkforceConnection, verified?: (session: AgentSession) => void) {
@@ -2538,10 +2569,10 @@ export class Workforce {
     if(session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label===instagramLabel&&!binding.endpoints[instagramLabel]))throw conflict();
     const scope=await this.confirmedSessionMcpScope(employee,session,connection,{external:binding,receiptBoundWork:true});
     if(!scope){
-      if(this.hasExternalTools(session)||binding.vaultId&&session.vault_ids?.includes(binding.vaultId))throw conflict();
+      if(this.hasExternalTools(session)||binding.managedVaultIds?.some(id=>session.vault_ids?.includes(id)))throw conflict();
       return true;
     }
-    return this.agents.updateExternalMcp(session,binding.vaultId,binding.tools,binding.endpoints,scope.value,scope.header,verified);
+    return this.agents.updateExternalMcp(session,binding,binding.tools,binding.endpoints,scope.value,scope.header,verified);
   }
 
   private async reconcileExternalSessions(owner: Owner, binding: ExternalBinding, disconnect: boolean, held: WorkforceConnection) {
@@ -2573,7 +2604,7 @@ export class Workforce {
               requesterId: recovered.requester_id, id: recovered.request_id }, session.id);
             pending.delete(key);
           }
-          if (!desired.tools.length && !this.hasExternalTools(session) && !(binding.vaultId && session.vault_ids.includes(binding.vaultId))) return;
+          if (!desired.tools.length && !this.hasExternalTools(session) && !binding.managedVaultIds?.some(id => session.vault_ids.includes(id))) return;
           if (disconnect && !this.externalAccessCurrent(session,desired) && (session.status === "in_progress" || session.status === "requires_action")) {
             await authorize();
             await this.agents.cancel(session.id);
@@ -2643,6 +2674,230 @@ export class Workforce {
       await authorize();
       if (!await this.store.retireVaultReceipt(connection, this.googleVaultRequest(owner), id)) throw conflict();
       return { state: this.googleConfig ? "disconnected" : "unavailable", services: [] } as GoogleConnectionSummary;
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
+  // Square: one owner-scoped native Vault holding one renewable sign-in to Square's MCP, as for Google. OpenAI keeps and
+  // renews the grant; AI Cafe keeps no token. The grant carries Square's read permissions alone.
+  private squareConsentRequest(owner: Owner): WorkRequest {
+    return { businessId: owner.businessId, requesterId: owner.userId, kind: "vault", id: starterId(owner, "square-consent") };
+  }
+
+  private squareVaultRequest(owner: Owner): WorkRequest {
+    return { businessId: owner.businessId, requesterId: owner.userId, kind: "vault", id: starterId(owner, "square-account") };
+  }
+
+  private squareCredentialRequest(owner: Owner, vaultId: string): WorkRequest {
+    return { businessId: owner.businessId, requesterId: owner.userId, kind: "credential", id: starterId(owner, "square:" + vaultId) };
+  }
+
+  private squareVaultMetadata(owner: Owner) {
+    return { provider: "square", business_id: owner.businessId, owner_id: owner.userId };
+  }
+
+  private async squareVaultReference(owner: Owner, connection: WorkforceConnection) {
+    const receipt = await this.store.workRequest(connection, this.squareVaultRequest(owner));
+    if (receipt && (receipt.input_digest !== this.digest(JSON.stringify(this.squareVaultMetadata(owner))) ||
+        !await this.store.employee(owner, receipt.recipient_id, connection))) throw conflict();
+    return receipt;
+  }
+
+  private async verifiedSquareVault(owner: Owner, id: string) {
+    const vault = await this.agents.nativeVault(id);
+    if (vault && !Object.entries(this.squareVaultMetadata(owner)).every(([key, value]) => vault.metadata[key] === value))
+      throw new AccessError(409, "Square account identity could not be confirmed.");
+    return vault;
+  }
+
+  private async readSquareBinding(owner: Owner, version: string, vaultId: string, connection?: WorkforceConnection, renew = false): Promise<VaultBinding> {
+    const config = this.square;
+    const vault = await this.verifiedSquareVault(owner, vaultId);
+    if (!config || vault?.metadata.state !== "connected" || vault.metadata.owner_version !== version ||
+        vault.metadata.environment !== config.environment) return { vaultId, tools: [] };
+    const request = this.squareCredentialRequest(owner, vaultId);
+    const receipt = connection ? await this.store.workRequest(connection, request)
+      : await this.store.withConnection(c => this.store.workRequest(c, request));
+    if (!receipt?.native_id) throw new AccessError(409, "Square credentials have not been confirmed.");
+    const credential = await this.agents.nativeMcpCredential(vaultId, receipt.native_id);
+    if (credential.id !== receipt.native_id || credential.vault_id !== vaultId || credential.auth.type !== "mcp_oauth" ||
+        credential.auth.mcp_server_url !== squareEndpoint(config) || !credential.auth.refresh ||
+        credential.metadata.business_id !== owner.businessId || credential.metadata.owner_id !== owner.userId ||
+        credential.metadata.provider !== "square" || credential.metadata.environment !== config.environment) throw conflict();
+    const expires = credential.auth.expires_at;
+    if (renew && expires && Date.parse(expires) <= Date.now())
+      await this.agents.renewNativeMcpCredential(vaultId, credential.id, expires).catch(error =>
+        console.error("Square sign-in renewal could not be requested", { status: error instanceof OpenAI.APIError ? error.status : undefined }));
+    return { vaultId, tools: [squareSessionTool(config, credential.id)] };
+  }
+
+  private async squareBinding(owner: Owner, connection?: WorkforceConnection): Promise<VaultBinding | undefined> {
+    if (!this.square) return;
+    const read = async (c: WorkforceConnection) => ({ version: await this.ownerVersion(c, owner), receipt: await this.squareVaultReference(owner, c) });
+    const { version, receipt } = connection ? await read(connection) : await this.transaction(read);
+    if (!receipt?.native_id) return;
+    const binding = await this.readSquareBinding(owner, version, receipt.native_id, connection, true);
+    const verify = async (c: WorkforceConnection) => { if (await this.ownerVersion(c, owner) !== version) throw conflict(); };
+    if (connection) await verify(connection);
+    else await this.transaction(verify);
+    return binding;
+  }
+
+  async squareConnection(owner: Owner): Promise<SquareConnectionSummary> {
+    const environment = this.square?.environment;
+    const { version, receipt } = await this.transaction(async connection => ({
+      version: await this.ownerVersion(connection, owner), receipt: await this.squareVaultReference(owner, connection),
+    }));
+    if (!receipt) return { state: this.square ? "disconnected" : "unavailable", environment };
+    if (!receipt.native_id) return { state: "connecting", environment };
+    const vault = await this.verifiedSquareVault(owner, receipt.native_id);
+    if (!vault || vault.metadata.state === "revoking") return { state: "disconnecting", environment };
+    if (vault.metadata.owner_version !== version || vault.metadata.environment !== environment) return { state: "needs-reconnect", environment };
+    if (vault.metadata.state !== "connected") return { state: "connecting", environment };
+    const binding = await this.readSquareBinding(owner, version, vault.id);
+    await this.transaction(async connection => { if (await this.ownerVersion(connection, owner) !== version) throw conflict(); });
+    return { state: binding.tools.length ? "connected" : "needs-reconnect", environment };
+  }
+
+  private squareStateSignature(payload: string) {
+    return createHmac("sha256", this.grantSecret).update("square-consent:" + payload).digest();
+  }
+
+  async startSquare(owner: Owner, origin: string) {
+    const config = this.square;
+    if (!config || new URL(config.redirectUri).origin !== origin) throw new AccessError(503, "Square connection is being configured.");
+    const result = await this.store.lock(this.externalLock(owner), async connection => {
+      const version = await this.store.transaction(connection, () => this.ownerVersion(connection, owner));
+      const current = await this.squareConnection(owner);
+      if (current.state === "connected" || current.state === "disconnecting" || current.state === "needs-reconnect")
+        throw new AccessError(409, "Disconnect the previous Square account before connecting again.");
+      const anchor = (await this.store.allEmployeeIds(owner, connection))[0];
+      if (!anchor) throw new AccessError(409, "Set up your workforce before connecting Square.");
+      const state = randomBytes(32).toString("base64url");
+      const started = await startSquareConsent(config, state).catch(error => {
+        console.warn("Square authorization could not start", { stage: error instanceof SquareConsentFailure ? error.stage : "unexpected" });
+        throw new AccessError(503, error instanceof SquareConsentFailure ? error.message : "Square sign-in is temporarily unavailable. Try again.");
+      });
+      // A client secret from Square's registration, if any, is sealed with the existing token encryption, never left readable.
+      const consent = (await tokenCrypto()).encryptToken(JSON.stringify(started.consent));
+      const payload = Buffer.from(JSON.stringify({ ...owner, version, state, expires: Date.now() + 600_000,
+        redirectUri: config.redirectUri, environment: config.environment, consent })).toString("base64url");
+      await this.store.transaction(connection, async () => {
+        if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+        const request = this.squareConsentRequest(owner);
+        await this.store.releaseRequest(connection, request);
+        if (!await this.store.reserveRequest(connection, request, anchor, this.digest(payload))) throw conflict();
+      });
+      return { url: started.authorizationUrl.toString(), sealed: payload + "." + this.squareStateSignature(payload).toString("base64url") };
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
+  async completeSquare(owner: Owner, sealed: string, state: string, code?: string): Promise<SquareConnectionSummary> {
+    const config = this.square;
+    const expired = () => new AccessError(400, "Square authorization expired. Start again.");
+    const [payload, signature, extra] = sealed.split(".");
+    if (!config || !payload || !signature || extra !== undefined || payload.length > 8192) throw expired();
+    const received = Buffer.from(signature, "base64url"), expected = this.squareStateSignature(payload);
+    if (received.length !== expected.length || !timingSafeEqual(received, expected)) throw expired();
+    let consent: z.infer<typeof squareConsentState>;
+    try { consent = squareConsentState.parse(JSON.parse(Buffer.from(payload, "base64url").toString())); }
+    catch { throw expired(); }
+    if (consent.businessId !== owner.businessId || consent.userId !== owner.userId || consent.state !== state ||
+        consent.expires <= Date.now() || consent.redirectUri !== config.redirectUri || consent.environment !== config.environment)
+      throw new AccessError(400, "Square authorization does not match this account. Start again.");
+    const verify = async (connection: WorkforceConnection) => {
+      if (await this.ownerVersion(connection, owner) !== consent.version) throw new AccessError(403, "Workspace authority changed. Connect again.");
+    };
+    const result = await this.store.lock(this.externalLock(owner), async connection => {
+      const authorize = () => this.store.transaction(connection, () => verify(connection));
+      // Consume the exact pending consent under the same lock as disconnect, as for Google.
+      await this.store.transaction(connection, async () => {
+        await verify(connection);
+        const request = this.squareConsentRequest(owner);
+        const pending = await this.store.workRequest(connection, request);
+        if (!pending || pending.dispatched || pending.input_digest !== this.digest(payload) || consent.expires <= Date.now())
+          throw new AccessError(409, "Square authorization is no longer current. Start again.");
+        await this.store.releaseRequest(connection, request);
+      });
+      if (!code) return this.squareConnection(owner);
+      const pending = squarePendingConsent.parse(JSON.parse((await tokenCrypto()).decryptToken(consent.consent)));
+      const grant = await exchangeSquareConsent(config, pending, code).catch(error => {
+        console.warn("Square authorization failed", { stage: error instanceof SquareConsentFailure ? error.stage : "unexpected" });
+        throw new AccessError(400, error instanceof SquareConsentFailure ? error.message : "Square authorization could not be completed. Try connecting again.");
+      });
+      await authorize();
+      const existing = await this.squareVaultReference(owner, connection);
+      const anchor = existing?.recipient_id ?? (await this.store.allEmployeeIds(owner, connection))[0];
+      if (!anchor) throw new AccessError(409, "Set up your workforce before connecting Square.");
+      const metadata = this.squareVaultMetadata(owner);
+      const details = { ...metadata, owner_version: consent.version, environment: config.environment,
+        scopes: grant.scopes.join(" "), ...(grant.merchantId ? { merchant_id: grant.merchantId } : {}), state: "connecting" };
+      const vaultId = await this.nativeVaultResource(connection, owner, anchor, "vault", this.squareVaultRequest(owner).id,
+        this.digest(JSON.stringify(metadata)), authorize, () => this.agents.createNativeVault("AI Cafe Square", details),
+        () => this.agents.findEmployeeVault(metadata), true);
+      const vault = await this.verifiedSquareVault(owner, vaultId);
+      if (!vault || vault.metadata.owner_version !== consent.version || vault.metadata.environment !== config.environment ||
+          vault.metadata.state !== "connecting" || (vault.metadata.merchant_id ?? "") !== (grant.merchantId ?? ""))
+        throw new AccessError(409, "The previous Square connection must be disconnected before changing accounts.");
+      const params = squareCredentialParams(config, grant, owner);
+      const meta = params.metadata!;
+      const key = this.squareCredentialRequest(owner, vaultId);
+      const credentialId = await this.nativeVaultResource(connection, owner, anchor, "credential", key.id,
+        this.digest(JSON.stringify([meta, squareEndpoint(config)])), authorize,
+        () => this.agents.createNativeMcpCredential(vaultId, params),
+        () => this.agents.findNativeMcpCredential(vaultId, meta, squareEndpoint(config), "mcp_oauth"), true);
+      const confirmed = await this.agents.nativeMcpCredential(vaultId, credentialId);
+      if (confirmed.vault_id !== vaultId || confirmed.auth.type !== "mcp_oauth" || confirmed.auth.mcp_server_url !== squareEndpoint(config) ||
+          !confirmed.auth.refresh || !Object.entries(meta).every(([k, v]) => confirmed.metadata[k] === v)) throw conflict();
+      await authorize();
+      const updated = await this.agents.updateNativeVault(vaultId, { ...details, state: "connected" });
+      if (updated.metadata.state !== "connected" || updated.id !== vaultId) throw conflict();
+      await authorize();
+      const binding = await this.readSquareBinding(owner, consent.version, vaultId);
+      const combined = await this.externalBinding(owner, connection, undefined, false, binding);
+      if (!combined) throw conflict();
+      const settled = await this.reconcileExternalSessions(owner, combined, false, connection);
+      return { ...await this.squareConnection(owner), sessionsPending: !settled };
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
+  /** Deleting the native Vault ends AI Cafe's access; the owner can also remove AI Cafe in Square's own dashboard. */
+  async disconnectSquare(owner: Owner): Promise<SquareConnectionSummary> {
+    const result = await this.store.lock(this.externalLock(owner), async connection => {
+      const authorize = () => this.store.transaction(connection, () => this.verifyOwner(connection, owner));
+      await this.store.transaction(connection, async () => {
+        await this.verifyOwner(connection, owner);
+        await this.store.releaseRequest(connection, this.squareConsentRequest(owner));
+      });
+      const receipt = await this.squareVaultReference(owner, connection);
+      if (!receipt) return this.squareConnection(owner);
+      let id = receipt.native_id;
+      if (!id) {
+        const found = await this.agents.findEmployeeVault(this.squareVaultMetadata(owner));
+        if (!found) throw new AccessError(409, "Square connection is awaiting provider confirmation. Try again.");
+        id = found.id;
+        await this.store.recordRequest(connection, this.squareVaultRequest(owner), id);
+      }
+      const vault = await this.verifiedSquareVault(owner, id);
+      if (vault) {
+        await authorize();
+        const updated = await this.agents.updateNativeVault(id, { ...vault.metadata, state: "revoking" });
+        if (updated.metadata.state !== "revoking") throw conflict();
+      }
+      const desired = await this.externalBinding(owner, connection, undefined, false, { vaultId: id, tools: [] });
+      if (!desired || !await this.reconcileExternalSessions(owner, desired, true, connection))
+        throw new AccessError(409, "Square access is being removed. Retry to confirm all native sessions have detached.");
+      await authorize();
+      await this.agents.deleteEmployeeVault(id);
+      if (await this.agents.nativeVault(id)) throw conflict();
+      await authorize();
+      if (!await this.store.retireVaultReceipt(connection, this.squareVaultRequest(owner), id)) throw conflict();
+      return { state: this.square ? "disconnected" : "unavailable", environment: this.square?.environment } as SquareConnectionSummary;
     });
     if (!result) throw conflict();
     return result;
@@ -3436,7 +3691,7 @@ export class Workforce {
     mark?.("connections");
     // Every session runs without a provider environment: the café computer is the one computer, through the business
     // MCP. The current Google grant is bound in the create request.
-    const externalVaultIds = google?.vaultId && google.tools.some(tool=>tool.credential_id) ? [google.vaultId] : undefined;
+    const externalVaultIds = google?.vaultIds?.length && google.tools.some(tool=>tool.credential_id) ? google.vaultIds : undefined;
     if (google?.tools.length) tools = [...tools, ...google.tools];
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
@@ -6099,6 +6354,8 @@ export function configuredWorkforce() {
       // lifecycle webhook, including in production; never a preview-only fork.
       env.COMPOSIO_API_KEY
         ? new ComposioInstagram(env.COMPOSIO_API_KEY,fetch,env.OPENAI_WEBHOOK_SECRET ? env.COMPOSIO_OAUTH_CALLBACK_VERIFIER_URL : undefined) : undefined,
+      // Like Google, revocation reaches running sessions through the signed native idle webhook.
+      env.OPENAI_WEBHOOK_SECRET ? squareConfig(env) : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };

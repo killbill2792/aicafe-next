@@ -36652,6 +36652,416 @@
           ]
         }
       ]
+    },
+    {
+      "id": "square-mcp-connector-20261226",
+      "title": "Café owners on Square connect Square's own MCP by signing in, read only, with a Square Sandbox test mode",
+      "owner": "integration",
+      "necessity": "The owner asked on Dec 26, 2026 for Square's MCP to be available to owners who use Square, and for a way to check it works without a real Square account. AI Cafe had no Square connection: Toast was the only point of sale employees could read.",
+      "nativeAlternatives": [
+        {
+          "name": "Square hosted MCP server",
+          "reference": "https://developer.squareup.com/docs/mcp",
+          "result": "Adopted for production. It publishes MCP authorization (OAuth with an allowlisted client registration) and serves production sellers only, so it cannot be used for Sandbox testing."
+        },
+        {
+          "name": "Square open-source MCP server (square-mcp-server 0.1.2, Apache-2.0)",
+          "reference": "https://github.com/square/square-mcp-server",
+          "result": "Adopted for Sandbox testing only, run unchanged as a child process with Square's own SANDBOX and DISALLOW_WRITES switches. It serves the same three tools as the hosted server; its global ACCESS_TOKEN means one process per call with the caller's own token."
+        },
+        {
+          "name": "OpenAI Agents Vault mcp_oauth credentials",
+          "reference": "https://platform.openai.com/docs/api-reference",
+          "result": "Adopted, as for Google: OpenAI keeps and renews the Square grant; AI Cafe keeps no token."
+        },
+        {
+          "name": "MCP SDK authorization helpers (discoverOAuthServerInfo, registerClient, startAuthorization, exchangeAuthorization)",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization",
+          "result": "Adopted for production sign-in; no custom OAuth client."
+        },
+        {
+          "name": "Composio Square toolkit",
+          "reference": "https://docs.composio.dev",
+          "result": "Not chosen: ARCHITECTURE.md prefers the provider's official MCP and no mandatory paid intermediary."
+        },
+        {
+          "name": "Square REST tools generated from its OpenAPI spec (the Toast pattern)",
+          "reference": "https://github.com/square/connect-api-specification",
+          "result": "Not chosen: it would duplicate Square's own MCP tool surface."
+        }
+      ],
+      "ownership": "Integration: square-mcp.ts (sign-in, read-only grant check, Vault credential and tool definition), square-sandbox-bridge.ts (Sandbox-only MCP route). Application: workforce.ts (owner Vault lifecycle reusing the Google external-binding path), square-http.ts and routes, mcp-calls.ts, workspace-contract.ts. AI layer: managed-agents.ts external binding now governs several owner Vaults (Google and Square). Presentation: Connections row and detail.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "replacementImpact": "No table, migration, schedule, prompt text or POS copy. External bindings carry vaultIds and managedVaultIds instead of one Google vaultId, so a session keeps both Google and Square credentials and drops only the Vault being disconnected; Google's behavior and tests are unchanged. The Sandbox route answers 404 unless SQUARE_ENVIRONMENT=sandbox. New runtime dependency square-mcp-server (and its tree) is shipped only with that route.",
+      "authorization": "Owner in the project chat, Dec 26, 2026: \"Can you get the square MCP built too? For square I think we can login right right like we do for other connectors like Gmail or insta.\" and \"My goal is to have square MCP available for owners who uses square. Other goal is to have to understand if square is working correctly since we don't have any real account\".",
+      "evidence": [
+        {
+          "path": "src/integration/square-mcp.test.ts",
+          "observation": "Sandbox and hosted sign-in ask only for *_READ permissions; a write permission or another application's token is refused; the hosted flow uses PKCE, the MCP resource and Square's own authorization server only; employees get Square's three tools through the confirmed credential."
+        },
+        {
+          "path": "src/integration/square-sandbox-bridge.test.ts",
+          "observation": "The route is absent outside Sandbox, refuses any token that is not this deployment's read-only Sandbox token, passes Square's answer unchanged, and the real square-mcp-server process lists the three tools and refuses a catalog write."
+        },
+        {
+          "path": "src/application/google-session.test.ts",
+          "observation": "Existing Google session binding tests pass with the multi-Vault binding."
+        },
+        {
+          "path": "docs/square-connector.md",
+          "observation": "Setup, Sandbox test steps, go-live allowlist step and the limits not yet verified: the hosted server's live metadata and scope response, and Vault refresh against Square Sandbox's JSON token endpoint."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/square-sandbox-mcp/route.ts",
+          "before": null,
+          "after": "17b53ddff036dc88bea55c15357b0fda16343fd793375db6166dfbf1b958195b"
+        },
+        {
+          "id": "artifact:app/api/workspace/square/callback/route.ts",
+          "before": null,
+          "after": "bb95ce5d0537cef02a24fc9ae4a371b5b7b5655cad68840e59d79110ad6ac11b"
+        },
+        {
+          "id": "artifact:app/api/workspace/square/route.ts",
+          "before": null,
+          "after": "4ac08b5a6abc959d449c5c3b639bcfe51fb731e256b0ce295ee253c47d460dfe"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "db3242edf28016f92c19055c7d7d5c12ba85fb05a2c58640d4179111afafd0a2",
+          "after": "157f645f00fc12f3de1f26954da500df9e88c0a5d9992982c9d0aa67d5b13d7e"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "65526383d4e8b941c844bbefa92551ea10f7a01c8e2529afda0d16e5d4f4bc01",
+          "after": "6395f7a40d7db5509e496b7d0111e245f01125397ac0e2c5e3446208190e7e70"
+        },
+        {
+          "id": "artifact:docs/square-connector.md",
+          "before": null,
+          "after": "d233374ed0d85d8d6a5148588998ef4317e1eb8f05510e3f4493f68f8db71052"
+        },
+        {
+          "id": "artifact:next.config.ts",
+          "before": "b0b22ae3e43fa4bb6d1c6d4bc403d96076341e2762083cc0e82f7a91bda5fde1",
+          "after": "48807edb5cc0c3a390c8930976c36b5ca10390229963777ab0f3e0dfbaa24739"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "37b06da7f06fe4dd7779d35f368ff10bed3d38e06b60ce6b5bc4cebb6596d96a",
+          "after": "27720a79e96469bf846bc66fc5c68ed6b2a28f48653039a0bfd5ae255fefce16"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "4980620cc0026a802fad8d4233f4a1ab3f6a6d97415ae9a079fa375f92f04111",
+          "after": "75b99fcedde3d082189667898c7c852860dbb82354d972cbc739d9092599f914"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "4188dec8deec6d43f5b53704455fa3b8e162b0f7097edeb1e5509fc35d506850",
+          "after": "b2a744ac43296562b6cab518fe95e3e1448b4d3645b55761ed34c65262b447ba"
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "156fa1372a551e9f95cdb8913b16f51200d65a242efe522f352400a7e3d9084b",
+          "after": "dd960d1742c4a2d15c24791ff5c7f9dc974a18f30d6ced0974560357c2d220cd"
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.test.ts",
+          "before": null,
+          "after": "c04d98eb3df5d541923d09de214336621a3aaf2c0c396c51f4deaba803027731"
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "76c9df4a44610a7b3c31de24e9e893130769fbf346d6ffa6605f204a38471d3f",
+          "after": "f74b75c9a95162beb2bf3dc4f5f47841d5a26a168e8bcc49ea862263ec7113b0"
+        },
+        {
+          "id": "artifact:src/application/square-http.ts",
+          "before": null,
+          "after": "51706b1b9ef59367a4931424c717879cd46794c3e1569946b7dca91574959847"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "3c9feceb29c62493ccb29dd291d543c73777e7d0a2cfb259fd3e151dd75e43c3",
+          "after": "2629724d428a66b3fb284afe8191c86890da69a001df1550baf24941d68cc846"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "be642917631ce7086cdf2384c508452d4231e5cb91ecff6d4b38740dd8feec94",
+          "after": "18f7462e984ef75ce6405e1e1068397e37882af865d9b7152f407b3b0da8e5f0"
+        },
+        {
+          "id": "artifact:src/integration/square-mcp.test.ts",
+          "before": null,
+          "after": "85fe88b1a75b865b737f8786511f4f7c221870d03531d65e90950d1368b13f2c"
+        },
+        {
+          "id": "artifact:src/integration/square-mcp.ts",
+          "before": null,
+          "after": "99f440b9b3529c273f42c6d7a33b6c876b204d45339ce55e7d56a97c83a4e152"
+        },
+        {
+          "id": "artifact:src/integration/square-sandbox-bridge.test.ts",
+          "before": null,
+          "after": "19ff2052ce7a33afb5582a00f0125d57b0cf08316d63260e9cbd73fe83f827a4"
+        },
+        {
+          "id": "artifact:src/integration/square-sandbox-bridge.ts",
+          "before": null,
+          "after": "422d784437755b57fb0c981f96d6446880fa63c29bf617e3410147cdbb6ca5c7"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "f0685325d576a164a097de8f5009d9d52e43c54d8590aa76d9a2f9a8a4e7eec0",
+          "after": "6952a19c3dbae546de4b9e726659d49842cb37c2baf43985602a1d85da6222d8"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "0cc31af206a779a7a76017474129dbc71a72103cf6be89b52c44f70efdc1ea8a",
+          "after": "00b7074c4da586e589a9c3ed789cc501f12db10b5fb46a9999490b4ec76da7a2"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "9d1d859dec554c0d04bac90eabc60b08cf2074ac66d639eae41bbad5b7e01e9a",
+          "after": "f636a33aa60046b292f52a9983b2a1fdbf608f98b946df446d98d0005aafebe8"
+        },
+        {
+          "id": "contract:application->src/integration/square-mcp.ts",
+          "before": null,
+          "after": "8c5e980d99fe6f56455ca5a9b578ce792e1e8e8cf3a3245653e016e46341c955"
+        },
+        {
+          "id": "contract:application->src/integration/square-sandbox-bridge.ts",
+          "before": null,
+          "after": "1b116e061f51e053961c1680486dbdb1bf5877e62a075e87b6878985ba3d2e93"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "d909a2765e8663ae4dbe5943e2315bb485bc91cfdfe925023ce5e6a9d139ec6f",
+          "after": "06f74352efb621a062be0b96a1c569907e273c753f66f88a0c5091927c5770b8"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/square-mcp.ts",
+          "before": null,
+          "after": "d3aea1c09049c5d2339e3c3240327bb0a4d5d96a9af0114d9ac63a8e5e81a708"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/square-sandbox-bridge.ts",
+          "before": null,
+          "after": "6790ed78e72ebf68d2ed15fc32604b5bb93e0ab8b70ef0b7a549d13d7397a891"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "56247e6a921158e37e381af578b726734154cd35744025b9c5eb093d20f26114",
+          "after": "363126a81c96d661eb41a86bafcfcc7561ac8598c0a250381bac9bcbc41fd272"
+        },
+        {
+          "id": "endpoint:app/api/square-sandbox-mcp/route.ts",
+          "before": null,
+          "after": "29ddbf287d4c818f0b7b189d0ef28dded7a0b9adac85370a1caa6e16de2a215f"
+        },
+        {
+          "id": "endpoint:app/api/workspace/square/callback/route.ts",
+          "before": null,
+          "after": "0f6304620771354c12cce7b35e801d435d289fe0d117df9ccbce0b8d177bc1d5"
+        },
+        {
+          "id": "endpoint:app/api/workspace/square/route.ts",
+          "before": null,
+          "after": "35ce4ed11c5647d631c5528696f4e3b6452d631cc8df8786cba6cb18dc86ae03"
+        },
+        {
+          "id": "external-interface:application:next/server",
+          "before": "279e3a28fd3d879a6054a7ac459b49d8a22a1af9c088da01e24b2deedcb2178d",
+          "after": "2ea53d6493fb560204e3b6874dcd5793f6627782c8441f203fd2fa85ad32df55"
+        },
+        {
+          "id": "external-interface:application:node:path",
+          "before": "f0d4f51f9a169907527fb73f74238e04ed197e0f7157fca5de0b641a8b3acbce",
+          "after": "30fbcfe51206c46e8bd291976b56eff58e569a2e1f1925956b363cc48c9612cd"
+        },
+        {
+          "id": "external-interface:application:openai/resources/beta/agents",
+          "before": null,
+          "after": "7a308ad483d6a9e798ba8b6adc4bfe636f22bf2b304ea3fe5b9b02e3db795e6d"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "dd0ca4402ccf915676406f3014057e3bd1b697c0e093d6f3644cf755359de3d9",
+          "after": "c5817c9a4146f7448c3ec317904174e086d59d7710eb88a4b65a654606f43472"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "4e1788ffacf3ee536b429434b4e38f5f67476a4672bbdc1576ee132d1185cfa6",
+          "after": "9e847b89157b2bbecdfaf3a9881b465cd828bc3d8884a0c74068c9332700890e"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client",
+          "before": "3c8d112d441610b4af8b4a2375edc4da382552cf35f79d9f4272b5970d297f3e",
+          "after": "5340ace3ae2f8f5cc759a833ecd1f70f4196e2d8423ffd19689270291cac5668"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client/stdio",
+          "before": null,
+          "after": "f0800c4a7d9362ca8da3b8ed6fe3e840b8ff98087bce41d1f07518d85deec212"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/server",
+          "before": "d2ebf7946a2675a4a2b398107eac27c3002c3f72df2f624a5b3edf88a05c6a3d",
+          "after": "b7659352ed5fa6084978194f167b102aaf6145e401c1a5c21df9806990201e48"
+        },
+        {
+          "id": "external-interface:integration:node:path",
+          "before": null,
+          "after": "78e19918dc9493cbcef4442f8af196837f8ca2fb5078d5fb0e0bd3a3494d4aa6"
+        },
+        {
+          "id": "external-interface:integration:openai/resources/beta/agents",
+          "before": "e2690d62f898faa6e71ab5c66e2c43e6bc19bada758ac3683996e87304366243",
+          "after": "76ce3fb91fbf01a3e7f2dadbc577b531bcc21ccd48c48afba3d6997e4f13a142"
+        },
+        {
+          "id": "external-interface:integration:openai/resources/beta/agents/vaults/credentials",
+          "before": "9f1e0ab52d349a1476a9e7b56f53077d84ac01f48ac30a42565ff3bddd8315ee",
+          "after": "a3c3162508629949669f8c50ee1ca2c5f7845875e7835357477bbbb6f09a0530"
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "75858c95a605fae6be3bb2a2f614176b52cda80be178d04036eb0c6dc453bf11",
+          "after": "0a82fdacface056871a70f30be5e6142abefaa99e9deaf06090255ecfa21a160"
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "58c375d513d1b792064d441ba66c742c735643cd11decb1610d712dbf5b058a3",
+          "after": "f163c83b630ac176c2ac5e8b9163aba6d400918bd98512700d3acdd26a8fe66f"
+        },
+        {
+          "id": "framework-entrypoint:app/api/square-sandbox-mcp/route.ts",
+          "before": null,
+          "after": "c0c936cd2d2c65b15b00457911b42acdfbbe2f3c3a14406c48a6d391af488f37"
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/square/callback/route.ts",
+          "before": null,
+          "after": "7c910c0c176607cd4d508f5015d3bcf01d5cdf8f72488d358e9cd717d178e7fe"
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/square/route.ts",
+          "before": null,
+          "after": "2e327e0b4405d1824870bee702c07d63bf50761a679e2d613ff48f20bca69370"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "c7728f798630e80ed6c162f246d0106505f37f7c4f63a03c53ae6afc61f96f12",
+          "after": "bbbeba8c624bdc4419f7568f757b16833a41fe2232ef62ca1cf815327edd4d2f"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/square-mcp.ts",
+          "before": null,
+          "after": "81543169b04026dae3a70c7faeb2004481bfc5bb6d1891764b9c23cf1af11924"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "87702792fb554e6a7cd1962a052edf5e05d633cad1550a01108c62619b514d62",
+          "after": "3d55e9ebb4e21936b61a3f32fa342a8a4af384403bd391a62708c0bb5d87f0b4"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "c215cda307966922ad937a64fcfbe3c3d84157a77099502d6a020f3516daf803",
+          "after": "7c56fca07d7a107c578fbaebd074cf812204bd8b227c315992589357f59ff6ce"
+        },
+        {
+          "id": "public-interface:src/integration/square-mcp.ts",
+          "before": null,
+          "after": "30d927a6170cb946366ce48a500726ced4ff86cc294aebaac07434050dfc69c3"
+        },
+        {
+          "id": "public-interface:src/integration/square-sandbox-bridge.ts",
+          "before": null,
+          "after": "9e4f0771e71044f77f3287eba2b319137767ae22745a0d1206e13626cdaf87cf"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "fe0aaa44796e4b5477d56b8a278747481e9883f911b0cf1eb52179242534b059",
+          "after": "1fa7c29757bd7c7e556aa46fd93cdb9409892b65ef3a110f0e8b02a58571609d"
+        },
+        {
+          "id": "runtime-dependency:package.json:square-mcp-server",
+          "before": null,
+          "after": "420a4725c8eee0ce8608c4b7d270939eb714ccec3bb162d7b48a329fda549b1b"
+        },
+        {
+          "id": "runtime-env:application:SQUARE_OAUTH_REDIRECT_URI",
+          "before": null,
+          "after": "f97ac92a2dd34962de47908a114e40e4fa72a746b22ea0555e118fd1ffbf6f48"
+        },
+        {
+          "id": "runtime-env:application:object",
+          "before": "e750b8fe6c5c9101ad32a7ef1d772e3b1a2420546145d332093e0c4887d31980",
+          "after": "18f6399f8d67665792c3f4f857382aa1eecc92de27448d5931f7dea4bb542405"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "ec40504c8d3b40b7951643a48fab6ef1a9ebb518cfcf25dd162ae2e46e69eaf6",
+          "after": "16b060b6a21bca3b37f1b862c0b7f9c8a7a7d1d266cb69b74f5c0b6915f5549a"
+        },
+        {
+          "id": "transport:src/application/square-http.ts",
+          "before": null,
+          "after": "cbb0f82103d21bef622a4cebd0613362ed9f62c9bc051f9b2a046811ea13b7f4"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "11c80ed7af49d9ade66269e67ab3f93cf604e9b83c9c268a7adb72ab65534421",
+          "after": "22ffbefad594a1cd2afc01769823d5b90c7a6ad027c3ccf4f25afe5ddc032dfc"
+        },
+        {
+          "id": "transport:src/integration/square-mcp.test.ts",
+          "before": null,
+          "after": "0211b2068e0027becd6c10f338f73a2165c44f8efd8a2080221fbe6beb63f82f"
+        },
+        {
+          "id": "transport:src/integration/square-mcp.ts",
+          "before": null,
+          "after": "4dcc0234b99202705502cc41b7ebbed412bfbec21368f32051992db0aeb5abe8"
+        },
+        {
+          "id": "transport:src/integration/square-sandbox-bridge.test.ts",
+          "before": null,
+          "after": "700f404fe8d2c52374d5533c60da1c3c4d03a9e6bdae158ffc6cf98b6cfbe632"
+        },
+        {
+          "id": "transport:src/integration/square-sandbox-bridge.ts",
+          "before": null,
+          "after": "56f1b35b6445aeb2c0a5a15c50c230817a792f363eb6d53dfdedf29d8d8d4875"
+        },
+        {
+          "id": "unclassified-artifact:docs/square-connector.md",
+          "before": null,
+          "after": "28241054aedb96d0466ffe479c05d577a35921ad621bc963516cb60ca6bf0655"
+        },
+        {
+          "id": "wire-format:src/integration/square-mcp.test.ts",
+          "before": null,
+          "after": "9a10c9bb3c822ee6e54a4f1eb4b1745e4176eff7d47c8452d78f6dacc262ffad"
+        },
+        {
+          "id": "wire-format:src/integration/square-mcp.ts",
+          "before": null,
+          "after": "4629f04a2c7db00e488dad2ae4b3417d6c2c220729f1559bf0bcc375a881f03b"
+        },
+        {
+          "id": "wire-format:src/integration/square-sandbox-bridge.test.ts",
+          "before": null,
+          "after": "491ad7b7d908eaf9b786c6ef0a118b96cac2492e12218307e7f241be75c2ea60"
+        }
+      ]
     }
   ]
 }

@@ -31,7 +31,9 @@ export type Routine = Omit<
   "target"
 > | Omit<Extract<AutomationCreateParams, { type: "once" }>, "target">;
 
-export type ExternalMcpBinding = { vaultId?: string; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
+/** `vaultIds`: the external Vaults whose credentials `tools` use, attached to the session. `managedVaultIds`: every external
+ * Vault this binding governs, including one being detached; the session keeps any other Vault it has. */
+export type ExternalMcpBinding = { vaultIds?: string[]; managedVaultIds?: string[]; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
 export type SessionMcpScope = { header: string; value: string; external?: ExternalMcpBinding };
 
 type ConversationInput = {
@@ -326,7 +328,7 @@ export class ManagedAgents {
   private externalScopeMatches(session:AgentSession,scope:SessionMcpScope) {
     const tools=session.agent.tools.filter(tool=>tool.type==="mcp"&&tool.server_label!=="aicafe");
     return tools.every(tool=>tool.type==="mcp"&&this.confirmedExternalMcp(tool,scope)&&
-      (!tool.credential_id||!!scope.external?.vaultId&&session.vault_ids?.includes(scope.external.vaultId)));
+      (!tool.credential_id||!!scope.external?.vaultIds?.length&&scope.external.vaultIds.every(id=>session.vault_ids?.includes(id))));
   }
 
   private hasSessionMcpScope(session: AgentSession, scope: SessionMcpScope) {
@@ -648,15 +650,17 @@ export class ManagedAgents {
    * External definitions are passed only after their exact native Vault credentials are verified. */
   /** Add/remove a confirmed external MCP grant in the existing native session.
    * This is only the provider's full-list update; no session or execution is recreated. */
-  async updateExternalMcp(session: AgentSession, vaultId: string | undefined, external: Extract<AgentToolParam, { type: "mcp" }>[],
+  async updateExternalMcp(session: AgentSession, vaults: Pick<ExternalMcpBinding, "vaultIds" | "managedVaultIds">, external: Extract<AgentToolParam, { type: "mcp" }>[],
     endpoints: Readonly<Record<string, string>>, binding: string, header: string, verified?: (session: AgentSession) => void) {
     const isExternal = (tool: AgentToolParam) => tool.type === "mcp" && Object.hasOwn(endpoints, tool.server_label);
     const prior = session.agent.tools.filter(isExternal);
+    const managed = new Set([...(vaults.managedVaultIds ?? []), ...(vaults.vaultIds ?? [])]);
     if (prior.some(tool => tool.type !== "mcp" || tool.transport.type !== "http" ||
         tool.transport.server_url !== endpoints[tool.server_label]) ||
-        (prior.some(tool=>tool.type==="mcp"&&tool.credential_id) && (!vaultId||!session.vault_ids.includes(vaultId)))) throw new Error("External MCP scope could not be verified.");
-    const vaultIds = [...new Set([...session.vault_ids.filter(id => id !== vaultId), ...(vaultId&&external.some(tool=>tool.credential_id) ? [vaultId] : [])])];
-    const scope = { header, value: binding, external: { vaultId, tools: external } };
+        (prior.some(tool=>tool.type==="mcp"&&tool.credential_id) && !session.vault_ids.some(id => managed.has(id)))) throw new Error("External MCP scope could not be verified.");
+    const active = external.some(tool=>tool.credential_id) ? vaults.vaultIds ?? [] : [];
+    const vaultIds = [...new Set([...session.vault_ids.filter(id => !managed.has(id)), ...active])];
+    const scope = { header, value: binding, external: { vaultIds: active, tools: external } };
     const same = prior.length === external.length && external.every(tool => prior.some(current => current.type === "mcp" &&
       current.server_label === tool.server_label && this.confirmedExternalMcp(current,scope))) &&
       session.vault_ids.length === vaultIds.length && vaultIds.every(id => session.vault_ids.includes(id));
