@@ -60,5 +60,10 @@
   },
   "engines": {
     "node": "26.x"
+  },
+  "overrides": {
+    "square-mcp-server": {
+      "zod": "$zod"
+    }
   }
 }

@@ -36695,7 +36695,7 @@
         "managed-tools-and-delegation",
         "managed-sessions-and-history"
       ],
-      "replacementImpact": "No table, migration, schedule, prompt text or POS copy. External bindings carry vaultIds and managedVaultIds instead of one Google vaultId, so a session keeps both Google and Square credentials and drops only the Vault being disconnected; Google's behavior and tests are unchanged. The Sandbox route answers 404 unless SQUARE_ENVIRONMENT=sandbox. New runtime dependency square-mcp-server (and its tree) is shipped only with that route.",
+      "replacementImpact": "No table, migration, schedule, prompt text or POS copy. External bindings carry vaultIds and managedVaultIds instead of one Google vaultId, so a session keeps both Google and Square credentials and drops only the Vault being disconnected; Google's behavior and tests are unchanged. The Sandbox route answers 404 unless SQUARE_ENVIRONMENT=sandbox. New runtime dependency square-mcp-server (and its tree) is shipped only with that route; an npm override gives it the app's own zod 4.6.7, which clears the zod 3 advisory GHSA-mrhx-c7xc-m3w5 and passes the real-server test.",
       "authorization": "Owner in the project chat, Dec 26, 2026: \"Can you get the square MCP built too? For square I think we can login right right like we do for other connectors like Gmail or insta.\" and \"My goal is to have square MCP available for owners who uses square. Other goal is to have to understand if square is working correctly since we don't have any real account\".",
       "evidence": [
         {
@@ -36754,12 +36754,12 @@
         {
           "id": "artifact:package-lock.json",
           "before": "37b06da7f06fe4dd7779d35f368ff10bed3d38e06b60ce6b5bc4cebb6596d96a",
-          "after": "27720a79e96469bf846bc66fc5c68ed6b2a28f48653039a0bfd5ae255fefce16"
+          "after": "933932ec8b2a01b90bb87837cac59381e7c0f3c394899f2340d30b46d0ad1bf6"
         },
         {
           "id": "artifact:package.json",
           "before": "4980620cc0026a802fad8d4233f4a1ab3f6a6d97415ae9a079fa375f92f04111",
-          "after": "75b99fcedde3d082189667898c7c852860dbb82354d972cbc739d9092599f914"
+          "after": "fd67c502387d253b8866742207675958f676e95b7210067efa1c548b19051792"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -36972,6 +36972,11 @@
           "after": "81543169b04026dae3a70c7faeb2004481bfc5bb6d1891764b9c23cf1af11924"
         },
         {
+          "id": "package-runtime-config:package.json:overrides",
+          "before": null,
+          "after": "9e9c7523c119d742665541b8c4c47b3d5f03c21218b3002f306cbd03be6e18ab"
+        },
+        {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "87702792fb554e6a7cd1962a052edf5e05d633cad1550a01108c62619b514d62",
           "after": "b1010e6562bc5f46a69326e33b302e8aed2f017d4cd196baae5f46f884af797b"
@@ -37014,7 +37019,7 @@
         {
           "id": "runtime-lock:package-lock.json",
           "before": "ec40504c8d3b40b7951643a48fab6ef1a9ebb518cfcf25dd162ae2e46e69eaf6",
-          "after": "16b060b6a21bca3b37f1b862c0b7f9c8a7a7d1d266cb69b74f5c0b6915f5549a"
+          "after": "077ae83ec4f107efcf352bd98eef6393f6c65d811ef26ee057a50514f0a927a9"
         },
         {
           "id": "transport:src/application/square-http.ts",
