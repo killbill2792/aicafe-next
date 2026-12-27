@@ -2048,8 +2048,9 @@ test("a starter's responsibilities are read-only and each opens its results by d
   await page.route(log,route=>route.fulfill({status:500,json:{error:"Fixture read failure"}}));
   await page.reload();
   await open();
-  await expect(page.getByRole("button",{name:/Supplier prices/})).toBeVisible();
   await expect(page.getByRole("button",{name:/Role and objectives/})).toHaveCount(0);
+  await page.getByRole("button",{name:/^Responsibilities/}).click();
+  await expect(page.getByRole("button",{name:/Supplier prices/})).toBeVisible();
   await capture(page,"responsibilities",testInfo);
   await page.getByRole("button",{name:/Identifying waste/}).click();
   await expect(page.getByRole("heading",{name:"Identifying waste"})).toBeVisible();
@@ -2071,15 +2072,19 @@ test("a starter's responsibilities are read-only and each opens its results by d
   await expect(back).toHaveCount(1);
   await page.reload();
   await expect(page.getByText(lesson)).toBeVisible();
+  // A responsibility goes back to the Responsibilities screen, and that screen back to the profile.
+  await expect(back).toHaveAccessibleName("Back to Responsibilities");
+  await back.click();
+  await expect(page.getByRole("heading",{name:"Responsibilities"})).toBeVisible();
+  await page.getByRole("button",{name:/Running out of stock/}).click();
+  await expect(page.getByText(/No results yet/)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading",{name:"Responsibilities"})).toBeVisible();
   await expect(back).toHaveAccessibleName("Back to Maya");
   await back.click();
   await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
   await expect(back).toHaveCount(1);
   await expect(back).toHaveAccessibleName("Back to team");
-  await page.getByRole("button",{name:/Running out of stock/}).click();
-  await expect(page.getByText(/No results yet/)).toBeVisible();
-  await page.goBack();
-  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
   for (const name of [/^Edit$/,/^Routines/,/^Learned from you/,/^Files/,/^Conversations/,/^Colleagues/,/In progress$/,/Needs you$/,/Finished$/]) {
     await page.locator(".mgmt").getByRole("button",{name}).click();
     await expect(page.locator(".sub-h h1")).toBeVisible();
@@ -4317,4 +4322,58 @@ test("an account without a café is asked for its details", async ({ page, reque
   await noHorizontalScroll(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+});
+
+test("Responsibilities: cards start off, ask before a switch, show how they work, and sit two a row on a phone", async ({ page, request }, testInfo) => {
+  const login = await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: { email: ownerEmail, password: ownerPassword } });
+  const { access_token: bearer } = await login.json();
+  const team = await (await request.get(url() + "/api/workforce", { headers: { Authorization: "Bearer " + bearer } })).json();
+  const alex = team.employees.find(e => e.name === "Alex");
+  await signIn(page);
+  await page.goto(url() + "/#employee-" + alex.id);
+  await page.getByRole("button", { name: /^Responsibilities/ }).click();
+  await expect(page.getByRole("heading", { name: "Responsibilities" })).toBeVisible();
+  const instagram = page.locator("section", { has: page.locator(".group-h", { hasText: "Instagram" }) });
+  await expect(instagram.locator(".duty-tile")).toHaveCount(8);
+  await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
+  await noHorizontalScroll(page);
+  // Two cards a row on a phone, more on a wide screen.
+  const [first, second] = await Promise.all([0, 1].map(i => instagram.locator(".duty-tile").nth(i).boundingBox()));
+  expect(Math.abs(first.y - second.y)).toBeLessThan(2);
+  const tap = await instagram.locator(".duty-tile").first().locator('[role="switch"]').boundingBox();
+  expect(tap.height).toBeGreaterThanOrEqual(28);
+  await capture(page, "responsibilities", testInfo);
+  await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-full.png`), fullPage: true });
+
+  // Every switch asks first; Cancel leaves it off.
+  const card = page.locator('.duty-tile[data-card="AICAFE:swipe-through-post"]');
+  await card.getByRole("switch").click();
+  const confirm = card.getByRole("alertdialog");
+  await expect(confirm).toContainText("Are you sure?");
+  await capture(page, "responsibilities-confirm", testInfo);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(card.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  await card.getByRole("switch").click();
+  await card.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
+  await expect(page.locator('.duty-tile.on[data-card="AICAFE:swipe-through-post"] [role="switch"]')).toHaveAttribute("aria-checked", "true");
+  await capture(page, "responsibilities-on", testInfo);
+
+  // Tapping a card shows how it works, in the employee's name, with a way to ask about it.
+  await page.locator('.duty-tile[data-card="AICAFE:swipe-through-post"] .duty-open').click();
+  await expect(page.getByRole("heading", { name: "Swipe-through photo post" })).toBeVisible();
+  await expect(page.locator(".duty-steps li")).toHaveCount(3);
+  await expect(page.locator(".duty-steps")).toContainText("Alex");
+  await expect(page.getByRole("button", { name: "Ask Alex about it" })).toBeVisible();
+  await capture(page, "responsibility-card", testInfo);
+  await page.getByRole("switch").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch off" }).click();
+  await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+
+  // Add your own starts off.
+  await page.goBack();
+  await page.getByRole("button", { name: "Your own", exact: true }).click();
+  await page.getByRole("button", { name: /Add your own/ }).click();
+  await capture(page, "responsibilities-add-own", testInfo);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
 });

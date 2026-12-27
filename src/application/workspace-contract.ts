@@ -71,6 +71,16 @@ export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type Responsibility = { id: string; label: string; summary: string };
 
+/** A card from AI Cafe's responsibilities library, as the owner reads it. The employee's instructions are never sent. */
+export type LibraryCardView = {
+  id: string; group: string; title: string; line: string; gives: string; shows: string;
+  start: "ready" | "sign-in" | "needs"; needs?: string; outcome: "guests" | "money" | "time" | "rules";
+  steps: [string, string, string]; active: boolean; changedAt: string | null;
+};
+/** A responsibility the owner wrote for an employee ("Add your own"). */
+export type OwnResponsibility = { id: string; title: string; instructions: string; active: boolean; changedAt: string };
+export type ResponsibilityLibrary = { cards: LibraryCardView[]; own: OwnResponsibility[] };
+
 /** The part of a café knowledge record the responsibility log reads. */
 export type ResponsibilityEntry = {
   id: string; revision: number; kind: string; status: string; lesson: string; concept_ids: string[];
@@ -244,4 +254,5 @@ export const workspaceEndpoints = {
   initialize: "/api/workforce/initialize",
   conversations: "/api/managed-conversations",
   employee: (id: string) => "/api/workforce/" + encodeURIComponent(id),
+  responsibilities: (id: string, cardId?: string) => "/api/workforce/" + encodeURIComponent(id) + "/responsibilities" + (cardId ? "/" + encodeURIComponent(cardId) : ""),
 } as const;

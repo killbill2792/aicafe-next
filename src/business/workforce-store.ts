@@ -54,6 +54,8 @@ export type Employee = {
 };
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
+/** One row of responsibility_switches: a library card's state, or an owner's own responsibility. */
+export type ResponsibilitySwitch = { card_id: string; active: boolean; title: string | null; instructions: string | null; changed_at: string };
 /** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
  * `paused` by the admin, this week's `limit` reached, or `open`, `until` a day when it has one. Prices are cents
  * a month. `used` is the percent of the week's limit that is spent. */
@@ -493,6 +495,42 @@ export class WorkforceStore {
       `select *, created_at::text || ':' || authority_version::text as row_version from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
        ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId, id],
+    )).rows[0];
+  }
+
+  /** The responsibilities switched on or written for one employee. No row means a library card is off. */
+  async responsibilitySwitches(businessId: string, employeeId: string, connection: Pool | PoolClient = this.pool) {
+    // Before the responsibility_switches migration is applied nothing can be on, so every employee works as before.
+    // A savepoint keeps that missing table from aborting a caller's transaction.
+    const inTransaction = connection !== this.pool;
+    if (inTransaction) await connection.query("savepoint responsibility_switches");
+    try {
+      const { rows } = await connection.query<ResponsibilitySwitch>(
+        `select card_id, active, title, instructions, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at from aicafe_workforce.responsibility_switches
+         where business_id = $1 and employee_id = $2 order by changed_at, card_id`,
+        [businessId, employeeId],
+      );
+      if (inTransaction) await connection.query("release savepoint responsibility_switches");
+      return rows;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "42P01") throw error;
+      if (inTransaction) await connection.query("rollback to savepoint responsibility_switches");
+      return [];
+    }
+  }
+
+  /** Switches one responsibility for an employee of this owner; an owner's own one also keeps its words. */
+  async switchResponsibility(owner: Owner, employeeId: string, change: { cardId: string; active: boolean; title?: string; instructions?: string },
+    connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<ResponsibilitySwitch>(
+      `insert into aicafe_workforce.responsibility_switches as s (business_id, employee_id, card_id, active, title, instructions, changed_by)
+       select e.business_id, e.id, $4, $5, $6, $7, $2 from aicafe_workforce.employees e
+       where e.business_id = $1 and e.authorized_by = $2 and e.id = $3 and e.state <> 'removed'
+       on conflict (business_id, employee_id, card_id) do update
+         set active = excluded.active, title = coalesce(excluded.title, s.title), instructions = coalesce(excluded.instructions, s.instructions),
+             changed_by = excluded.changed_by, changed_at = now()
+       returning card_id, active, title, instructions, to_char(s.changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at`,
+      [owner.businessId, owner.userId, employeeId, change.cardId, change.active, change.title ?? null, change.instructions ?? null],
     )).rows[0];
   }
 

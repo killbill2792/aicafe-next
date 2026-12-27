@@ -37213,6 +37213,213 @@
           "after": "ca1517ff1ef3cb64a9dcde1ab645ce412af4b5fd5754a0ca6fe96bb0d49635a8"
         }
       ]
+    },
+    {
+      "id": "responsibilities-library-20261227",
+      "title": "Responsibilities library: owner switches AI Cafe's per-employee cards on or off; a switched-on card's short instructions reach only its own employee",
+      "owner": "application",
+      "necessity": "The owner asked (project chat, Dec 27, 2026) for a library of responsibilities under each starter employee's Responsibilities, every card built and switched off, with a confirm on each switch, a tutorial on tapping a card, results, an Ask in chat, the owner's own responsibilities, and no change to existing prompts. Today responsibilities come only from cafe-programs.tsv, which professionalGuidance() appends to every employee's instructions, so there was no per-café, per-employee on/off and nowhere to keep it.",
+      "nativeAlternatives": [
+        {
+          "name": "Add the cards to skills/workforce/cafe-general-management/references/cafe-programs.tsv",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/main/skills/workforce/cafe-general-management/references/cafe-programs.tsv",
+          "result": "Not chosen: every program line goes into every employee's instructions for every café, which changes existing prompts (the owner said not to) and has no per-café switch."
+        },
+        {
+          "name": "Store switches in employees.objectives or agent metadata",
+          "reference": "https://platform.openai.com/docs/api-reference/agents",
+          "result": "Not chosen: objectives are the owner's role text and feed responsibility(); metadata on the managed agent is not the café's record and would need a provider call per switch."
+        },
+        {
+          "name": "A new aicafe_workforce.responsibility_switches table (the employees table's own pattern: RLS on, aicafe_workforce_app only, owner checked in the application)",
+          "reference": "https://supabase.com/docs/guides/database/postgres/row-level-security",
+          "result": "Adopted. One row per switched or owner-written card; no row means off. Until the migration is applied the read returns nothing (42P01 caught under a savepoint), so every employee works exactly as before and a switch answers 503."
+        }
+      ],
+      "ownership": "Application owns the library logic (workforce.ts: responsibilityLibrary, switchedOnResponsibilities, switchedOnInstructions, switchResponsibility; workforce-http.ts: GET/PATCH/POST /api/workforce/{id}/responsibilities). Business owns the table access (workforce-store.ts responsibilitySwitches, switchResponsibility, scoped by business_id and authorized_by). Card text lives in Git (lib/luna/workforce/responsibility-library.ts) beside the starter roster; the owner never receives a card's employee instructions. Presentation adds the Responsibilities screen (responsibilities.tsx, team.tsx) with existing café theme classes.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "sessionInstructions() appends one block only when a card is on, so with nothing on every employee's session instructions are byte-identical to before (proved for all five employees in the end-to-end check). AI Cafe programs, responsibility(), professionalGuidance(), routines and standing work are unchanged; a switch clears the employee's standing-revision cache so the next check renews standing work with the new instructions. The profile's inline list becomes one Responsibilities row leading to the new screen; existing program result pages keep their IDs and log.",
+      "authorization": "Owner in the project chat, Dec 27, 2026: \"Go ahead and build all of this, and don't turn on anything, just build the cards. I will test them individually.\" and \"Once clean review comes, merge.\" The database migration is applied only on the owner's separate yes.",
+      "evidence": [
+        {
+          "path": "dev/verification/responsibility-library.cjs",
+          "observation": "On the local test café (real app, PostgreSQL with every migration, Agents emulator; no OpenAI calls): all 45 cards show and start off with no instructions sent to the owner; each card switched on reached only its own employee's next session and, switched off, restored byte-identical instructions; all on at once each employee carried only its own; a card refused for another employee (404); an owner's own card starts off, reaches only its employee and goes quiet. 109 native sessions."
+        },
+        {
+          "path": "src/application/responsibility-library.test.ts",
+          "observation": "Unit checks: unique AICAFE IDs, groups, three steps without starter names or pronouns, 8 Instagram cards for Alex, nothing added while off, cross-employee switches ignored, own card in the owner's words."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Browser journey on desktop and iPhone 13: cards start off, two a row on a phone, confirm with Cancel, switch on and off, card tutorial with the employee's name, Add your own. Browsers can't be downloaded in the authoring environment, so this runs in CI."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "c7e10af54a43b967f8634b412e44071a39358ae1e30d46150ca342f359f3af6e",
+          "after": "15211eab1aee3f4bb96c460568ae7dfa4914f81f7afe8a8e8b83c136741fbf39"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "157f645f00fc12f3de1f26954da500df9e88c0a5d9992982c9d0aa67d5b13d7e",
+          "after": "cbcc064c5cbcc889c4f26f94d38697f75d4076d33e25af1d023adfcbc1d18f6d"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "4b3e839d3bccc9da5400cc245ee57a21c8a99b74679608ba184b14f9a5d3445a",
+          "after": "ec3683eab283911366127ca83457343363c52f809f0bf6ce419a17bba0593dde"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "bc2a724e2a5ee9705861bd1962afb92a3aea07f6d3680c5f86c12ee7debd1652",
+          "after": "9433e8a2a850ec9be0dc4f3c322d1322dfb0e771a6dc7f0b381003b08531d690"
+        },
+        {
+          "id": "artifact:dev/verification/responsibility-library.cjs",
+          "before": null,
+          "after": "66ea525892b33077b2007dc3157729531d51223b33eb2f1e22a077bccf2cb5be"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/responsibility-library.ts",
+          "before": null,
+          "after": "07e1a867c9a8923f8e7390d9ba97c63baca1a8469d97c1a420e2a18e6ec28ae8"
+        },
+        {
+          "id": "artifact:src/application/responsibility-library.test.ts",
+          "before": null,
+          "after": "1a93244bd3db20ce3596e200a564793e308f6beaa48c67c60b550a98517fb385"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "b97dec84d00b28717780773c68fb45491bf9f02b6772ae29b270c32123464cdf",
+          "after": "aeb2a1988ff367ac3de938cf2e93c5731681c373addbcee1232a0bd1e89e614b"
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "ceeb73423c10112388a76ad7abe2fe759788fe604daac14d43a07de28fdb4b71",
+          "after": "9b9078899403b790a54be6c5b801a650b51e891b23c41b5b91868aae0b251a78"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "5b173428ab508a1b0f9c09094fe60b4ac2b822f8fd3fc63a889869bceed3460a",
+          "after": "3dbc2df0c82a005077c085758ebde16fd1f3f711cba366ead2ed4168cf09f07c"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "18f7462e984ef75ce6405e1e1068397e37882af865d9b7152f407b3b0da8e5f0",
+          "after": "ad0be296bd51c183b8adc0ff4e2d57b83386fb3ddac4e2cfafddcdd9b8e586fc"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "c0097267712a445be1bcb2b663c83bbff7308deac3d4a68ba47f6ca944feed24",
+          "after": "bf32d50a71a3303a5bad495bdfef6277320c9a74ab07b9c549529a53d4bc7569"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d58e21c0b7bc83470187f25a825c44d30702a9b88e53e85add9b6a4f1730a9be",
+          "after": "6a259d8858292cf4a17e9098c2f4ca4a7a06df0a31a8dacc739224e4e19e782b"
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.test.ts",
+          "before": null,
+          "after": "0d938fcf1a50651e0386d7120fb7684bfd54da8994d0abab874566925a0dcdfa"
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": null,
+          "after": "ec067b9ff46a7c760f07e3ec62c4fcb3e66da6c22899f1a12023a37f1aaf4f38"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "57e9cd406f0622ead8883a1d678cd504b35e274bd3db2f3b5125f3f15cd30d80",
+          "after": "3f6121ad360dd217248617edaafbd56e2bce9360005f6a8a547497276adfadb4"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "f636a33aa60046b292f52a9983b2a1fdbf608f98b946df446d98d0005aafebe8",
+          "after": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96"
+        },
+        {
+          "id": "artifact:supabase/migrations/20270101000000_responsibility_switches.sql",
+          "before": null,
+          "after": "30d17eff0c3c5e43ef5b121856cf333d7a44bc1cf1e1bb64b76bc89354cf8e9f"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "9e9f4b13c913136ba28c2c036b8439dacc133fd48c684da5c499ea56203c807a",
+          "after": "a48e7ff6e3e2030ac6c9487c2b27ad0c44b621369c80c8be2fa8485cc77c330f"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "363126a81c96d661eb41a86bafcfcc7561ac8598c0a250381bac9bcbc41fd272",
+          "after": "5eccb7e1578974d3fd6102cb6203ab504fa16044912090c33133835819605e2b"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "c5817c9a4146f7448c3ec317904174e086d59d7710eb88a4b65a654606f43472",
+          "after": "658520700be3ff1ad152e0f38d36be5716007123d0a238981169d2f09a2b395c"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "a104df3915777f826e399937380a60de5818c7025e1fc1928eb272915165e39b",
+          "after": "662db3c69129fbd03b9fd380b716853e21ba1b9ff8980d391d3ee432f43436b6"
+        },
+        {
+          "id": "external-interface:presentation:vitest",
+          "before": "c1948217addaaffbd4efb8279296820351b6bccc66e0f4a35313b0de6040d17c",
+          "after": "f129c4a71349ea9b7b16c18cdf558bbaba605edf6601722f57ceb6d410c7b4b2"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "bbbeba8c624bdc4419f7568f757b16833a41fe2232ef62ca1cf815327edd4d2f",
+          "after": "15ac6b372f98b4fc157bcd1a6ebbc52408e1807e20e424345eb0bf045ceaa3fd"
+        },
+        {
+          "id": "ownership:application.identity",
+          "before": "4deb8c178ced7ae9d4d97e5ea5f9071bd44ce98de2333f67fc5f1a1823194d2f",
+          "after": "0fcb74e9847477d2e460c268d480e89f467611da7fadded80413325839f3c24c"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "7c56fca07d7a107c578fbaebd074cf812204bd8b227c315992589357f59ff6ce",
+          "after": "650042ab77361213a8f452ef58af24dc87c1de343328ec796767e811bb94701a"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "567610d3b1667b8ececd0d35f3914cd0332baa8109df0d92d97ef3dba10dcd37",
+          "after": "5f9451ca6be17ad93cd3d892da43593f506b3a528c9c3ccd0b9c384eb3571254"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "1fa7c29757bd7c7e556aa46fd93cdb9409892b65ef3a110f0e8b02a58571609d",
+          "after": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20270101000000_responsibility_switches.sql",
+          "before": null,
+          "after": "30d17eff0c3c5e43ef5b121856cf333d7a44bc1cf1e1bb64b76bc89354cf8e9f"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "a05ca03a9954fac3134f366b88e67e75a4d06f436cd38ef6555cf332284a8de3",
+          "after": "08f87de31653cfa0ed90e0ae4498fc70aff37a40a6914fbbc17092d795fbd808"
+        },
+        {
+          "id": "transport:src/presentation/team.tsx",
+          "before": "694b3467967746378aeeebd6b751eb871effffb98a67867685d341920317a407",
+          "after": "ea860c1160f9a3d9212529ca671bbb6b373268bcd74561ef7915a45ef0dc217c"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "0b9b0bf11d7584f90988ab15df7b3019d1beb3595555adf3f2fdc5988cc41cd4",
+          "after": "e40f441083610ecf8a43509c1fa0aaf8424a0dfce121cdb4ea2a8e5617789fb5"
+        }
+      ]
     }
   ]
 }

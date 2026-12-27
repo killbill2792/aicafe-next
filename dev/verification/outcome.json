@@ -1,67 +1,69 @@
 {
-  "goal": "Cut AI Cafe's Supabase traffic from the Toast connection by saving each café's Toast details for about 30 minutes, with a shared switched-off signal so a disconnect still takes effect quickly for every running copy, reusing AI Cafe's existing native capabilities and paths",
-  "base": "6df8dc204d96e79ce27732c6ea1651544373140a",
-  "prior": "6df8dc204d96e79ce27732c6ea1651544373140a",
-  "reason": "Supabase restricted the project on Dec 27, 2026 for exceeding the free plan's egress. The owner approved this plan on Dec 27 after asking that it reuse native capabilities and shared paths.",
-  "failure": "Every Toast read made about eight Supabase requests (location and configuration before, location, credential row twice, a budget claim, location and configuration after), and the location list two more. These led the 3.84M PostgREST requests since Nov 27.",
-  "preserve": "Employee and owner authorization are still checked before each tool call and before the answer is released. Toast keeps its token lease, refresh and invalidation in Supabase. A rotated or disconnected connection never serves data once the change is seen; Toast refusing the client stops it at once everywhere. Only ciphertext is saved. No POS data is copied.",
-  "retirement": "The per-read Supabase location, credential and toast_claim_client_budget reads are gone, along with the unused sourceConfiguration export. The budget RPC is called only to record a block Toast reported.",
-  "measure": "After deployment and once Supabase lifts the restriction, pg_stat_statements calls for toast_location_mappings, toast_api_credentials and toast_claim_client_budget grow by about one pair per café every 30 minutes plus two per minute from the lifecycle check, instead of about eight per Toast read; a test disconnect stops Toast reads within about a minute.",
+  "goal": "Under each employee's Responsibilities, show what the employee does now and a library of more responsibilities the owner can switch on or off (every card built and off, grouped in owner words, Instagram post types for Alex, Add your own), each switch asked first, without changing existing prompts",
+  "base": "ae6467e1ffcf316c2d4de2f5c88d2bc2a95083f0",
+  "prior": "ae6467e1ffcf316c2d4de2f5c88d2bc2a95083f0",
+  "reason": "The owner asked on Dec 27, 2026 for owners to choose how each employee works, from cards researched for cafés, instead of one fixed set of jobs for every café.",
+  "failure": "Responsibilities were a fixed list from cafe-programs.tsv, sent to every employee of every café; an owner could not switch a responsibility on or off, add their own, or see how one works.",
+  "preserve": "With nothing switched on, every employee's instructions are byte-identical to before. AI Cafe programs, routines and standing work run as they do; a switch moves only that employee's standing work to a successor carrying the change. The owner never receives an employee's instructions. Before the migration is applied the app works as before and a switch says it isn't set up yet.",
+  "retirement": "The inline responsibilities list on the profile is replaced by one Responsibilities row; program result pages keep their IDs, routes and log.",
+  "measure": "After merge and the migration, an owner switching a card on sees it under Doing now and its results in the café knowledge log under the card's ID; with nothing on, sessions are unchanged.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Repeated Toast reads and their before/after checks, on any instance, use the saved connection and make no Supabase table read until it expires or changes.",
-      "negative": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client detects rotated credentials and a revoked resource scope without provider traffic",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache reads Supabase once and serves later reads and checks from the saved connection"
-    },
-    "connector": {
-      "expected": "Toast's own 429 or low remaining count blocks every instance until the time Toast gave, without a Supabase call on each read.",
-      "negative": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client keeps the vendor cooldown on the live connection that was rate limited",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache shares a Toast rate-limit block with every instance without asking Supabase on each read"
-    },
-    "existing-records": {
-      "expected": "The existing credential and location rows, including rows with missing optional columns, are read and saved unchanged; a removed location or deleted row stops reads.",
-      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache stops reads when a verified location is removed or the credential row is deleted",
-      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
+      "expected": "A switched-on card reaches only its own employee's sessions, and switched off the employee is sent exactly what it was sent before.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library gives a switched-on card only to the employee it belongs to",
+      "positive": "src/application/responsibility-library.test.ts::responsibilities library adds nothing to an employee's instructions while nothing is on"
     },
     "owner": {
-      "expected": "A disconnect in Supabase stops Toast reads on every instance at the next every-minute lifecycle check, including a read already with Toast.",
-      "negative": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache stops every instance after a disconnect at the next lifecycle check"
+      "expected": "The owner sees every card off, in owner groups with steps in the employee's current name, and never the employee's instructions.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library starts every card off and never shows the owner the employee's instructions",
+      "positive": "src/presentation/responsibilities.test.ts::the Responsibilities screen keeps each employee's cards in owner groups, in the library's order"
+    },
+    "existing-records": {
+      "expected": "A live database without the new table reads no switches inside a transaction and still reports any other failure.",
+      "negative": "src/application/responsibility-library.test.ts::before the responsibilities table exists reads no switches inside a transaction, so every employee is sent what it was sent before",
+      "positive": "src/application/responsibility-library.test.ts::before the responsibilities table exists still reports any other database failure"
     },
     "recovery": {
-      "expected": "Toast refusing the client or a token, or a rotation seen during a refresh, drops the saved connection everywhere so no instance keeps using it.",
-      "negative": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client stops a live read when the connection rotates during a vendor rejection",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache forgets the saved connection everywhere when Toast refuses the client"
+      "expected": "An owner's own responsibility keeps its words, starts off and goes quiet when off.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library carries the owner's own responsibility in their words while it's on",
+      "positive": "src/presentation/responsibilities.test.ts::the Responsibilities screen writes a card's steps with the employee's current name"
     },
     "verification": {
-      "expected": "Tests count Supabase table reads and fail when every read goes to Supabase; a token refresh or cooldown alone does not expire the saved connection.",
-      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache keeps the saved connection when only the token or a cooldown changes",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache reads Supabase once and serves later reads and checks from the saved connection"
+      "expected": "Every library card has a unique ID, a group, three steps without starter names or pronouns and short instructions; the screen states what each card waits for.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library gives every starter employee cards, each with a unique AICAFE ID, owner group, three steps and short instructions",
+      "positive": "src/presentation/responsibilities.test.ts::the Responsibilities screen says in plain words what a card waits for"
+    },
+    "connector": {
+      "unaffected": "Connections works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "conversation": {
-      "unaffected": "Conversations works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how messages are shown."
+      "unaffected": "Conversations works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "coworker": {
-      "unaffected": "Messages between colleagues works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how they are delivered."
+      "unaffected": "Messages between colleagues works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "deadlines": {
-      "unaffected": "Deadlines works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how they are tracked."
+      "unaffected": "Deadlines works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "knowledge": {
-      "unaffected": "Café knowledge works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how knowledge is saved."
+      "unaffected": "Café knowledge works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "meetings": {
-      "unaffected": "Meetings works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how meetings run."
+      "expected": "A meeting turn carries the employee's switched-on responsibilities after its role, and exactly the words of before when none is on.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library gives a meeting turn the same switched-on responsibilities, and the exact words of before when none is on",
+      "positive": "src/application/meeting.test.ts::keeps earlier meeting quotes in native history and the current request in its own item"
     },
     "routines": {
-      "unaffected": "Routines works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how routines run."
+      "expected": "Standing work that already ran today moves to a successor with the new instructions when the owner switches a responsibility after it started; otherwise the day's session stays.",
+      "negative": "src/application/workforce-reliability.test.ts::moves standing work that already ran today to a successor when the owner switched a responsibility after it started",
+      "positive": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day"
     },
     "staff": {
-      "unaffected": "Messages with staff works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how staff messages work."
+      "unaffected": "Messages with staff works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "zero-staff": {
-      "unaffected": "A café with no staff works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how such a café works."
+      "unaffected": "A café with no staff works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     }
   }
 }
