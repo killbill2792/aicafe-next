@@ -4348,13 +4348,14 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   // Every switch asks first; Cancel leaves it off.
   const card = page.locator('.duty-tile[data-card="AICAFE:swipe-through-post"]');
   await card.getByRole("switch").click();
-  const confirm = card.getByRole("alertdialog");
+  const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Are you sure?");
+  await expect(confirm.getByRole("button", { name: "Switch on" })).toBeInViewport();
   await capture(page, "responsibilities-confirm", testInfo);
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(card.getByRole("switch")).toHaveAttribute("aria-checked", "false");
   await card.getByRole("switch").click();
-  await card.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
   await expect(page.locator('.duty-tile.on[data-card="AICAFE:swipe-through-post"] [role="switch"]')).toHaveAttribute("aria-checked", "true");
   await capture(page, "responsibilities-on", testInfo);
 
@@ -4382,7 +4383,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await page.goto(url() + "/#employee-" + alex.id + "/responsibilities");
   await page.reload();
   await page.locator(`.duty-tile[data-card="${on}"]`).getByRole("switch").click();
-  await page.locator(`.duty-tile[data-card="${on}"]`).getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
   await expect(page.locator(`.duty-tile.on[data-card="${on}"] [role="switch"]`)).toHaveAttribute("aria-checked", "true");
   const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const result = "Tuesday 2 to 3 PM had 6 checks. A $1 off pastry with any drink brought 4 more in week one, and cost $9.";

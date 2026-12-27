@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { Icon } from "./icons";
 
@@ -28,12 +29,20 @@ export function grouped<T extends { group: string }>(cards: T[]) {
 type Latest = (id: string) => { day: string; results: ResponsibilityEntry[] } | undefined;
 type Switch = (card: { id: string; title: string }, active: boolean) => Promise<void>;
 
-/** Asks before any switch, in place, beside the card it changes. */
+/** The employee's own colour, carried to the sheet that sits outside the profile. */
+const accent = () => {
+  const profile = typeof document === "undefined" ? null : document.querySelector(".mgmt");
+  const emp = profile ? getComputedStyle(profile).getPropertyValue("--emp").trim() : "";
+  return (emp ? { "--emp": emp } : {}) as React.CSSProperties;
+};
+
+/** Asks before any switch, in a sheet over the page. */
 function Confirm({ title, on, name, onYes, onNo, busy }: { title: string; on: boolean; name: string; onYes: () => void; onNo: () => void; busy: boolean }) {
-  return (
+  // On the page itself, so no scrolling or animated container can move it out of view.
+  return createPortal(
     <>
       <div className="scrim duty-scrim" onClick={busy ? undefined : onNo} />
-      <div className="duty-sheet" role="alertdialog" aria-modal="true" aria-label={`Switch ${on ? "on" : "off"} ${title}`}>
+      <div className="duty-sheet" role="alertdialog" aria-modal="true" aria-label={`Switch ${on ? "on" : "off"} ${title}`} style={accent()}>
         <b>Are you sure?</b>
         <p>{on ? `${name} starts "${title}" from the next time ${name} works.` : `${name} stops "${title}". Its results so far stay here.`}</p>
         <div className="btnrow">
@@ -41,7 +50,8 @@ function Confirm({ title, on, name, onYes, onNo, busy }: { title: string; on: bo
           <button className="btn ghost" disabled={busy} onClick={onNo}>Cancel</button>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
