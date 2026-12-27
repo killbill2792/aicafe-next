@@ -37590,11 +37590,6 @@
           "after": "6821d43ff9b62ca1cb310df2699f43e1fa5620158dadefffca236b3f73021df9"
         },
         {
-          "id": "artifact:src/presentation/responsibilities.test.ts",
-          "before": "292a006fd91b6bdd89e173657379a6e951ec5049d70cb250703e2491d411783f",
-          "after": "1640a621f7f1104c4be74c6ac594ad1c662110c89532a6350e84e48ee4d0b652"
-        },
-        {
           "id": "artifact:src/presentation/responsibilities.tsx",
           "before": "b796d94ee9d74fc534e05571de887016e7c0e2f5ec39da8bc8a0c0942233a9e3",
           "after": "782516764a19ba8e308fc269291e20317ba581ea0356d4b533f9d1730b85389b"

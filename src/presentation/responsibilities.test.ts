@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { grouped, startLabel, withName } from "./responsibilities";
 
-
 describe("the Responsibilities screen", () => {
   it("keeps each employee's cards in owner groups, in the library's order", () => {
     const cards = [{ id: "a", group: "Google" }, { id: "b", group: "Instagram" }, { id: "c", group: "Google" }];
