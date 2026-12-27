@@ -37555,11 +37555,6 @@
       ],
       "changes": [
         {
-          "id": "artifact:.github/workflows/responsibility-screens.yml",
-          "before": null,
-          "after": "76791f7e5f9a7e6c3d20b7fbd8fe19bd2189918890160c3f4339d22422760b54"
-        },
-        {
           "id": "artifact:dev/verification/outcome.json",
           "before": "2916485d3c1ac2fd0bd22ff94e1c093e13f3bfe95208c1e3a8c695768e9870aa",
           "after": "22257d10adb484b1a418380b747012adb5cd61550d329fe7dde86235fc597ccc"
@@ -37587,12 +37582,12 @@
         {
           "id": "artifact:src/presentation/card-pictures.tsx",
           "before": null,
-          "after": "1fa86082dc8c9b3ce4e5d262607bbc2cbe55b84859e3ff6d2a1474fcf4e65a70"
+          "after": "c516a92fb00f162ebf3f72e3dbf05f120e53989f9bdd945d063cad80477f4353"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "e625a4be7169727baaca6dbaae810d1efcfa0695bacc1bbbb06352af3018c316",
-          "after": "8597cc199ed8c717a3d7bdb6f06d2841b9a86be5d6628a1eb6d6b187200dc0be"
+          "after": "6821d43ff9b62ca1cb310df2699f43e1fa5620158dadefffca236b3f73021df9"
         },
         {
           "id": "artifact:src/presentation/responsibilities.test.ts",
@@ -37615,14 +37610,9 @@
           "after": "b222287fdefe242e6866f4ee09f1a0618b827a6e2324c59e0c98033431debc33"
         },
         {
-          "id": "service-or-data-config:.github/workflows/responsibility-screens.yml",
-          "before": null,
-          "after": "76791f7e5f9a7e6c3d20b7fbd8fe19bd2189918890160c3f4339d22422760b54"
-        },
-        {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "024c47ab9f2e0c22736b0459b489bd1c498e35b33ee10e64a971b47b5d1bb7b6",
-          "after": "e097a3dcd01cc1838ca066e29314a223d33d26b5a3751c8f4b19946d652231b8"
+          "after": "7ac02f2ee3c6b760be7900136bcb17c308695410d190d5f3ad7d3120c3efcc8b"
         }
       ]
     }
