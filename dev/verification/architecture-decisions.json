@@ -37610,6 +37610,36 @@
           "after": "61cf50359d44555025b59755b46442be4e115a4d818179db87f37833f639aedb"
         }
       ]
+    },
+    {
+      "id": "toast-check-reads-access-columns-20261227",
+      "title": "The Toast lifecycle check reads only the credential columns that grant access",
+      "disposition": "non-material",
+      "owner": "integration",
+      "rationale": "One select list in reconcileSavedToastConnections (pos/toast/client.ts) narrows from the whole credential row to the columns the fingerprint already compares. The token and cooldown columns were read and ignored; they are about 2.5 KB of the 2.8 KB read each minute. No dependency, authority, schedule, route, table or public contract changes, and decision toast-saved-connection-runtime-cache-20261227 is unchanged in behavior.",
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/client.test.ts",
+          "observation": "The check's credential read names the access columns and none of bearer_token_enc, bearer_expires_at or retry_after; the existing tests still show a disconnect, location change and deleted row expire the saved connection and a token change does not."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "22257d10adb484b1a418380b747012adb5cd61550d329fe7dde86235fc597ccc",
+          "after": "fe08756e09f572832bdd1adec3c81de6f0e4bd542a1aa6ebc7f6b650b8639ce4"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "e9c6dfc53dc90b2c81578eefcc11f5bbf5281e5dea29c506dc32783701a874dc",
+          "after": "5074c37176cbc64b0ebf74ef6e1ef3956a3fd413cf4b9ccea2f7fea87a663d1a"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "9cedc3d667d6f6fbdb0c345970df8c035b719449688c4543dda41b990c279183",
+          "after": "9bf9789968cd74283eba1f2659643712491b6b0798ade9cac693e18cda712aa6"
+        }
+      ]
     }
   ]
 }

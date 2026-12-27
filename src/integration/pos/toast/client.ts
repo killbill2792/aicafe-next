@@ -134,6 +134,8 @@ const inflight=new Map<string,Promise<string>>();
 /** The café's connection as Supabase holds it: the credential row (ciphertext only) and its location rows. */
 const credentialColumns="api_origin,client_id,client_secret_enc,configuration_version,bearer_token_enc,bearer_expires_at,retry_after,scopes_available";
 const locationColumns="restaurant_guid,verified_at,toast_time_zone,closeout_hour";
+/** The credential columns that grant access, the only ones the lifecycle check reads. */
+const fingerprintColumns="api_origin,client_id,client_secret_enc,configuration_version,scopes_available";
 const missing=<T extends z.ZodType>(schema:T)=>schema.nullish().transform(value=>value??null);
 const savedLocation=z.object({restaurant_guid:z.string(),verified_at:missing(z.string()),
   toast_time_zone:missing(z.string()),closeout_hour:missing(z.number())});
@@ -475,7 +477,8 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
  * in its own region. Without its previous record (first run or eviction) it expires every café. */
 export async function reconcileSavedToastConnections(db:SupabaseClient,cache:ToastConnectionCache=sharedCache()) {
   const [credentials,locations]=await Promise.all([
-    db.from("toast_api_credentials").select("business_id,state,"+credentialColumns),
+    // Only what the fingerprint compares: the token and cooldown columns are most of the row's bytes.
+    db.from("toast_api_credentials").select("business_id,state,"+fingerprintColumns),
     db.from("toast_location_mappings").select("business_id,"+locationColumns),
   ]);
   if(credentials.error||locations.error)throw new ToastApiError("unavailable");

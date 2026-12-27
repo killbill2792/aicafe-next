@@ -64,6 +64,7 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
     toast_time_zone:"America/Los_Angeles",closeout_hour:4}));
   let logins=0;let responses=0;let credentialReads=0;let tableReads=0;let deleted=false;
   let hold:Promise<void>=Promise.resolve();
+  const selected:string[]=[];
   const thenable=(data:unknown)=>({maybeSingle:async()=>({data,error:null}),
     then:(ok:(v:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(ok)});
   const credential=()=>{
@@ -72,8 +73,9 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
   };
   const db={
     from:(table:string)=>({
-      select:()=>{
+      select:(columns:string)=>{
         tableReads++;
+        selected.push(table+":"+columns);
         const all=table==="toast_api_credentials"
           ?(deleted?[]:[{business_id:businessId,...row}]):locations.map(l=>({business_id:businessId,...l}));
         return {...thenable(all),
@@ -116,7 +118,7 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
     if(url.includes("/authentication/")){logins++;return new Response(JSON.stringify({token:{accessToken:"access",expiresIn:3600}}),{status:200});}
     responses++;return new Response(JSON.stringify([{guid:"x"}]),{status:200});
   }));
-  return {db,credentials:row,locations,remove:()=>{deleted=true;},
+  return {db,credentials:row,locations,selected,remove:()=>{deleted=true;},
     holdReads:()=>{let release!:()=>void;hold=new Promise<void>(resolve=>{release=resolve;});return ()=>{hold=Promise.resolve();release();};},
     counts:()=>({logins,responses}),tableReads:()=>tableReads};
 }
@@ -432,6 +434,14 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
     const reads=tableReads();
     await client.assertSourceAccess(guid,"labor");
     expect(tableReads()).toBe(reads+2);
+  });
+  it("lets the lifecycle check read only the columns that grant access",async()=>{
+    const {db,selected}=fakeDB();
+    await reconcileSavedToastConnections(db);
+    const read=selected.find(entry=>entry.startsWith("toast_api_credentials:"))!;
+    expect(read).toContain("client_secret_enc");
+    expect(read).toContain("configuration_version");
+    for(const column of ["bearer_token_enc","bearer_expires_at","retry_after"])expect(read).not.toContain(column);
   });
   it("shares a Toast rate-limit block with every instance without asking Supabase on each read",async()=>{
     const {db}=fakeDB();
