@@ -37508,6 +37508,123 @@
           "after": "024c47ab9f2e0c22736b0459b489bd1c498e35b33ee10e64a971b47b5d1bb7b6"
         }
       ]
+    },
+    {
+      "id": "responsibilities-pictures-20261227",
+      "title": "Responsibilities: an example picture on every card, loyalty off the page, each job shown once",
+      "owner": "application",
+      "necessity": "After the review fixes merged (PR #200, decision responsibilities-library-review-20261227), the owner's agreed design (project chat, Dec 27, 2026) still lacked an example picture on each card and a thumbnail on active ones; Alex's page still showed the dropped loyalty card; and the included review replies job showed beside the library's Google review card, the same job twice.",
+      "nativeAlternatives": [
+        {
+          "name": "lucide-react glyphs inside inline SVG (installed, used by icons.tsx)",
+          "reference": "https://lucide.dev/guide/packages/lucide-react",
+          "result": "Adopted: no new dependency, follows light and dark themes and the employee's colour."
+        },
+        {
+          "name": "Generated or stock photos",
+          "reference": "https://vercel.com/docs/ai-gateway",
+          "result": "Not chosen: paid image calls, and a photo could pass for the café's own; the owner asked for nothing that does."
+        },
+        {
+          "name": "Remove loyalty and review replies from cafe-programs.tsv",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/main/skills/workforce/cafe-general-management/references/cafe-programs.tsv",
+          "result": "Not chosen: that file is in every employee's instructions, and the owner said not to change existing prompts."
+        }
+      ],
+      "ownership": "Presentation owns the pictures (card-pictures.tsx: one SVG drawing per responsibility from installed lucide-react glyphs and theme colours, marked Example; responsibilities.tsx; system.css). Library data owns which included jobs the page leaves out (hiddenPrograms in lib/luna/workforce/responsibility-library.ts), read only by the display helper responsibilities() in workforce.ts.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "Display only. professionalGuidance(), cafe-programs.tsv, sessionInstructions() and every employee's instructions are unchanged, so loyalty and review replies stay in the employees' instructions exactly as before; only the owner's Responsibilities page leaves them out. Results carry no picture today, so an active card's thumbnail is its example picture.",
+      "authorization": "Owner in the project chat, Dec 27, 2026: \"Go ahead and build all of this, and don't turn on anything, just build the cards. I will test them individually.\" and \"Once clean review comes, merge.\" The database migration is applied only on the owner's separate yes.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "For all five employees on the test café, every included and library card shows its own example picture, and loyalty and review replies are absent."
+        },
+        {
+          "path": "src/application/responsibility-library.test.ts",
+          "observation": "Alex's page shows Instagram, catering and win-back, and neither loyalty nor review replies; the Google review card exists for him."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Desktop and iPhone 13 pictures for all five employees from the test café, reviewed by eye."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/responsibility-screens.yml",
+          "before": null,
+          "after": "76791f7e5f9a7e6c3d20b7fbd8fe19bd2189918890160c3f4339d22422760b54"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "2916485d3c1ac2fd0bd22ff94e1c093e13f3bfe95208c1e3a8c695768e9870aa",
+          "after": "22257d10adb484b1a418380b747012adb5cd61550d329fe7dde86235fc597ccc"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "fbf476e04b124f10c9469aa574ea21d3b53b8a1002caf20cd16393858583b737",
+          "after": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/responsibility-library.ts",
+          "before": "05d525cc0fb0f00dd62d82ce1ad76827004dc8c18b252d2ef8daa4662b572ece",
+          "after": "de130453babda6d0822614107390f14e8173dd24c4c87ba997a1e8334be5a960"
+        },
+        {
+          "id": "artifact:src/application/responsibility-library.test.ts",
+          "before": "5d1c2b26827e1bdfb3fb348a5f91d6b1fd0f6502271b5a66d914e24fcbbab6f2",
+          "after": "32be5d61f09c5e9b3e0a7254f184881609f21d4bada5ee4a9dc8d835725011a1"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "d8ea0128a862055437b8bf382df47c0d2462dfc3a599f3afb936e790d07d77e1",
+          "after": "bc63c27fa95380de81a10e3f8626abe9de309692d59bda4b9d38f222c3ad14f0"
+        },
+        {
+          "id": "artifact:src/presentation/card-pictures.tsx",
+          "before": null,
+          "after": "1fa86082dc8c9b3ce4e5d262607bbc2cbe55b84859e3ff6d2a1474fcf4e65a70"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "e625a4be7169727baaca6dbaae810d1efcfa0695bacc1bbbb06352af3018c316",
+          "after": "8597cc199ed8c717a3d7bdb6f06d2841b9a86be5d6628a1eb6d6b187200dc0be"
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.test.ts",
+          "before": "292a006fd91b6bdd89e173657379a6e951ec5049d70cb250703e2491d411783f",
+          "after": "1640a621f7f1104c4be74c6ac594ad1c662110c89532a6350e84e48ee4d0b652"
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": "b796d94ee9d74fc534e05571de887016e7c0e2f5ec39da8bc8a0c0942233a9e3",
+          "after": "782516764a19ba8e308fc269291e20317ba581ea0356d4b533f9d1730b85389b"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "f5efd820c0d12ec4c653742526eb1b4ff75dc4946c945f437148e89c61ec31e8",
+          "after": "c264fa5d5674c5eddefae149501399bae68d5ee59f5563b4940cd29d91f96a55"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "662db3c69129fbd03b9fd380b716853e21ba1b9ff8980d391d3ee432f43436b6",
+          "after": "b222287fdefe242e6866f4ee09f1a0618b827a6e2324c59e0c98033431debc33"
+        },
+        {
+          "id": "service-or-data-config:.github/workflows/responsibility-screens.yml",
+          "before": null,
+          "after": "76791f7e5f9a7e6c3d20b7fbd8fe19bd2189918890160c3f4339d22422760b54"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "024c47ab9f2e0c22736b0459b489bd1c498e35b33ee10e64a971b47b5d1bb7b6",
+          "after": "e097a3dcd01cc1838ca066e29314a223d33d26b5a3751c8f4b19946d652231b8"
+        }
+      ]
     }
   ]
 }

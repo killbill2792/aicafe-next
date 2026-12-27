@@ -81,9 +81,6 @@ const pictures: Record<string, Picture> = {
 };
 const ownPicture: Picture = { kind: "checklist", glyph: SquarePen };
 
-/** Whether a responsibility has its own example picture. */
-export const hasPicture = (id: string) => id in pictures;
-
 const tint = (amount: number) => ({ fill: `color-mix(in oklab, var(--emp) ${amount}%, var(--surface))` });
 const box = { fill: "var(--surface)", stroke: "var(--line-strong)", strokeWidth: 1 };
 const bar = { fill: "var(--line-strong)" };
@@ -229,7 +226,7 @@ function draw({ kind, glyph, text }: Picture): ReactNode {
 /** The example picture for a responsibility, marked as an example so it never reads as the café's own result. */
 export function CardPicture({ id, large }: { id: string; large?: boolean }) {
   return (
-    <span className={"duty-pic" + (large ? " large" : "")}>
+    <span className={"duty-pic" + (large ? " large" : "")} data-picture={id in pictures ? "example" : "own"}>
       <svg viewBox="0 0 160 100" aria-hidden focusable="false">{draw(pictures[id] ?? ownPicture)}</svg>
       <span className="duty-pic-tag">Example</span>
     </span>

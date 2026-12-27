@@ -4415,9 +4415,17 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
     await expect(page.getByRole("heading", { name: "Responsibilities" })).toBeVisible();
     await expect(page.locator(".duty-tile").first()).toBeVisible();
     await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
+    // Every card, included or from the library, shows its own example picture; only the owner's own use the plain one.
+    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]');
+    expect(await tiles.count()).toBeGreaterThan(5);
+    expect(await tiles.locator(".duty-pic").count()).toBe(await tiles.count());
+    await expect(tiles.locator('.duty-pic[data-picture="own"]')).toHaveCount(0);
+    // Dropped loyalty and the doubled review replies job stay off the page.
+    await expect(page.locator('[data-card="AICAFE:loyalty"], [data-card="AICAFE:reviews"]')).toHaveCount(0);
+    if (name === "Alex") await expect(page.locator('[data-card="AICAFE:google-review-replies"]')).toHaveCount(1);
     await noHorizontalScroll(page);
     // The page scrolls inside the app, so take it a screen at a time.
-    for (let part = 1; part <= 4; part++) {
+    for (let part = 1; part <= 8; part++) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-${name.toLowerCase()}-${part}.png`) });
       const more = await page.evaluate(() => { const el = document.querySelector(".scroll"); if (!el || el.scrollTop + el.clientHeight >= el.scrollHeight - 2) return false; el.scrollBy(0, el.clientHeight - 80); return true; });

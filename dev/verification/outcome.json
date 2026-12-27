@@ -1,18 +1,18 @@
 {
-  "goal": "Test the Responsibilities library without the live app or Supabase: pictures of every employee's page on phone and desktop from the test café, every card worked through as its employee on made-up data, and the weak card lines and screen problems fixed",
-  "base": "c7a2beeaacaba1d15d54a98b2456850e9d287a2b",
-  "prior": "c7a2beeaacaba1d15d54a98b2456850e9d287a2b",
-  "reason": "The owner asked on Dec 27, 2026 for testing that does not depend on the live app, with pictures and the work itself judged, after the library was merged.",
-  "failure": "The pictures showed the confirm question pushed off screen and breaking the card rows, and tags wrapping on a phone. Working the cards through found a wrong tip-credit rate ($7.25 instead of $5.15), a guest message sent without the owner's yes, a Story due by 7 AM that also needed a yes, a job post with no yes, and weekly cards with no way to come back each week.",
-  "preserve": "Every card still starts off; with nothing on, every employee's instructions are byte-identical to before; existing prompts are unchanged.",
-  "retirement": "The in-card confirm banner is replaced by a sheet over the page; the long tag labels are replaced by short ones.",
-  "measure": "Owners see the question above the page on phone and desktop and two cards a row on a phone; a switched-on weekly card sets up its routine on the owner's yes.",
+  "goal": "Finish the agreed Responsibilities page: an example picture on every card and a thumbnail on active ones, the dropped loyalty card off the page, and each job shown once, without changing any employee's instructions",
+  "base": "df7c984d760fbd3dad0fef0de0aaacb13ee7b0c5",
+  "prior": "df7c984d760fbd3dad0fef0de0aaacb13ee7b0c5",
+  "reason": "On Dec 27, 2026 the test café pictures showed the cards as text only, though the owner's agreed design had a picture on each; loyalty, which the owner dropped, still showed under Alex; and review replies showed twice.",
+  "failure": "Cards were text only, Alex's Doing now listed Loyalty card, and Review replies sat beside Reply to Google reviews.",
+  "preserve": "Every card still starts off; every employee's instructions are byte-identical; cafe-programs.tsv and professionalGuidance() are unchanged; two cards a row on a phone.",
+  "retirement": "Text-only tiles are replaced by tiles with an example picture; the loyalty and review replies tiles leave the page only.",
+  "measure": "Owners see what each card gives at a glance, see no dropped or doubled jobs, and still read two cards a row on a phone.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A switched-on card's lines ask before anything goes out and set up regular work with a routine request; the tip credit uses $5.15 an hour.",
-      "negative": "src/application/responsibility-library.test.ts::responsibilities library tells a switched-on employee to set up regular work with a routine request, and keeps each card's ask-first lines",
-      "positive": "src/application/responsibility-library.test.ts::responsibilities library works the tip tax credit from tips above $5.15 an hour, the rate the credit uses"
+      "expected": "The owner's page leaves out loyalty and review replies, and shows Reply to Google reviews once, while every employee's instructions keep both exactly as before. The browser journey checks every card's example picture for all five employees.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library keeps loyalty and review replies in every employee's instructions while the page leaves them out",
+      "positive": "src/application/responsibility-library.test.ts::responsibilities library shows the owner each job once: no dropped loyalty card, and review replies only as the Google card"
     },
     "owner": {
       "expected": "The owner sees every card off, in owner groups with steps in the employee's current name, and never the employee's instructions.",

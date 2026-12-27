@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hiddenPrograms, libraryCards } from "../../lib/luna/workforce/responsibility-library";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
-import { meetingInstructions, ownResponsibilityId, responsibilities, responsibilityLibrary, starterId, switchedOnInstructions, switchedOnResponsibilities } from "./workforce";
+import { meetingInstructions, ownResponsibilityId, professionalGuidance, programs, responsibilities, responsibilityLibrary, starterId, switchedOnInstructions, switchedOnResponsibilities } from "./workforce";
 import { WorkforceStore, type ResponsibilitySwitch } from "../business/workforce-store";
 
 const owner = { businessId: "11111111-1111-4111-8111-111111111111", userId: "22222222-2222-4222-8222-222222222222" };
@@ -79,6 +79,11 @@ describe("responsibilities library", () => {
     expect(alex.map(r => r.id)).not.toContain("AICAFE:reviews");
     expect(alex.map(r => r.id)).toEqual(expect.arrayContaining(["AICAFE:instagram", "AICAFE:catering", "AICAFE:win-back"]));
     expect(libraryCards.some(c => c.id === hiddenPrograms["AICAFE:reviews"] && c.employee === "growth")).toBe(true);
+  });
+
+  it("keeps loyalty and review replies in every employee's instructions while the page leaves them out", () => {
+    expect(programs().map(p => p.concept_id)).toEqual(expect.arrayContaining(Object.keys(hiddenPrograms)));
+    for (const id of Object.keys(hiddenPrograms)) expect(professionalGuidance()).toContain(id);
   });
 
   it("carries the owner's own responsibility in their words while it's on", () => {
