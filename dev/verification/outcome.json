@@ -1,18 +1,18 @@
 {
-  "goal": "Under each employee's Responsibilities, show what the employee does now and a library of more responsibilities the owner can switch on or off (every card built and off, grouped in owner words, Instagram post types for Alex, Add your own), each switch asked first, without changing existing prompts",
-  "base": "ae6467e1ffcf316c2d4de2f5c88d2bc2a95083f0",
-  "prior": "ae6467e1ffcf316c2d4de2f5c88d2bc2a95083f0",
-  "reason": "The owner asked on Dec 27, 2026 for owners to choose how each employee works, from cards researched for cafés, instead of one fixed set of jobs for every café.",
-  "failure": "Responsibilities were a fixed list from cafe-programs.tsv, sent to every employee of every café; an owner could not switch a responsibility on or off, add their own, or see how one works.",
-  "preserve": "With nothing switched on, every employee's instructions are byte-identical to before. AI Cafe programs, routines and standing work run as they do; a switch moves only that employee's standing work to a successor carrying the change. The owner never receives an employee's instructions. Before the migration is applied the app works as before and a switch says it isn't set up yet.",
-  "retirement": "The inline responsibilities list on the profile is replaced by one Responsibilities row; program result pages keep their IDs, routes and log.",
-  "measure": "After merge and the migration, an owner switching a card on sees it under Doing now and its results in the café knowledge log under the card's ID; with nothing on, sessions are unchanged.",
+  "goal": "Test the Responsibilities library without the live app or Supabase: pictures of every employee's page on phone and desktop from the test café, every card worked through as its employee on made-up data, and the weak card lines and screen problems fixed",
+  "base": "c7a2beeaacaba1d15d54a98b2456850e9d287a2b",
+  "prior": "c7a2beeaacaba1d15d54a98b2456850e9d287a2b",
+  "reason": "The owner asked on Dec 27, 2026 for testing that does not depend on the live app, with pictures and the work itself judged, after the library was merged.",
+  "failure": "The pictures showed the confirm question pushed off screen and breaking the card rows, and tags wrapping on a phone. Working the cards through found a wrong tip-credit rate ($7.25 instead of $5.15), a guest message sent without the owner's yes, a Story due by 7 AM that also needed a yes, a job post with no yes, and weekly cards with no way to come back each week.",
+  "preserve": "Every card still starts off; with nothing on, every employee's instructions are byte-identical to before; existing prompts are unchanged.",
+  "retirement": "The in-card confirm banner is replaced by a sheet over the page; the long tag labels are replaced by short ones.",
+  "measure": "Owners see the question above the page on phone and desktop and two cards a row on a phone; a switched-on weekly card sets up its routine on the owner's yes.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A switched-on card reaches only its own employee's sessions, and switched off the employee is sent exactly what it was sent before.",
-      "negative": "src/application/responsibility-library.test.ts::responsibilities library gives a switched-on card only to the employee it belongs to",
-      "positive": "src/application/responsibility-library.test.ts::responsibilities library adds nothing to an employee's instructions while nothing is on"
+      "expected": "A switched-on card's lines ask before anything goes out and set up regular work with a routine request; the tip credit uses $5.15 an hour.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library tells a switched-on employee to set up regular work with a routine request, and keeps each card's ask-first lines",
+      "positive": "src/application/responsibility-library.test.ts::responsibilities library works the tip tax credit from tips above $5.15 an hour, the rate the credit uses"
     },
     "owner": {
       "expected": "The owner sees every card off, in owner groups with steps in the employee's current name, and never the employee's instructions.",
@@ -30,9 +30,9 @@
       "positive": "src/presentation/responsibilities.test.ts::the Responsibilities screen writes a card's steps with the employee's current name"
     },
     "verification": {
-      "expected": "Every library card has a unique ID, a group, three steps without starter names or pronouns and short instructions; the screen states what each card waits for.",
-      "negative": "src/application/responsibility-library.test.ts::responsibilities library gives every starter employee cards, each with a unique AICAFE ID, owner group, three steps and short instructions",
-      "positive": "src/presentation/responsibilities.test.ts::the Responsibilities screen says in plain words what a card waits for"
+      "expected": "Every library card keeps a unique ID, group, three steps and short instructions; the screen states in short words what each card waits for.",
+      "negative": "src/presentation/responsibilities.test.ts::the Responsibilities screen says in plain words what a card waits for",
+      "positive": "src/application/responsibility-library.test.ts::responsibilities library gives every starter employee cards, each with a unique AICAFE ID, owner group, three steps and short instructions"
     },
     "connector": {
       "unaffected": "Connections works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."

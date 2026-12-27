@@ -1075,7 +1075,7 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .duty-sheet b{font-size:17px;font-weight:650;display:block}
 .duty-sheet p{margin:6px 0 16px;font-size:15px;line-height:1.45;color:var(--fg-2)}
 .duty-sheet .btnrow{display:flex;gap:10px}
-.duty-sheet .btn{flex:1;min-height:44px}
+.duty-sheet .btn{flex:1;min-height:44px;justify-content:center}
 .duty-filters{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px;border-radius:16px}
 .duty-add{margin-top:14px}
 .duty-steps{list-style:none;margin:0;padding:0}
