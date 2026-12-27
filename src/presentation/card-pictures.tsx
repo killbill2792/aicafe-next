@@ -31,9 +31,9 @@ const pictures: Record<string, Picture> = {
   "AICAFE:slow-hour-offer": { kind: "chart", glyph: Clock },
   "AICAFE:seasonal-drink": { kind: "post", glyph: CupSoda },
   // Leo
-  "AICAFE:sales-tax-set-aside": { kind: "figure", glyph: Landmark, text: ["$845", "Set aside this week"] },
+  "AICAFE:sales-tax-set-aside": { kind: "figure", glyph: Landmark, text: ["$845", "This week"] },
   "AICAFE:tax-dates": { kind: "calendar", glyph: CalendarDays },
-  "AICAFE:tip-tax-credit": { kind: "figure", glyph: HandCoins, text: ["$636", "Credit this quarter"] },
+  "AICAFE:tip-tax-credit": { kind: "figure", glyph: HandCoins, text: ["$636", "This quarter"] },
   "AICAFE:small-price-check": { kind: "order", glyph: Percent, text: ["+25¢", "+15¢", "+20¢"] },
   "AICAFE:bills-ahead": { kind: "chart", glyph: Wallet },
   "AICAFE:card-fees": { kind: "bill", glyph: CreditCard },
@@ -46,7 +46,7 @@ const pictures: Record<string, Picture> = {
   "AICAFE:supplier-bill-check": { kind: "bill", glyph: Receipt },
   "AICAFE:better-supplier-prices": { kind: "order", glyph: Scale, text: ["−8%", "−5%", "−3%"] },
   "AICAFE:items-to-drop": { kind: "chart", glyph: ListX },
-  "AICAFE:cost-per-drink": { kind: "figure", glyph: Calculator, text: ["$1.42", "Cost of one latte"] },
+  "AICAFE:cost-per-drink": { kind: "figure", glyph: Calculator, text: ["$1.42", "One latte"] },
   "AICAFE:equipment-care": { kind: "checklist", glyph: Wrench },
   "AICAFE:inspection-ready": { kind: "checklist", glyph: ClipboardCheck },
   // Olivia
@@ -223,12 +223,11 @@ function draw({ kind, glyph, text }: Picture): ReactNode {
   }
 }
 
-/** The example picture for a responsibility, marked as an example so it never reads as the café's own result. */
+/** The example picture for a responsibility: a drawing, never a photo. On its own screen it is captioned as an example,
+ * so it never reads as the café's own result. */
 export function CardPicture({ id, large }: { id: string; large?: boolean }) {
-  return (
-    <span className={"duty-pic" + (large ? " large" : "")} data-picture={id in pictures ? "example" : "own"}>
-      <svg viewBox="0 0 160 100" aria-hidden focusable="false">{draw(pictures[id] ?? ownPicture)}</svg>
-      <span className="duty-pic-tag">Example</span>
-    </span>
-  );
+  const picture = <span className={"duty-pic" + (large ? " large" : "")} data-picture={id in pictures ? "example" : "own"}>
+    <svg viewBox="0 0 160 100" aria-hidden focusable="false">{draw(pictures[id] ?? ownPicture)}</svg>
+  </span>;
+  return large ? <figure className="duty-figure">{picture}<figcaption>Example of what you get</figcaption></figure> : picture;
 }
