@@ -1073,9 +1073,8 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .duty-pic.large{margin:0}
 .duty-figure{margin:0 0 12px;max-width:300px}
 .duty-figure figcaption{margin-top:6px;font-size:12px;color:var(--fg-3)}
-.duty-pic-n{font:650 24px/1 var(--font);fill:var(--fg);letter-spacing:-.02em}
-.duty-pic-s{font:500 9.5px/1 var(--font);fill:var(--fg-3)}
-.duty-pic-q{font:650 8.5px/1 var(--font);fill:var(--emp);text-anchor:middle}
+.duty-pic-n{font:650 26px/1 var(--font);fill:var(--emp)}
+.duty-pic-q{font:700 10px/1 var(--font);fill:var(--emp);text-anchor:middle}
 .duty-new{align-items:flex-start;justify-content:center;border:1.5px dashed var(--line-strong);box-shadow:none;background:transparent}
 .duty-new:hover{background:var(--fill)}
 .duty-scrim{z-index:60}

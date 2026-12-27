@@ -31,22 +31,22 @@ const pictures: Record<string, Picture> = {
   "AICAFE:slow-hour-offer": { kind: "chart", glyph: Clock },
   "AICAFE:seasonal-drink": { kind: "post", glyph: CupSoda },
   // Leo
-  "AICAFE:sales-tax-set-aside": { kind: "figure", glyph: Landmark, text: ["$845", "This week"] },
+  "AICAFE:sales-tax-set-aside": { kind: "figure", glyph: Landmark, text: ["$"] },
   "AICAFE:tax-dates": { kind: "calendar", glyph: CalendarDays },
-  "AICAFE:tip-tax-credit": { kind: "figure", glyph: HandCoins, text: ["$636", "This quarter"] },
-  "AICAFE:small-price-check": { kind: "order", glyph: Percent, text: ["+25¢", "+15¢", "+20¢"] },
+  "AICAFE:tip-tax-credit": { kind: "figure", glyph: HandCoins, text: ["$"] },
+  "AICAFE:small-price-check": { kind: "order", glyph: Percent, text: ["+", "+", "+"] },
   "AICAFE:bills-ahead": { kind: "chart", glyph: Wallet },
   "AICAFE:card-fees": { kind: "bill", glyph: CreditCard },
   "AICAFE:delivery-refunds": { kind: "checklist", glyph: Bike },
   "AICAFE:accountant-pack": { kind: "page", glyph: FolderOpen },
   // Maya
-  "AICAFE:pastry-order": { kind: "order", glyph: Croissant, text: ["×12", "×8", "×6"] },
-  "AICAFE:supplies-order": { kind: "order", glyph: Milk, text: ["×6", "×2", "×4"] },
+  "AICAFE:pastry-order": { kind: "order", glyph: Croissant, text: ["×", "×", "×"] },
+  "AICAFE:supplies-order": { kind: "order", glyph: Milk, text: ["×", "×", "×"] },
   "AICAFE:leftovers-count": { kind: "message", glyph: Trash2 },
   "AICAFE:supplier-bill-check": { kind: "bill", glyph: Receipt },
-  "AICAFE:better-supplier-prices": { kind: "order", glyph: Scale, text: ["−8%", "−5%", "−3%"] },
+  "AICAFE:better-supplier-prices": { kind: "order", glyph: Scale, text: ["−", "−", "−"] },
   "AICAFE:items-to-drop": { kind: "chart", glyph: ListX },
-  "AICAFE:cost-per-drink": { kind: "figure", glyph: Calculator, text: ["$1.42", "One latte"] },
+  "AICAFE:cost-per-drink": { kind: "figure", glyph: Calculator, text: ["$"] },
   "AICAFE:equipment-care": { kind: "checklist", glyph: Wrench },
   "AICAFE:inspection-ready": { kind: "checklist", glyph: ClipboardCheck },
   // Olivia
@@ -68,7 +68,7 @@ const pictures: Record<string, Picture> = {
   // What AI Cafe already has employees do
   "AICAFE:daily-sales": { kind: "chart", glyph: TrendingUp },
   "AICAFE:cash-voids": { kind: "bill", glyph: Receipt },
-  "AICAFE:prime-cost": { kind: "figure", glyph: Calculator, text: ["61%", "Food and staff"] },
+  "AICAFE:prime-cost": { kind: "figure", glyph: Calculator, text: ["%"] },
   "AICAFE:supplier-prices": { kind: "bill", glyph: Receipt },
   "AICAFE:waste": { kind: "checklist", glyph: Trash2 },
   "AICAFE:stockouts": { kind: "chart", glyph: Croissant },
@@ -161,8 +161,9 @@ function draw({ kind, glyph, text }: Picture): ReactNode {
       <rect x={16} y={10} width={128} height={80} rx={10} style={box} />
       <circle cx={42} cy={50} r={16} style={tint(22)} />
       <Glyph g={glyph} x={32} y={40} s={20} />
-      <text x={68} y={56} className="duty-pic-n">{text?.[0]}</text>
-      <text x={68} y={72} className="duty-pic-s">{text?.[1]}</text>
+      <text x={68} y={60} className="duty-pic-n">{text?.[0]}</text>
+      <rect x={86} y={40} width={44} height={14} rx={4} style={tint(30)} />
+      {lines(68, 70, [56])}
     </>;
     case "order": return <>
       <rect x={20} y={6} width={120} height={88} rx={10} style={box} />
@@ -171,7 +172,8 @@ function draw({ kind, glyph, text }: Picture): ReactNode {
         <Glyph g={glyph} x={31} y={17 + i * 26} s={14} />
         {lines(56, 22 + i * 26, [[40, 32, 36][i]])}
         <rect x={102} y={16 + i * 26} width={30} height={16} rx={8} style={tint(26)} />
-        <text x={117} y={27.5 + i * 26} className="duty-pic-q">{text?.[i]}</text>
+        <text x={110} y={28 + i * 26} className="duty-pic-q">{text?.[i]}</text>
+        <rect x={115} y={22 + i * 26} width={11} height={4} rx={2} style={emp} />
       </g>)}
     </>;
     case "bill": return <>
@@ -223,7 +225,8 @@ function draw({ kind, glyph, text }: Picture): ReactNode {
   }
 }
 
-/** The example picture for a responsibility: a drawing, never a photo. On its own screen it is captioned as an example,
+/** The example picture for a responsibility: a drawing with no figures in it, never a photo, so it can't be taken for a
+ * result. On its own screen it is captioned as an example,
  * so it never reads as the café's own result. */
 export function CardPicture({ id, large }: { id: string; large?: boolean }) {
   const picture = <span className={"duty-pic" + (large ? " large" : "")} data-picture={id in pictures ? "example" : "own"}>
