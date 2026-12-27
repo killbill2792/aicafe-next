@@ -974,6 +974,13 @@ export class Workforce {
     return updated;
   }
 
+  /** Whether the owner switched one of the employee's responsibilities after a session started (seconds). */
+  private async switchedSince(owner: Owner, employeeId: string, startedAt: number) {
+    if (!Number.isFinite(startedAt)) return false;
+    const switches = await this.store.responsibilitySwitches(owner.businessId, employeeId);
+    return switches.some(s => Date.parse(s.changed_at) > startedAt * 1000);
+  }
+
   /** The library for one employee, as its owner reads it. */
   async responsibilityLibrary(owner: Owner, id: string) {
     const employee = await this.store.employee(owner, id);
@@ -992,25 +999,32 @@ export class Workforce {
       const template = starterTemplate(employee);
       if (!template) throw new AccessError(404, "This employee has no responsibilities library.");
       if ("title" in change) {
-        return this.store.switchResponsibility(owner, id, { cardId: ownResponsibilityId(randomUUID()), active: false, ...change }, connection)
+        // Added off, so the employee's instructions don't change and its work is left as it is.
+        const saved = await this.store.switchResponsibility(owner, id, { cardId: ownResponsibilityId(randomUUID()), active: false, ...change }, connection)
           .catch((error: { code?: string }) => {
             if (error.code === "42P01") throw new AccessError(503, "Switching responsibilities isn't set up for this café yet.");
             throw error;
           });
+        return saved && { saved, workSession: null };
       }
       // An owner's own responsibility keeps its words: the row is written whole, so its check holds on every switch.
       const own = (await this.store.responsibilitySwitches(owner.businessId, id, connection)).find(s => s.card_id === change.cardId && s.title && s.instructions);
       if (!own && !libraryCards.some(card => card.id === change.cardId && card.employee === template.key)) {
         throw new AccessError(404, "That responsibility isn't available for this employee.");
       }
-      return this.store.switchResponsibility(owner, id, { ...change, ...(own ? { title: own.title!, instructions: own.instructions! } : {}) }, connection).catch((error: { code?: string }) => {
+      const saved = await this.store.switchResponsibility(owner, id, { ...change, ...(own ? { title: own.title!, instructions: own.instructions! } : {}) }, connection).catch((error: { code?: string }) => {
         if (error.code === "42P01") throw new AccessError(503, "Switching responsibilities isn't set up for this café yet.");
         throw error;
       });
+      return saved && { saved, workSession: employee.work_session_id };
     }));
     if (!updated) throw conflict();
     this.checkedStanding.delete(id);
-    return updated;
+    // Today's standing work moves to a successor with the new instructions now. If it is busy, the next standing
+    // check renews it once the turn ends: the switch's time is after the session started.
+    if (updated.workSession) await this.renewStandingWork(updated.workSession, { owner, employeeId: id })
+      .catch(error => console.warn("Standing work not yet renewed after a responsibility switch", { name: (error as Error).name }));
+    return updated.saved;
   }
 
   async edit(owner: Owner, id: string, edits: Pick<EmployeeProfile, "name"> & Partial<Pick<EmployeeProfile, "role" | "objectives">>) {
@@ -1654,9 +1668,11 @@ export class Workforce {
         affected = true;
       }
       if (!affected) return true;
-    } else if (!retired && !rollover && (upgrade ? ran : true)) {
+    } else if (!retired && !rollover && (upgrade ? ran && !await this.switchedSince(owner, employee_id, session.created_at) : true)) {
       // Empty successors emit idle too. Within one café day the session stays. Only an explicit
       // owner upgrade may replace an unused session, and only when its creation contract changed.
+      // A responsibility the owner switched on or off after this session started is the exception: its
+      // instructions changed by the owner's own choice, so the day's work moves to a successor that carries them.
       return true;
     }
     // A closed day keeps its date in the conversation list. A retry finds it already named.

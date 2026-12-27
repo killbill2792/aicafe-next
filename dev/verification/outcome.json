@@ -4,7 +4,7 @@
   "prior": "ae6467e1ffcf316c2d4de2f5c88d2bc2a95083f0",
   "reason": "The owner asked on Dec 27, 2026 for owners to choose how each employee works, from cards researched for cafés, instead of one fixed set of jobs for every café.",
   "failure": "Responsibilities were a fixed list from cafe-programs.tsv, sent to every employee of every café; an owner could not switch a responsibility on or off, add their own, or see how one works.",
-  "preserve": "With nothing switched on, every employee's instructions are byte-identical to before. AI Cafe programs, routines and standing work run as they do. The owner never receives an employee's instructions. Before the migration is applied the app works as before and a switch says it isn't set up yet.",
+  "preserve": "With nothing switched on, every employee's instructions are byte-identical to before. AI Cafe programs, routines and standing work run as they do; a switch moves only that employee's standing work to a successor carrying the change. The owner never receives an employee's instructions. Before the migration is applied the app works as before and a switch says it isn't set up yet.",
   "retirement": "The inline responsibilities list on the profile is replaced by one Responsibilities row; program result pages keep their IDs, routes and log.",
   "measure": "After merge and the migration, an owner switching a card on sees it under Doing now and its results in the café knowledge log under the card's ID; with nothing on, sessions are unchanged.",
   "acceptance": "production",
@@ -53,7 +53,9 @@
       "unaffected": "Meetings works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "routines": {
-      "unaffected": "Routines works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
+      "expected": "Standing work that already ran today moves to a successor with the new instructions when the owner switches a responsibility after it started; otherwise the day's session stays.",
+      "negative": "src/application/workforce-reliability.test.ts::moves standing work that already ran today to a successor when the owner switched a responsibility after it started",
+      "positive": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day"
     },
     "staff": {
       "unaffected": "Messages with staff works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."

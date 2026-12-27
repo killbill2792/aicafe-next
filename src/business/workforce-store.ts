@@ -506,7 +506,7 @@ export class WorkforceStore {
     if (inTransaction) await connection.query("savepoint responsibility_switches");
     try {
       const { rows } = await connection.query<ResponsibilitySwitch>(
-        `select card_id, active, title, instructions, changed_at::text as changed_at from aicafe_workforce.responsibility_switches
+        `select card_id, active, title, instructions, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at from aicafe_workforce.responsibility_switches
          where business_id = $1 and employee_id = $2 order by changed_at, card_id`,
         [businessId, employeeId],
       );
@@ -529,7 +529,7 @@ export class WorkforceStore {
        on conflict (business_id, employee_id, card_id) do update
          set active = excluded.active, title = coalesce(excluded.title, s.title), instructions = coalesce(excluded.instructions, s.instructions),
              changed_by = excluded.changed_by, changed_at = now()
-       returning card_id, active, title, instructions, changed_at::text as changed_at`,
+       returning card_id, active, title, instructions, to_char(s.changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at`,
       [owner.businessId, owner.userId, employeeId, change.cardId, change.active, change.title ?? null, change.instructions ?? null],
     )).rows[0];
   }

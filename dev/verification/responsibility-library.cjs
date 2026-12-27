@@ -81,6 +81,21 @@ assert.deepEqual = (actual, expected, message) => assert(JSON.stringify(actual) 
     for (const [name, ids] of libraryIds) for (const card of ids) await flip(byName[name].id, card, false);
     for (const name of libraryIds.keys()) same(await sent(byName[name].id), baseline.get(name), `${name} back to exactly as before`);
     console.log("All cards on at once: each employee carried only its own; all off: every prompt byte-identical to before");
+    // Standing work that already ran today moves to a successor that carries the change, both ways.
+    const standing = async name => (await call("/api/workforce")).employees.find(e => e.name === name).conversationId;
+    const normalized = text => text.replace(/Loaded \d{4}-\d\d-\d\dT[\d:.]+Z/g, "Loaded <time>");
+    const before = await standing("Olivia");
+    assert.ok(app.agents.api.sessions.get(before).turns.some(t => t.status === "completed"), "Olivia's standing work has already run today");
+    const card = libraryIds.get("Olivia")[0];
+    await flip(byName.Olivia.id, card, true);
+    const onSession = await standing("Olivia");
+    assert.ok(onSession !== before, "switching on renews today's standing work");
+    assert.ok(app.agents.api.sessions.get(onSession).instructions.includes(card + " "), "renewed standing work carries the card");
+    await flip(byName.Olivia.id, card, false);
+    const offSession = await standing("Olivia");
+    assert.ok(offSession !== onSession, "switching off renews it again");
+    same(normalized(app.agents.api.sessions.get(offSession).instructions), normalized(app.agents.api.sessions.get(before).instructions), "renewed standing work is back to exactly what it had");
+    console.log("Standing work that ran today: switching on and off each moved it to a successor with the new instructions");
     // A card can't be switched on for another employee, or one that doesn't exist.
     assert.equal((await raw(`/api/workforce/${byName.Leo.id}/responsibilities/${encodeURIComponent(libraryIds.get("Alex")[0])}`, { method: "PATCH", body: JSON.stringify({ active: true }) })).status, 404);
     assert.equal((await raw(`/api/workforce/${byName.Leo.id}/responsibilities/AICAFE:not-a-card`, { method: "PATCH", body: JSON.stringify({ active: true }) })).status, 404);
