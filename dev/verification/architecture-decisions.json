@@ -37428,17 +37428,17 @@
       "necessity": "After the library merged (PR #199, decision responsibilities-library-20261227), the owner asked on Dec 27, 2026 for testing without the live app. Pictures from the test café showed the confirm question pushed out of view and breaking the card rows, and tags wrapping on a phone; working each card through found a wrong tip-credit rate and three cards that could act before the owner's yes.",
       "nativeAlternatives": [
         {
-          "name": "React createPortal",
-          "reference": "https://react.dev/reference/react-dom/createPortal",
-          "result": "Adopted: keeps the confirm sheet in view whatever container scrolls or animates."
+          "name": "Radix AlertDialog (installed radix-ui, used by meeting.tsx)",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/alert-dialog",
+          "result": "Adopted after Codex review: portal, focus entry and containment, Escape and focus return, with the existing scrim class."
         },
         {
-          "name": "Native <dialog> element",
-          "reference": "https://developer.mozilla.org/docs/Web/HTML/Element/dialog",
-          "result": "Not chosen: the app already draws sheets with its own scrim class; a portal reuses them without a second dialog pattern."
+          "name": "React createPortal alone",
+          "reference": "https://react.dev/reference/react-dom/createPortal",
+          "result": "Retired: kept the sheet in view but left focus on the background switch."
         }
       ],
-      "ownership": "Same owners as responsibilities-library-20261227. Presentation: responsibilities.tsx renders the confirm as a sheet on document.body (React createPortal) with the employee's colour; system.css. Application: the switched-on block adds one line about routine requests; card lines in lib/luna/workforce/responsibility-library.ts. No table, route or dependency changes.",
+      "ownership": "Same owners as responsibilities-library-20261227. Presentation: responsibilities.tsx renders the confirm with the installed Radix AlertDialog (as meeting.tsx does) styled as a sheet in the employee's colour; system.css. Application: the switched-on block adds one line about routine requests; card lines in lib/luna/workforce/responsibility-library.ts. No table, route or dependency changes.",
       "capabilities": [
         "managed-sessions-and-history",
         "business-auth-data-storage-sync",
@@ -37495,12 +37495,12 @@
         {
           "id": "artifact:src/presentation/responsibilities.tsx",
           "before": "ec067b9ff46a7c760f07e3ec62c4fcb3e66da6c22899f1a12023a37f1aaf4f38",
-          "after": "f679e133b2203ad384cfaba0019610bba64ecd71f7cba760a68ad53c7831cd32"
+          "after": "99048499ab8c4fb23c6391177f7bffe71247c9a0428f94ea82e62909c30dd35e"
         },
         {
-          "id": "external-interface:presentation:react-dom",
-          "before": "a944c548eb221e14776102a0946c17e6f4a2bc8db30483e0211964dc02421e46",
-          "after": "17afd3c0a93c0b13e54b394a52fee3ebeb0bddb8192ae9b6157de403a4257574"
+          "id": "external-interface:presentation:radix-ui",
+          "before": "8f0b3fdc83288368c35f65174e0e9065858ef25264cdb7b932131e4b7e3b0e02",
+          "after": "36641ca1e8f784be2dab8e1481caa8a57ad0bbddfcd3f3746d61681139d0bad8"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",

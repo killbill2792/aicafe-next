@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createPortal } from "react-dom";
+import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { Icon } from "./icons";
 
@@ -36,22 +36,24 @@ const accent = () => {
   return (emp ? { "--emp": emp } : {}) as React.CSSProperties;
 };
 
-/** Asks before any switch, in a sheet over the page. */
+/** Asks before any switch, in a sheet over the page: focus moves into it, stays there, and returns to the switch. */
 function Confirm({ title, on, name, onYes, onNo, busy }: { title: string; on: boolean; name: string; onYes: () => void; onNo: () => void; busy: boolean }) {
-  // On the page itself, so no scrolling or animated container can move it out of view.
-  return createPortal(
-    <>
-      <div className="scrim duty-scrim" onClick={busy ? undefined : onNo} />
-      <div className="duty-sheet" role="alertdialog" aria-modal="true" aria-label={`Switch ${on ? "on" : "off"} ${title}`} style={accent()}>
-        <b>Are you sure?</b>
-        <p>{on ? `${name} starts "${title}" from the next time ${name} works.` : `${name} stops "${title}". Its results so far stay here.`}</p>
-        <div className="btnrow">
-          <button className="btn emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
-          <button className="btn ghost" disabled={busy} onClick={onNo}>Cancel</button>
-        </div>
-      </div>
-    </>,
-    document.body,
+  return (
+    <AlertDialog.Root open onOpenChange={open => { if (!open && !busy) onNo(); }}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="scrim duty-scrim" />
+        <AlertDialog.Content className="duty-sheet" style={accent()} aria-label={`Switch ${on ? "on" : "off"} ${title}`}>
+          <AlertDialog.Title asChild><b>Are you sure?</b></AlertDialog.Title>
+          <AlertDialog.Description asChild>
+            <p>{on ? `${name} starts "${title}" from the next time ${name} works.` : `${name} stops "${title}". Its results so far stay here.`}</p>
+          </AlertDialog.Description>
+          <div className="btnrow">
+            <button className="btn emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
+            <AlertDialog.Cancel asChild><button className="btn ghost" disabled={busy}>Cancel</button></AlertDialog.Cancel>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 
