@@ -4394,7 +4394,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await expect(page.locator(`.duty-tile.on[data-card="${on}"]`)).toContainText("Latest:");
   await capture(page, "responsibilities-on-with-result", testInfo);
   await page.locator(`.duty-tile[data-card="${on}"] .duty-open`).click();
-  await expect(page.getByText(result)).toBeVisible();
+  await expect(page.getByText(result).first()).toBeVisible();
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibility-card-on-full.png`), fullPage: true });
   await page.getByRole("switch").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Switch off" }).click();
