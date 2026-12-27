@@ -58,6 +58,21 @@ describe("responsibilities library", () => {
     expect(on.endsWith("\n\n" + snapshot)).toBe(true);
   });
 
+  it("tells a switched-on employee to set up regular work with a routine request, and keeps each card's ask-first lines", () => {
+    const on = switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:guest-photo-repost"), on_("AICAFE:todays-special-story")]));
+    expect(on).toContain("Set up any regular time one needs with a routine request");
+    expect(on).toContain("send it only after the owner's yes");
+    expect(on).toContain("prepare one Instagram Story the evening before");
+    const hiring = switchedOnInstructions(switchedOnResponsibilities(starter("staffing"), [on_("AICAFE:hiring-help")]));
+    expect(hiring).toContain("post it only after the owner's yes");
+  });
+
+  it("works the tip tax credit from tips above $5.15 an hour, the rate the credit uses", () => {
+    const card = libraryCards.find(c => c.id === "AICAFE:tip-tax-credit")!;
+    expect(card.instructions).toContain("$5.15 an hour");
+    expect(card.instructions).not.toContain("$7.25");
+  });
+
   it("carries the owner's own responsibility in their words while it's on", () => {
     const id = ownResponsibilityId("44444444-4444-4444-8444-444444444444");
     const own = on_(id, { title: "Check the pastry case", instructions: "At 2 PM ask what is left." });

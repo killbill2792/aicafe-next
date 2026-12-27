@@ -11,6 +11,6 @@ describe("the Responsibilities screen", () => {
   });
   it("says in plain words what a card waits for", () => {
     expect([startLabel({ start: "ready" }), startLabel({ start: "sign-in" }), startLabel({ start: "needs" })])
-      .toEqual(["Ready today", "After one sign-in", "Needs something from you"]);
+      .toEqual(["Ready today", "One sign-in", "Needs info"]);
   });
 });

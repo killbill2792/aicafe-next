@@ -385,7 +385,7 @@ export const meetingInstructions = (responsibility: string, switchedOn: string, 
 /** The words added to an employee's instructions for its switched-on responsibilities. Empty when none is on, so an
  * employee with nothing switched on is sent exactly what it was sent before the library existed. */
 export function switchedOnInstructions(on: Pick<LibraryCard, "id" | "title" | "instructions">[]) {
-  return on.length ? "Responsibilities the owner switched on for you. Record a day's result for one as café knowledge with its ID as the only concept ID, as for AI Cafe programs.\n"
+  return on.length ? "Responsibilities the owner switched on for you. Set up any regular time one needs with a routine request, as for any new routine. Record a day's result for one as café knowledge with its ID as the only concept ID, as for AI Cafe programs.\n"
     + on.map(card => `- ${card.id} ${card.title}: ${card.instructions}`).join("\n") : "";
 }
 

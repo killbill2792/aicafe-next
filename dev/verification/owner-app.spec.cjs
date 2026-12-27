@@ -4348,13 +4348,21 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   // Every switch asks first; Cancel leaves it off.
   const card = page.locator('.duty-tile[data-card="AICAFE:swipe-through-post"]');
   await card.getByRole("switch").click();
-  const confirm = card.getByRole("alertdialog");
+  const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Are you sure?");
+  await expect(confirm.getByRole("button", { name: "Switch on" })).toBeInViewport();
   await capture(page, "responsibilities-confirm", testInfo);
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(card.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  // Keyboard focus goes back to the switch that opened it, by Cancel or by Escape.
+  await expect(card.getByRole("switch")).toBeFocused();
+  await card.getByRole("switch").press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(card.getByRole("switch")).toBeFocused();
   await card.getByRole("switch").click();
-  await card.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
   await expect(page.locator('.duty-tile.on[data-card="AICAFE:swipe-through-post"] [role="switch"]')).toHaveAttribute("aria-checked", "true");
   await capture(page, "responsibilities-on", testInfo);
 
@@ -4376,4 +4384,44 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await capture(page, "responsibilities-add-own", testInfo);
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
+
+  // A card that is on shows its latest result under Doing now and on its own screen.
+  const on = "AICAFE:slow-hour-offer";
+  await page.goto(url() + "/#employee-" + alex.id + "/responsibilities");
+  await page.reload();
+  await page.locator(`.duty-tile[data-card="${on}"]`).getByRole("switch").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
+  await expect(page.locator(`.duty-tile.on[data-card="${on}"] [role="switch"]`)).toHaveAttribute("aria-checked", "true");
+  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const result = "Tuesday 2 to 3 PM had 6 checks. A $1 off pastry with any drink brought 4 more in week one, and cost $9.";
+  const posted = await request.post(url() + "/api/workforce/cafe-knowledge", { headers: { Authorization: "Bearer " + bearer }, data: {
+    id: crypto.randomUUID(), subject: on + " " + day + " " + testInfo.project.name, topic: "Responsibility result", lesson: result,
+    source: "Fixture check counts", conceptIds: [on], effectiveFrom: day, status: "confirmed" } });
+  expect(posted.status()).toBe(201);
+  await page.reload();
+  await expect(page.locator(`.duty-tile.on[data-card="${on}"]`)).toContainText("Latest:");
+  await capture(page, "responsibilities-on-with-result", testInfo);
+  await page.locator(`.duty-tile[data-card="${on}"] .duty-open`).click();
+  await expect(page.getByText(result).first()).toBeVisible();
+  await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibility-card-on-full.png`), fullPage: true });
+  await page.getByRole("switch").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch off" }).click();
+  await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+
+  // Every starter employee's library, in its own groups and colour.
+  for (const name of ["Alex", "Leo", "Maya", "Olivia", "Luna"]) {
+    const employee = team.employees.find(e => e.name === name);
+    await page.goto(url() + "/#employee-" + employee.id + "/responsibilities");
+    await expect(page.getByRole("heading", { name: "Responsibilities" })).toBeVisible();
+    await expect(page.locator(".duty-tile").first()).toBeVisible();
+    await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
+    await noHorizontalScroll(page);
+    // The page scrolls inside the app, so take it a screen at a time.
+    for (let part = 1; part <= 4; part++) {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-${name.toLowerCase()}-${part}.png`) });
+      const more = await page.evaluate(() => { const el = document.querySelector(".scroll"); if (!el || el.scrollTop + el.clientHeight >= el.scrollHeight - 2) return false; el.scrollBy(0, el.clientHeight - 80); return true; });
+      if (!more) break;
+    }
+  }
 });

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { Icon } from "./icons";
 
 /** What a card waits for, in the owner's words. */
 export const startLabel = (card: Pick<LibraryCardView, "start">) =>
-  card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "After one sign-in" : "Needs something from you";
+  card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "One sign-in" : "Needs info";
 
 const outcomeLabels: Record<LibraryCardView["outcome"], string> = {
   guests: "More guests", money: "Save money", time: "Save time", rules: "Stay on the right side of the rules",
@@ -28,14 +29,34 @@ export function grouped<T extends { group: string }>(cards: T[]) {
 type Latest = (id: string) => { day: string; results: ResponsibilityEntry[] } | undefined;
 type Switch = (card: { id: string; title: string }, active: boolean) => Promise<void>;
 
-/** Asks before any switch, in place, beside the card it changes. */
-function Confirm({ title, on, name, onYes, onNo, busy }: { title: string; on: boolean; name: string; onYes: () => void; onNo: () => void; busy: boolean }) {
+/** The employee's own colour, carried to the sheet that sits outside the profile. */
+const accent = () => {
+  const profile = typeof document === "undefined" ? null : document.querySelector(".mgmt");
+  const emp = profile ? getComputedStyle(profile).getPropertyValue("--emp").trim() : "";
+  return (emp ? { "--emp": emp } : {}) as React.CSSProperties;
+};
+
+/** Asks before any switch, in a sheet over the page: focus moves into it, stays there, and returns to the switch. */
+function Confirm({ title, on, name, onYes, onNo, busy, returnTo }: { title: string; on: boolean; name: string; onYes: () => void; onNo: () => void; busy: boolean;
+  /** The switch that opened it: keyboard focus goes back there when it closes. */
+  returnTo: RefObject<HTMLButtonElement | null> }) {
   return (
-    <div className="banner duty-confirm" role="alertdialog" aria-label={`Switch ${on ? "on" : "off"} ${title}`}>
-      <span>{on ? `Are you sure? ${name} starts "${title}" from the next time ${name} works.` : `Are you sure? ${name} stops "${title}". Its results so far stay here.`}</span>
-      <button className="btn sm emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
-      <button className="btn sm ghost" disabled={busy} onClick={onNo}>Cancel</button>
-    </div>
+    <AlertDialog.Root open onOpenChange={open => { if (!open && !busy) onNo(); }}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="scrim duty-scrim" />
+        <AlertDialog.Content className="duty-sheet" style={accent()} aria-label={`Switch ${on ? "on" : "off"} ${title}`}
+          onCloseAutoFocus={event => { event.preventDefault(); returnTo.current?.focus(); }}>
+          <AlertDialog.Title asChild><b>Are you sure?</b></AlertDialog.Title>
+          <AlertDialog.Description asChild>
+            <p>{on ? `${name} starts "${title}" from the next time ${name} works.` : `${name} stops "${title}". Its results so far stay here.`}</p>
+          </AlertDialog.Description>
+          <div className="btnrow">
+            <button className="btn emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
+            <AlertDialog.Cancel asChild><button className="btn ghost" disabled={busy}>Cancel</button></AlertDialog.Cancel>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 
@@ -44,10 +65,11 @@ function CardTile({ card, name, latest, onOpen, onSwitch }: {
 }) {
   const [asking, setAsking] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const last = card.active ? latest(card.id) : undefined;
   const line = "line" in card ? card.line : card.instructions;
   return (
-    <div className={"duty-tile" + (asking !== null ? " asking" : "") + (card.active ? " on" : "")} data-card={card.id}>
+    <div className={"duty-tile" + (card.active ? " on" : "")} data-card={card.id}>
       <button className="duty-open" onClick={onOpen}>
         <b>{card.title}</b>
         <small>{last ? `Latest: ${last.results[0]?.lesson}` : line}</small>
@@ -55,10 +77,10 @@ function CardTile({ card, name, latest, onOpen, onSwitch }: {
       <div className="duty-foot">
         {"start" in card ? <span className={"tag " + (card.start === "ready" ? "ok" : "mute")}>{card.active && card.start !== "ready" ? "Needs you" : startLabel(card)}</span>
           : <span className="tag mute">Your own</span>}
-        <button className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`}
+        <button ref={toggle} className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`}
           disabled={busy} onClick={() => setAsking(!card.active)} />
       </div>
-      {asking !== null && <Confirm title={card.title} on={asking} name={name} busy={busy} onNo={() => setAsking(null)}
+      {asking !== null && <Confirm title={card.title} on={asking} name={name} busy={busy} returnTo={toggle} onNo={() => setAsking(null)}
         onYes={() => { setBusy(true); void onSwitch(card, asking).finally(() => { setBusy(false); setAsking(null); }); }} />}
     </div>
   );
@@ -91,7 +113,7 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
         const last = latest(r.id);
         return <div className="duty-tile on" key={r.id} data-card={r.id}>
           <button className="duty-open" onClick={() => onOpen(r.id)}><b>{r.label}</b><small>{last ? `Latest: ${last.results[0]?.lesson}` : r.summary}</small></button>
-          <div className="duty-foot"><span className="tag info">Always on</span><Icon n="right" sm /></div>
+          <div className="duty-foot"><span className="tag info">Included</span><Icon n="right" sm /></div>
         </div>;
       })}
       {on.map(card => <CardTile key={card.id} card={card} name={name} latest={latest} onOpen={() => onOpen(card.id)} onSwitch={onSwitch} />)}
@@ -139,15 +161,16 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
 }) {
   const [confirming, setConfirming] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const library = "steps" in card;
   return <>
     <p className="foot">{library ? card.line : card.instructions}</p>
     <div className="group" style={{ marginTop: 16 }}>
       <div className="g-row static"><span className="tt"><b>{card.active ? "On" : "Off"}</b>
         <small>{card.active ? `${name} does this while it's on.` : "Switch it on when you want it."}</small></span>
-        <button className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`} disabled={busy} onClick={() => setConfirming(!card.active)} /></div>
+        <button ref={toggle} className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`} disabled={busy} onClick={() => setConfirming(!card.active)} /></div>
     </div>
-    {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} onNo={() => setConfirming(null)}
+    {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} returnTo={toggle} onNo={() => setConfirming(null)}
       onYes={() => { setBusy(true); void onSwitch(card, confirming).finally(() => { setBusy(false); setConfirming(null); }); }} />}
     {library && card.active && card.start !== "ready" && card.needs && <div className="banner" role="status"><Icon n="alert" /><span>Needs you: {card.needs}</span></div>}
     {library && <>
@@ -160,7 +183,7 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
     </>}
     <div className="cap">Results</div>
     {days.length
-      ? <div className="group">{days.slice(0, 14).map(({ day, results }) => <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{day}</time></small>
+      ? <div className="group">{days.slice(0, 14).map(({ day, results }) => <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{new Date(day + "T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })}</time></small>
           {results.map(r => <b key={r.id}>{r.lesson}</b>)}</span></div>)}</div>
       : <p className="foot">{card.active ? `No results yet. ${name} adds a short line here on days this finds or finishes something.` : "Results show here once it's on."}</p>}
     <div className="btnrow" style={{ marginTop: 20 }}>

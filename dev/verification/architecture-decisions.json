@@ -37420,6 +37420,94 @@
           "after": "e40f441083610ecf8a43509c1fa0aaf8424a0dfce121cdb4ea2a8e5617789fb5"
         }
       ]
+    },
+    {
+      "id": "responsibilities-library-review-20261227",
+      "title": "Responsibilities library review: confirm sheet, shorter tags, tightened card lines and pictures for every employee",
+      "owner": "application",
+      "necessity": "After the library merged (PR #199, decision responsibilities-library-20261227), the owner asked on Dec 27, 2026 for testing without the live app. Pictures from the test café showed the confirm question pushed out of view and breaking the card rows, and tags wrapping on a phone; working each card through found a wrong tip-credit rate and three cards that could act before the owner's yes.",
+      "nativeAlternatives": [
+        {
+          "name": "Radix AlertDialog (installed radix-ui, used by meeting.tsx)",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/alert-dialog",
+          "result": "Adopted after Codex review: portal, focus entry and containment, Escape and focus return, with the existing scrim class."
+        },
+        {
+          "name": "React createPortal alone",
+          "reference": "https://react.dev/reference/react-dom/createPortal",
+          "result": "Retired: kept the sheet in view but left focus on the background switch."
+        }
+      ],
+      "ownership": "Same owners as responsibilities-library-20261227. Presentation: responsibilities.tsx renders the confirm with the installed Radix AlertDialog (as meeting.tsx does) styled as a sheet in the employee's colour; system.css. Application: the switched-on block adds one line about routine requests; card lines in lib/luna/workforce/responsibility-library.ts. No table, route or dependency changes.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "Only switched-on cards' words and the Responsibilities screen change. With nothing on, every employee's instructions stay byte-identical. The in-card confirm banner is retired.",
+      "authorization": "Owner in the project chat, Dec 27, 2026: \"Go ahead and build all of this, and don't turn on anything, just build the cards. I will test them individually.\" and \"Once clean review comes, merge.\" The database migration is applied only on the owner's separate yes.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Desktop and iPhone 13 pictures for all five employees, the confirm sheet in view, an on card with its result, its detail screen and Add your own, from the test café; reviewed by eye."
+        },
+        {
+          "path": "src/application/responsibility-library.test.ts",
+          "observation": "Switched-on lines ask before guest messages, Stories and job posts, set up regular work with a routine request, and the tip credit uses $5.15 an hour."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "ec3683eab283911366127ca83457343363c52f809f0bf6ce419a17bba0593dde",
+          "after": "2916485d3c1ac2fd0bd22ff94e1c093e13f3bfe95208c1e3a8c695768e9870aa"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "9433e8a2a850ec9be0dc4f3c322d1322dfb0e771a6dc7f0b381003b08531d690",
+          "after": "fbf476e04b124f10c9469aa574ea21d3b53b8a1002caf20cd16393858583b737"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/responsibility-library.ts",
+          "before": "07e1a867c9a8923f8e7390d9ba97c63baca1a8469d97c1a420e2a18e6ec28ae8",
+          "after": "05d525cc0fb0f00dd62d82ce1ad76827004dc8c18b252d2ef8daa4662b572ece"
+        },
+        {
+          "id": "artifact:src/application/responsibility-library.test.ts",
+          "before": "1a93244bd3db20ce3596e200a564793e308f6beaa48c67c60b550a98517fb385",
+          "after": "5d1c2b26827e1bdfb3fb348a5f91d6b1fd0f6502271b5a66d914e24fcbbab6f2"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "3dbc2df0c82a005077c085758ebde16fd1f3f711cba366ead2ed4168cf09f07c",
+          "after": "d8ea0128a862055437b8bf382df47c0d2462dfc3a599f3afb936e790d07d77e1"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "6a259d8858292cf4a17e9098c2f4ca4a7a06df0a31a8dacc739224e4e19e782b",
+          "after": "e625a4be7169727baaca6dbaae810d1efcfa0695bacc1bbbb06352af3018c316"
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.test.ts",
+          "before": "0d938fcf1a50651e0386d7120fb7684bfd54da8994d0abab874566925a0dcdfa",
+          "after": "292a006fd91b6bdd89e173657379a6e951ec5049d70cb250703e2491d411783f"
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": "ec067b9ff46a7c760f07e3ec62c4fcb3e66da6c22899f1a12023a37f1aaf4f38",
+          "after": "b796d94ee9d74fc534e05571de887016e7c0e2f5ec39da8bc8a0c0942233a9e3"
+        },
+        {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "8f0b3fdc83288368c35f65174e0e9065858ef25264cdb7b932131e4b7e3b0e02",
+          "after": "36641ca1e8f784be2dab8e1481caa8a57ad0bbddfcd3f3746d61681139d0bad8"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "e40f441083610ecf8a43509c1fa0aaf8424a0dfce121cdb4ea2a8e5617789fb5",
+          "after": "024c47ab9f2e0c22736b0459b489bd1c498e35b33ee10e64a971b47b5d1bb7b6"
+        }
+      ]
     }
   ]
 }
