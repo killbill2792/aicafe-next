@@ -347,6 +347,34 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
       .rejects.toMatchObject({category:"authentication"});
     expect([...shared.entries.keys()].some(key=>key.startsWith("toast-connection-v1:"))).toBe(false);
   });
+  it("forgets the saved connection everywhere when Toast still refuses a resource after a new token",async()=>{
+    for(const status of [401,403]){
+      shared.entries.clear();
+      const {db}=fakeDB();
+      const client=createToastClient(db,cafe);
+      await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null,{status})).mockResolvedValueOnce(new Response(null,{status}));
+      await expect(client.request("/labor/v1/employees",guid,schema,{pinCredential:true})).rejects.toBeInstanceOf(ToastApiError);
+      expect([...shared.entries.keys()].some(key=>key.startsWith("toast-connection-v1:"))).toBe(false);
+    }
+  });
+  it("keeps a café discoverable for as long as its connection is saved, even after its rows are deleted",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      const {db,locations,remove}=fakeDB();
+      const client=createToastClient(db,cafe);
+      await client.assertSourceAccess(guid);
+      vi.setSystemTime(Date.now()+29*60_000);
+      // A refresh near the end renews the saved connection for another 30 minutes.
+      await shared.cache.expireTag("aicafe-toast-connection:"+cafe);
+      await client.assertSourceAccess(guid);
+      vi.setSystemTime(Date.now()+10*60_000);
+      remove();
+      locations.splice(0);
+      expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
+      await expect(client.assertSourceAccess(guid)).rejects.toMatchObject({category:"unauthorized_location"});
+    } finally { vi.useRealTimers(); }
+  });
   it("shares a Toast rate-limit block with every instance without asking Supabase on each read",async()=>{
     const {db}=fakeDB();
     const rpc=vi.spyOn(db,"rpc");

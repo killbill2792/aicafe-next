@@ -192,10 +192,10 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
       await cache.set(savedKey(businessId),encryptToken(JSON.stringify(connection)),
         {ttl:SAVED_SECONDS,tags:[toastConnectionTag(businessId)],name:"toast-connection"});
       // The watcher also finds cafés whose rows were deleted outright.
+      // Renewed on every save, so the index outlives every saved connection it names.
       const index=await cache.get(savedIndexKey);
-      const known=Array.isArray(index)?index.filter((id):id is string=>typeof id==="string"):[];
-      if(!known.includes(businessId))
-        await cache.set(savedIndexKey,[...known,businessId].slice(-500),{ttl:SAVED_SECONDS+300,name:"toast-connection-index"});
+      const known=Array.isArray(index)?index.filter((id):id is string=>typeof id==="string"&&id!==businessId):[];
+      await cache.set(savedIndexKey,[...known.slice(-499),businessId],{ttl:SAVED_SECONDS+300,name:"toast-connection-index"});
     } catch { /* An unsaved connection only costs another Supabase read. */ }
   }
   /** Drop this café's saved connection on every instance. */
@@ -425,6 +425,8 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
       if(res.status>=500&&attempt<4){await wait(500*2**attempt+Math.random()*200);continue;}
       if(res.status===204)throw new ToastApiError("unavailable",204);
       if(!res.ok){
+        // Toast refused this connection for the resource, after any token retry: no instance keeps it.
+        if(res.status===401||res.status===403)await forget();
         const generic=res.status===403?new ToastApiError("missing_scope_or_location",403):
           failure(res.status,path.startsWith("/restaurants/v1/")?"restaurant":"resource");
         const body=await res.json().catch(()=>null);
