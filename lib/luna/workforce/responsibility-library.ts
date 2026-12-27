@@ -269,4 +269,14 @@ export const libraryCards: readonly LibraryCard[] = [
 ];
 
 /** The cards that belong to one starter employee, in the order the owner reads them. */
+/**
+ * Jobs AI Cafe already has an employee do that the Responsibilities page leaves out, with why. Display only: the employee's
+ * instructions and programs stay exactly as they are. Loyalty was dropped by the owner; review replies need a reviews
+ * connection, and the library's "Reply to Google reviews" does the same job on the café computer, so the owner sees it once.
+ */
+export const hiddenPrograms: Readonly<Record<string, string>> = {
+  "AICAFE:loyalty": "dropped by the owner",
+  "AICAFE:reviews": "AICAFE:google-review-replies",
+};
+
 export const cardsFor = (employee: EmployeeKey) => libraryCards.filter(card => card.employee === employee);
