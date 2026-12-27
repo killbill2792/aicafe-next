@@ -430,6 +430,19 @@ export async function workforceRequest(request: Request, path: string[]) {
       if (request.method !== "GET" && result.ok) await workforce.signalActivity(owner);
       return result;
     }
+    if (operation === "responsibilities") {
+      if (request.method === "GET" && !child) return json(await workforce.responsibilityLibrary(owner, id));
+      const change = request.method === "PATCH" && child
+        ? { cardId: child, ...await input(request, z.object({ active: z.boolean() })) }
+        : request.method === "POST" && !child
+          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600) }))
+          : undefined;
+      if (change) {
+        const saved = await workforce.switchResponsibility(owner, id, change);
+        await workforce.signalActivity(owner);
+        return json(saved, request.method === "POST" ? 201 : 200);
+      }
+    }
     if (operation === "lessons") {
       if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id), missed: await workforce.missedLearning(owner, id) });
       if (request.method === "PATCH" && child) {

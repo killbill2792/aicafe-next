@@ -13,6 +13,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
+import { libraryCards, type LibraryCard } from "../../lib/luna/workforce/responsibility-library";
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
@@ -20,7 +21,7 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineNameLimit, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
@@ -336,11 +337,51 @@ export function starterId(owner: Owner, key: string) {
 /** The staff message that carries an accepted plan, found again from the plan itself. */
 export const planMessageId = (decision: KnowledgeVersion) => uuidv5("plan-message-" + decision.revision, decision.id);
 
-/** The role AI Cafe gives a starter employee. Its fixed identity survives a new name or look. */
-function starterRole(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
+/** The starter template behind an employee. Its fixed identity survives a new name or look. */
+function starterTemplate(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
   const owner = { businessId: employee.business_id, userId: employee.authorized_by };
-  const template = workforceRoster().find(({ key }) => starterId(owner, key) === employee.id.toLowerCase());
+  return workforceRoster().find(({ key }) => starterId(owner, key) === employee.id.toLowerCase());
+}
+
+/** The role AI Cafe gives a starter employee. */
+function starterRole(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
+  const template = starterTemplate(employee);
   return template && { role: template.title, objectives: template.responsibilities.join("\n") };
+}
+
+/** An owner's own responsibility: its ID, so its daily results use the same log as the library's. */
+export const ownResponsibilityId = (id: string) => "AICAFE:own-" + id.toLowerCase();
+
+/** What an owner reads of the library for one starter employee: every card with its state, never its instructions.
+ * Undefined for an employee the owner described, who has no library. */
+export function responsibilityLibrary(employee: Pick<Employee, "id" | "business_id" | "authorized_by">, switches: ResponsibilitySwitch[]) {
+  const template = starterTemplate(employee);
+  if (!template) return undefined;
+  const state = new Map(switches.map(s => [s.card_id, s]));
+  const cards = libraryCards.filter(card => card.employee === template.key).map(({ instructions: _method, employee: _key, ...card }) => ({
+    ...card, active: state.get(card.id)?.active ?? false, changedAt: state.get(card.id)?.changed_at ?? null,
+  }));
+  const own = switches.filter(s => s.title && s.instructions).map(s => ({
+    id: s.card_id, title: s.title!, instructions: s.instructions!, active: s.active, changedAt: s.changed_at,
+  }));
+  return { cards, own };
+}
+
+/** The responsibilities an employee carries while the owner has them on: its own library cards and the owner's own. */
+export function switchedOnResponsibilities(employee: Pick<Employee, "id" | "business_id" | "authorized_by">, switches: ResponsibilitySwitch[]) {
+  const key = starterTemplate(employee)?.key;
+  return switches.filter(s => s.active).flatMap((s): Pick<LibraryCard, "id" | "title" | "instructions">[] => {
+    if (s.title && s.instructions) return [{ id: s.card_id, title: s.title, instructions: s.instructions }];
+    const card = key && libraryCards.find(c => c.id === s.card_id && c.employee === key);
+    return card ? [card] : [];
+  });
+}
+
+/** The words added to an employee's instructions for its switched-on responsibilities. Empty when none is on, so an
+ * employee with nothing switched on is sent exactly what it was sent before the library existed. */
+export function switchedOnInstructions(on: Pick<LibraryCard, "id" | "title" | "instructions">[]) {
+  return on.length ? "Responsibilities the owner switched on for you. Record a day's result for one as café knowledge with its ID as the only concept ID, as for AI Cafe programs.\n"
+    + on.map(card => `- ${card.id} ${card.title}: ${card.instructions}`).join("\n") : "";
 }
 
 /** What the owner sees of a starter employee's responsibilities. Undefined for an employee the owner described. */
@@ -885,8 +926,9 @@ export class Workforce {
     return this.digest(JSON.stringify([instructions, standingSchedule, standingReminder, this.agents.standingConfiguration()]));
   }
 
-  private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {
-    return [this.responsibility(employee), await presentationInstructions()].join("\n\n");
+  private async sessionInstructions(employee: Pick<Employee, "id" | "business_id" | "authorized_by" | "name" | "role" | "objectives">) {
+    const switchedOn = switchedOnInstructions(switchedOnResponsibilities(employee, await this.store.responsibilitySwitches(employee.business_id, employee.id)));
+    return [this.responsibility(employee), switchedOn, await presentationInstructions()].filter(Boolean).join("\n\n");
   }
 
   private responsibility(employee: Pick<Employee, "name" | "role" | "objectives">) {
@@ -929,6 +971,45 @@ export class Workforce {
       return employee;
     }));
     if (!updated) throw conflict();
+    return updated;
+  }
+
+  /** The library for one employee, as its owner reads it. */
+  async responsibilityLibrary(owner: Owner, id: string) {
+    const employee = await this.store.employee(owner, id);
+    if (!employee || employee.state === "removed") throw missing();
+    const library = responsibilityLibrary(employee, await this.store.responsibilitySwitches(owner.businessId, id));
+    if (!library) throw new AccessError(404, "This employee has no responsibilities library.");
+    return library;
+  }
+
+  /** Switches a library card or the owner's own responsibility on or off, or adds the owner's own (off). The employee
+   * reads it from its next session; a standing session started before the change is renewed when it is next checked. */
+  async switchResponsibility(owner: Owner, id: string, change: { cardId: string; active: boolean } | { title: string; instructions: string }) {
+    const updated = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
+      const employee = await this.store.employee(owner, id, connection);
+      if (!employee || employee.state === "removed") throw missing();
+      const template = starterTemplate(employee);
+      if (!template) throw new AccessError(404, "This employee has no responsibilities library.");
+      if ("title" in change) {
+        return this.store.switchResponsibility(owner, id, { cardId: ownResponsibilityId(randomUUID()), active: false, ...change }, connection)
+          .catch((error: { code?: string }) => {
+            if (error.code === "42P01") throw new AccessError(503, "Switching responsibilities isn't set up for this café yet.");
+            throw error;
+          });
+      }
+      // An owner's own responsibility keeps its words: the row is written whole, so its check holds on every switch.
+      const own = (await this.store.responsibilitySwitches(owner.businessId, id, connection)).find(s => s.card_id === change.cardId && s.title && s.instructions);
+      if (!own && !libraryCards.some(card => card.id === change.cardId && card.employee === template.key)) {
+        throw new AccessError(404, "That responsibility isn't available for this employee.");
+      }
+      return this.store.switchResponsibility(owner, id, { ...change, ...(own ? { title: own.title!, instructions: own.instructions! } : {}) }, connection).catch((error: { code?: string }) => {
+        if (error.code === "42P01") throw new AccessError(503, "Switching responsibilities isn't set up for this café yet.");
+        throw error;
+      });
+    }));
+    if (!updated) throw conflict();
+    this.checkedStanding.delete(id);
     return updated;
   }
 

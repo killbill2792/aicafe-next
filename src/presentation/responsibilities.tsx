@@ -1,0 +1,170 @@
+"use client";
+
+import { useState } from "react";
+import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import { Icon } from "./icons";
+
+/** What a card waits for, in the owner's words. */
+export const startLabel = (card: Pick<LibraryCardView, "start">) =>
+  card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "After one sign-in" : "Needs something from you";
+
+const outcomeLabels: Record<LibraryCardView["outcome"], string> = {
+  guests: "More guests", money: "Save money", time: "Save time", rules: "Stay on the right side of the rules",
+};
+type Filter = "all" | "ready" | "own" | LibraryCardView["outcome"];
+const filters: { id: Filter; label: string }[] = [
+  { id: "all", label: "All" }, { id: "ready", label: "Ready today" }, { id: "guests", label: "More guests" },
+  { id: "money", label: "Save money" }, { id: "time", label: "Save time" }, { id: "rules", label: "Rules" }, { id: "own", label: "Your own" },
+];
+
+/** A card's steps, with the employee's current name in place of `{name}`. */
+export const withName = (text: string, name: string) => text.replaceAll("{name}", name);
+
+/** The library cards in owner groups, in the order the library gives them. */
+export function grouped<T extends { group: string }>(cards: T[]) {
+  return [...Map.groupBy(cards, card => card.group)];
+}
+
+type Latest = (id: string) => { day: string; results: ResponsibilityEntry[] } | undefined;
+type Switch = (card: { id: string; title: string }, active: boolean) => Promise<void>;
+
+/** Asks before any switch, in place, beside the card it changes. */
+function Confirm({ title, on, name, onYes, onNo, busy }: { title: string; on: boolean; name: string; onYes: () => void; onNo: () => void; busy: boolean }) {
+  return (
+    <div className="banner duty-confirm" role="alertdialog" aria-label={`Switch ${on ? "on" : "off"} ${title}`}>
+      <span>{on ? `Are you sure? ${name} starts "${title}" from the next time ${name} works.` : `Are you sure? ${name} stops "${title}". Its results so far stay here.`}</span>
+      <button className="btn sm emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
+      <button className="btn sm ghost" disabled={busy} onClick={onNo}>Cancel</button>
+    </div>
+  );
+}
+
+function CardTile({ card, name, latest, onOpen, onSwitch }: {
+  card: LibraryCardView | OwnResponsibility; name: string; latest: Latest; onOpen: () => void; onSwitch: Switch;
+}) {
+  const [asking, setAsking] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const last = card.active ? latest(card.id) : undefined;
+  const line = "line" in card ? card.line : card.instructions;
+  return (
+    <div className={"duty-tile" + (asking !== null ? " asking" : "") + (card.active ? " on" : "")} data-card={card.id}>
+      <button className="duty-open" onClick={onOpen}>
+        <b>{card.title}</b>
+        <small>{last ? `Latest: ${last.results[0]?.lesson}` : line}</small>
+      </button>
+      <div className="duty-foot">
+        {"start" in card ? <span className={"tag " + (card.start === "ready" ? "ok" : "mute")}>{card.active && card.start !== "ready" ? "Needs you" : startLabel(card)}</span>
+          : <span className="tag mute">Your own</span>}
+        <button className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`}
+          disabled={busy} onClick={() => setAsking(!card.active)} />
+      </div>
+      {asking !== null && <Confirm title={card.title} on={asking} name={name} busy={busy} onNo={() => setAsking(null)}
+        onYes={() => { setBusy(true); void onSwitch(card, asking).finally(() => { setBusy(false); setAsking(null); }); }} />}
+    </div>
+  );
+}
+
+/** The Responsibilities screen: what the employee does now, then everything the owner can switch on. */
+export function ResponsibilitiesPage({ employee, programs, library, latest, onOpen, onSwitch, onAdd, onRetry }: {
+  employee: Pick<EmployeeSummary, "name">;
+  /** What AI Cafe already has the employee do. They stay as they are. */
+  programs: Responsibility[];
+  library: ResponsibilityLibrary | null | undefined;
+  latest: Latest;
+  onOpen: (id: string) => void;
+  onSwitch: Switch;
+  onAdd: (own: { title: string; instructions: string }) => Promise<void>;
+  onRetry: () => void;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [adding, setAdding] = useState(false);
+  const [own, setOwn] = useState({ title: "", instructions: "" });
+  const [saving, setSaving] = useState(false);
+  const name = employee.name;
+  const on = library ? [...library.cards.filter(c => c.active), ...library.own.filter(c => c.active)] : [];
+  const more = library ? library.cards.filter(c => !c.active && (filter === "all" || (filter === "ready" ? c.start === "ready" : c.outcome === filter))) : [];
+  const ownOff = library ? library.own.filter(c => !c.active) : [];
+  return <>
+    <div className="cap">Doing now</div>
+    <div className="duty-grid">
+      {programs.map((r) => {
+        const last = latest(r.id);
+        return <div className="duty-tile on" key={r.id} data-card={r.id}>
+          <button className="duty-open" onClick={() => onOpen(r.id)}><b>{r.label}</b><small>{last ? `Latest: ${last.results[0]?.lesson}` : r.summary}</small></button>
+          <div className="duty-foot"><span className="tag info">Always on</span><Icon n="right" sm /></div>
+        </div>;
+      })}
+      {on.map(card => <CardTile key={card.id} card={card} name={name} latest={latest} onOpen={() => onOpen(card.id)} onSwitch={onSwitch} />)}
+    </div>
+    {library && !on.length && <p className="foot">Nothing from the list below is on yet. Switch one on and {name} starts it from the next time {name} works.</p>}
+    {library === undefined && <div className="skeleton" style={{ height: 160, marginTop: 24 }} />}
+    {library === null && <p className="foot" role="status">The list of responsibilities couldn&apos;t be loaded just now. <button className="link" onClick={onRetry}>Retry</button></p>}
+    {library && <>
+      <div className="cap">More {name} can do</div>
+      <div className="seg duty-filters" role="group" aria-label="Show">
+        {filters.map(f => <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>)}
+      </div>
+      {filter !== "own" && grouped(more).map(([group, cards]) => <section key={group} aria-label={group}>
+        <div className="group-h">{group}<span className="n">{cards.length}</span></div>
+        <div className="duty-grid">{cards.map(card => <CardTile key={card.id} card={card} name={name} latest={latest} onOpen={() => onOpen(card.id)} onSwitch={onSwitch} />)}</div>
+      </section>)}
+      {filter !== "own" && !more.length && <p className="foot">Everything that fits is already on.</p>}
+      {(filter === "all" || filter === "own") && <section aria-label="Your own">
+        <div className="group-h">Your own<span className="n">{library.own.length}</span></div>
+        <div className="duty-grid">
+          {ownOff.map(card => <CardTile key={card.id} card={card} name={name} latest={latest} onOpen={() => onOpen(card.id)} onSwitch={onSwitch} />)}
+          {!adding && <button className="duty-tile duty-new" onClick={() => setAdding(true)}><Icon n="compose" /><b>Add your own</b><small>Something only your café does</small></button>}
+        </div>
+        {adding && <form className="duty-add" onSubmit={(e) => {
+          e.preventDefault(); setSaving(true);
+          void onAdd(own).then(() => { setOwn({ title: "", instructions: "" }); setAdding(false); }).finally(() => setSaving(false));
+        }}>
+          <div className="field"><label htmlFor="own-title">What should {name} take on?</label>
+            <input id="own-title" className="input" maxLength={80} required value={own.title} placeholder="Check the pastry case at 2 PM" onChange={e => setOwn({ ...own, title: e.target.value })} /></div>
+          <div className="field"><label htmlFor="own-how">How you want it done</label>
+            <textarea id="own-how" className="input" maxLength={600} required value={own.instructions} placeholder="Every weekday at 2 PM, ask the person on shift what's left and tell me if anything ran out." onChange={e => setOwn({ ...own, instructions: e.target.value })} />
+            <span className="help">It starts switched off. {name} reads it only while you have it on.</span></div>
+          <div className="btnrow"><button className="btn emp" disabled={saving || !own.title.trim() || !own.instructions.trim()} aria-busy={saving}>Add</button>
+            <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button></div>
+        </form>}
+      </section>}
+    </>}
+  </>;
+}
+
+/** One card's own screen: what it does, how, what the owner gives, its results, and a way to ask about it. */
+export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
+  card: LibraryCardView | OwnResponsibility; name: string; days: { day: string; results: ResponsibilityEntry[] }[];
+  onSwitch: Switch; onAsk: () => void; asking: boolean;
+}) {
+  const [confirming, setConfirming] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const library = "steps" in card;
+  return <>
+    <p className="foot">{library ? card.line : card.instructions}</p>
+    <div className="group" style={{ marginTop: 16 }}>
+      <div className="g-row static"><span className="tt"><b>{card.active ? "On" : "Off"}</b>
+        <small>{card.active ? `${name} does this while it's on.` : "Switch it on when you want it."}</small></span>
+        <button className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`} disabled={busy} onClick={() => setConfirming(!card.active)} /></div>
+    </div>
+    {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} onNo={() => setConfirming(null)}
+      onYes={() => { setBusy(true); void onSwitch(card, confirming).finally(() => { setBusy(false); setConfirming(null); }); }} />}
+    {library && card.active && card.start !== "ready" && card.needs && <div className="banner" role="status"><Icon n="alert" /><span>Needs you: {card.needs}</span></div>}
+    {library && <>
+      <div className="cap">How it works</div>
+      <ol className="group duty-steps">{card.steps.map((step, i) => <li className="g-row static" key={i}><span className="duty-n">{i + 1}</span><span className="tt"><b>{withName(step, name)}</b></span></li>)}</ol>
+      <div className="cap">What you give</div>
+      <div className="group"><div className="g-row static"><span className="tt"><b>{card.gives}</b><small>{startLabel(card)} · {outcomeLabels[card.outcome]}</small></span></div></div>
+      <div className="cap">What you'll see</div>
+      <div className="group"><div className="g-row static"><span className="tt"><b>{card.shows}</b></span></div></div>
+    </>}
+    <div className="cap">Results</div>
+    {days.length
+      ? <div className="group">{days.slice(0, 14).map(({ day, results }) => <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{day}</time></small>
+          {results.map(r => <b key={r.id}>{r.lesson}</b>)}</span></div>)}</div>
+      : <p className="foot">{card.active ? `No results yet. ${name} adds a short line here on days this finds or finishes something.` : "Results show here once it's on."}</p>}
+    <div className="btnrow" style={{ marginTop: 20 }}>
+      <button className="btn emp" disabled={asking} aria-busy={asking} onClick={onAsk}>Ask {name} about it</button>
+    </div>
+  </>;
+}

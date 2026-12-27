@@ -20,6 +20,7 @@
       "block": "application",
       "status": "active",
       "paths": [
+        "lib/luna/workforce/responsibility-library.ts",
         "lib/luna/workforce/roster.ts",
         "next.config.ts",
         "postcss.config.mjs"

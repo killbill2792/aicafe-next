@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { workspaceEndpoints } from "../application/workspace-contract";
-import type { EmployeeSummary, EmployeeTemplate, LessonSummary, ResponsibilityEntry } from "../application/workspace-contract";
+import type { EmployeeSummary, EmployeeTemplate, LessonSummary, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -164,15 +165,18 @@ const dayLabel = (day: string, long = false) => new Date(day + "T00:00:00Z").toL
   { timeZone: "UTC", day: "numeric", month: long ? "long" : "short", ...(long ? { weekday: "short" } : {}),
     ...(day.slice(0, 4) !== String(new Date().getFullYear()) ? { year: "numeric" } : {}) });
 
-const sections = ["look", "brief", "routines", "learned", "files", "history", "team", "active", "needs", "finished"] as const;
-type Sub = "duty" | (typeof sections)[number];
+const sections = ["responsibilities", "look", "brief", "routines", "learned", "files", "history", "team", "active", "needs", "finished"] as const;
+type Sub = "duty" | "card" | (typeof sections)[number];
 
 export function Profile({ id, section }: { id: string; section?: string }) {
   const data = useWorkspace();
   const nav = useNav();
   const employee = data.employees.find((e) => e.id === id);
   const shown = employee?.responsibilities?.find((r) => r.id === section);
-  const sub: Sub | null = shown ? "duty" : sections.find((s) => s === section && !(s === "brief" && employee?.responsibilities)) ?? null;
+  const [library, setLibrary] = useState<ResponsibilityLibrary | null | undefined>();
+  const card = section && !shown ? library?.cards.find((c) => c.id === section) ?? library?.own.find((c) => c.id === section) : undefined;
+  const sub: Sub | null = shown ? "duty" : card ? "card" : sections.find((s) => s === section && !(s === "brief" && employee?.responsibilities)
+    && !(s === "responsibilities" && !employee?.responsibilities)) ?? null;
   // Each screen is a place in the app's own navigation, so its one Back button and the browser's agree.
   const open = (next?: string) => nav.go({ name: "employee", id, ...(next ? { section: next } : {}) });
   const current = useRef<string | undefined>(section);
@@ -214,6 +218,17 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       .catch(() => { if (!controller.signal.aborted) setLog(null); });
     return () => controller.abort();
   }, [request, hasDuties, changed, logRead]);
+  const [libraryRead, setLibraryRead] = useState(0);
+  const [askingAbout, setAskingAbout] = useState(false);
+  useEffect(() => {
+    if (!hasDuties) return;
+    const controller = new AbortController();
+    request<ResponsibilityLibrary>(workspaceEndpoints.responsibilities(id), { signal: controller.signal })
+      .then((r) => { if (!controller.signal.aborted) setLibrary(r); })
+      // A failed read is not an empty library.
+      .catch(() => { if (!controller.signal.aborted) setLibrary(null); });
+    return () => controller.abort();
+  }, [request, hasDuties, id, libraryRead]);
   useEffect(() => {
     if (sub !== "files") return;
     setFilesEmployee(id);
@@ -262,6 +277,39 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     : checking ? "Active · Checking activity…"
     : { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: incomplete ? "Active · Activity incomplete" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
+  const latest = (cardId: string) => log ? responsibilityDays(log, cardId, timeZone)[0] : undefined;
+  const switchCard = async (c: { id: string; title: string }, active: boolean) => {
+    try {
+      const saved = await request<{ card_id: string; active: boolean; changed_at: string }>(workspaceEndpoints.responsibilities(id, c.id), { method: "PATCH", json: { active } });
+      setLibrary((l) => l && {
+        cards: l.cards.map((x) => x.id === saved.card_id ? { ...x, active: saved.active, changedAt: saved.changed_at } : x),
+        own: l.own.map((x) => x.id === saved.card_id ? { ...x, active: saved.active, changedAt: saved.changed_at } : x),
+      });
+      nav.toast(`${c.title} is ${saved.active ? "on" : "off"}`);
+    } catch (error) {
+      nav.toast(error instanceof Error ? error.message : "That didn't change. Try again.");
+    }
+  };
+  const addOwn = async (own: { title: string; instructions: string }) => {
+    try {
+      const saved = await request<{ card_id: string; active: boolean; title: string; instructions: string; changed_at: string }>(workspaceEndpoints.responsibilities(id), { method: "POST", json: own });
+      setLibrary((l) => l && { ...l, own: [...l.own, { id: saved.card_id, title: saved.title, instructions: saved.instructions, active: saved.active, changedAt: saved.changed_at }] });
+      nav.toast(`${own.title} added. It's off until you switch it on.`);
+    } catch (error) {
+      nav.toast(error instanceof Error ? error.message : "That wasn't added. Try again.");
+      throw error;
+    }
+  };
+  const askAbout = async (title: string) => {
+    setAskingAbout(true);
+    try {
+      const thread = await data.startConversation(id, [{ type: "input_text", text: `Tell me about the "${title}" responsibility: what you would do, what you need from me, and what it has found so far.` }]);
+      nav.go({ name: "thread", id: thread });
+    } catch (error) {
+      nav.toast(error instanceof Error ? error.message : "That message wasn't sent. Try again.");
+    } finally { setAskingAbout(false); }
+  };
+  const onCount = (library?.cards.filter((c) => c.active).length ?? 0) + (library?.own.filter((c) => c.active).length ?? 0) + (employee.responsibilities?.length ?? 0);
 
   async function run(label: string, operation: () => Promise<unknown>, pendingLabel?: string) {
     setBusy(true);
@@ -292,11 +340,11 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     : unread ? null : <p className="foot">{empty}</p>;
   const timeZone = data.business?.timezone ?? "UTC";
   const dutyDays = shown && log ? responsibilityDays(log, shown.id, timeZone) : [];
-  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
+  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
 
   const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === (employee.objectives ?? "");
   if (sub) return (
-    <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: 640 }}>
+    <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: sub === "responsibilities" ? 900 : 640 }}>
       <div className="sub-h"><EmployeeMark employee={employee} size={28} /><h1>{titles[sub]}</h1></div>
       {sub === "duty" && shown && <>
         <p className="foot">{shown.summary}</p>
@@ -367,6 +415,10 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       {(["history", "active", "finished", "needs"].includes(sub)) && activityNotice}
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}
+      {sub === "responsibilities" && <ResponsibilitiesPage employee={employee} programs={employee.responsibilities ?? []} library={library} latest={latest}
+        onOpen={open} onSwitch={switchCard} onAdd={addOwn} onRetry={() => { setLibrary(undefined); setLibraryRead((n) => n + 1); }} />}
+      {sub === "card" && card && <CardDetail card={card} name={employee.name} days={log ? responsibilityDays(log, card.id, timeZone) : []}
+        onSwitch={switchCard} onAsk={() => void askAbout(card.title)} asking={askingAbout} />}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
       {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={pendingKey(p)}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{pendingTitle(p)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
       {sub === "team" && <>
@@ -394,12 +446,9 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       </div>
       <div className="cap">Responsibilities</div>
       <div className="group">
-        {employee.responsibilities?.map((r) => {
-          const latest = log ? responsibilityDays(log, r.id, timeZone)[0]?.day : undefined;
-          return <button className="g-row" key={r.id} onClick={() => open(r.id)}><Icon n="doc" />
-            <span className="tt"><b>{r.label}</b><small>{r.summary}</small></span>
-            <span className="v">{latest && <span className="vt">{dayLabel(latest)}</span>}<Icon n="right" sm /></span></button>;
-        }) ?? <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => open("brief")} />}
+        {employee.responsibilities
+          ? <Row ic="doc" label="Responsibilities" value={library === undefined ? "…" : `${onCount} on`} onClick={() => open("responsibilities")} />
+          : <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => open("brief")} />}
         <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "refreshing" && !routines.length ? "…" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => open("routines")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works independently on delegated responsibilities. New recurring commitments are proposed for your decision.` : `${employee.name} works when given an assignment.`}</p>
