@@ -37115,7 +37115,7 @@
       "evidence": [
         {
           "path": "src/integration/pos/toast/client.test.ts",
-          "observation": "After the first read, five more reads with before/after checks and a second instance make no Supabase table read; only ciphertext is saved; a disconnect, a removed location and a deleted row stop both instances at the next lifecycle check; a token or cooldown change leaves the saved connection; Toast refusing the client forgets it; a Toast rate-limit block reaches another instance without a provider call and the budget RPC is not called per read. Making every read fresh fails three of these tests. Independent review of 4fe401f found two gaps, both fixed with tests that fail without the fix: a resource 401 after the token retry or a 403 now forgets the saved connection, and (after a second review) the lifecycle check no longer needs a saved copy or an index: it keeps its own record of what Supabase held on its previous run, written only by the check, and expires any café whose record changed or disappeared, which reaches every region because expireTag is global. Without that record it expires every café. A separate-region test gives the check its own cache with only the global tag expiry shared."
+          "observation": "After the first read, five more reads with before/after checks and a second instance make no Supabase table read; only ciphertext is saved; a disconnect, a removed location and a deleted row stop both instances at the next lifecycle check; a token or cooldown change leaves the saved connection; Toast refusing the client forgets it; a Toast rate-limit block reaches another instance without a provider call and the budget RPC is not called per read. Making every read fresh fails three of these tests. Independent review of 4fe401f found two gaps, both fixed with tests that fail without the fix: a resource 401 after the token retry or a 403 now forgets the saved connection, and (after a second review) the lifecycle check no longer needs a saved copy or an index: it keeps its own record of what Supabase held on its previous run, written only by the check, and expires any café whose record changed or disappeared, which reaches every region because expireTag is global. Without that record it expires every café. A separate-region test gives the check its own cache with only the global tag expiry shared. A third review found that a slow read begun before a disconnect could save the old connection after the check had expired it: only a Supabase read that finishes within 20 seconds is saved, and the check keeps a changed café pending and expires it again on each run until one runs at least 30 seconds after it saw the change. Tests hold a read across a disconnect and fake a slow read; both fail without the fix."
         },
         {
           "path": "src/integration/business-mcp.test.ts",
@@ -37150,12 +37150,12 @@
         {
           "id": "artifact:src/integration/pos/toast/client.test.ts",
           "before": "568b508468f5f6e0db540721d6ea8a3333b081f5f282b9e7684d835d4589612a",
-          "after": "7f56cffc0f64eeec87f8e351421b7af511d77a4ac53d1c0a09dd3cd54c288cab"
+          "after": "e9c6dfc53dc90b2c81578eefcc11f5bbf5281e5dea29c506dc32783701a874dc"
         },
         {
           "id": "artifact:src/integration/pos/toast/client.ts",
           "before": "adc96c99cd4f2adfe8106a8f5c7a28cd95e8600fa6a67f3dc449a0e1040bc933",
-          "after": "70cdfddd66ca9fac5491f70c5a539d3974620e6f4607d8bc16d1a6f27bb20a45"
+          "after": "9cedc3d667d6f6fbdb0c345970df8c035b719449688c4543dda41b990c279183"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",

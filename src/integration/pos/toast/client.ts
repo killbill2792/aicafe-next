@@ -151,6 +151,10 @@ const savedKey=(businessId:string)=>"toast-connection-v1:"+businessId;
 /** What the lifecycle check last saw in Supabase, per café. Only the check writes it. */
 const observedKey="toast-connection-observed-v1";
 const OBSERVED_SECONDS=86400;
+/** Longest Supabase read whose result is saved; the check repeats its expiry after it. */
+const FILL_WINDOW_MS=20_000;
+const observedRecord=z.object({fingerprints:z.record(z.string(),z.string()),
+  pending:z.record(z.string(),z.number())});
 const SAVED_SECONDS=1800;
 /** Only what grants access: token refreshes and cooldowns are not a change of connection. */
 export function toastConnectionFingerprint(connection:Pick<SavedToastConnection,"credential"|"locations">) {
@@ -204,8 +208,12 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
       const saved=await savedIn(cache,businessId);
       if(saved)return saved;
     }
+    const started=performance.now();
     const current=await readDatabase();
-    await save(current);
+    // A read that began before a disconnect must not restore it after the lifecycle check expired
+    // it. Only a read that finished within FILL_WINDOW_MS is saved, and the check expires a changed
+    // café again once that window has passed since it saw the change.
+    if(performance.now()-started<FILL_WINDOW_MS)await save(current);
     return current;
   }
   function credentialOf(saved:SavedToastConnection,expected?:Credential):Credential {
@@ -481,17 +489,22 @@ export async function reconcileSavedToastConnections(db:SupabaseClient,cache:Toa
       locations:locationRows.filter(row=>row.business_id===businessId)});
     current[businessId]=parsed.success?toastConnectionFingerprint(parsed.data):"unreadable";
   }
-  let observed:Record<string,string>|null=null;
-  try {
-    const value=await cache.get(observedKey);
-    if(value&&typeof value==="object"&&!Array.isArray(value))observed=value as Record<string,string>;
-  } catch { /* Treated as a first run. */ }
-  const expired=[...new Set([...Object.keys(current),...Object.keys(observed??{})])]
-    .filter(businessId=>!observed||current[businessId]==="unreadable"||observed[businessId]!==current[businessId]);
+  let observed:z.infer<typeof observedRecord>|null=null;
+  try { const parsed=observedRecord.safeParse(await cache.get(observedKey)); if(parsed.success)observed=parsed.data; }
+  catch { /* Treated as a first run. */ }
+  const now=Date.now();
+  const changed=[...new Set([...Object.keys(current),...Object.keys(observed?.fingerprints??{})])]
+    .filter(businessId=>!observed||current[businessId]==="unreadable"||observed.fingerprints[businessId]!==current[businessId]);
+  // A café stays pending until an expiry runs at least FILL_WINDOW_MS after the change was seen,
+  // which removes any connection saved by a read that started before the change.
+  const pending:Record<string,number>={...observed?.pending};
+  for(const businessId of changed)pending[businessId]=now;
+  const expired=Object.keys(pending);
   // Expire first: if this fails, the record stays old and the next run expires them again.
   for(const businessId of expired)await cache.expireTag(toastConnectionTag(businessId));
-  await cache.set(observedKey,current,{ttl:OBSERVED_SECONDS,name:"toast-connection-observed"});
-  return expired;
+  for(const businessId of expired)if(now-pending[businessId]!>=FILL_WINDOW_MS*1.5)delete pending[businessId];
+  await cache.set(observedKey,{fingerprints:current,pending},{ttl:OBSERVED_SECONDS,name:"toast-connection-observed"});
+  return changed;
 }
 
 /** The original query scope and fixed page size are retained on resume.

@@ -63,6 +63,7 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
   const locations=verifiedLocations.map(restaurant_guid=>({restaurant_guid,verified_at:"2026-10-12T00:00:00Z",
     toast_time_zone:"America/Los_Angeles",closeout_hour:4}));
   let logins=0;let responses=0;let credentialReads=0;let tableReads=0;let deleted=false;
+  let hold:Promise<void>=Promise.resolve();
   const thenable=(data:unknown)=>({maybeSingle:async()=>({data,error:null}),
     then:(ok:(v:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(ok)});
   const credential=()=>{
@@ -76,7 +77,11 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
         const all=table==="toast_api_credentials"
           ?(deleted?[]:[{business_id:businessId,...row}]):locations.map(l=>({business_id:businessId,...l}));
         return {...thenable(all),
-          eq:()=>table==="toast_api_credentials"?{neq:()=>thenable(credential())}
+          eq:()=>table==="toast_api_credentials"?{neq:()=>{
+            // The row as it is when the read starts, delivered when the read is let go.
+            const data=credential(),gate=hold;
+            return {maybeSingle:async()=>{await gate;return {data,error:null};}};
+          }}
             :thenable(locations.map(l=>({...l})))};
       },
       update:(value:Record<string,unknown>)=>{
@@ -112,6 +117,7 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
     responses++;return new Response(JSON.stringify([{guid:"x"}]),{status:200});
   }));
   return {db,credentials:row,locations,remove:()=>{deleted=true;},
+    holdReads:()=>{let release!:()=>void;hold=new Promise<void>(resolve=>{release=resolve;});return ()=>{hold=Promise.resolve();release();};},
     counts:()=>({logins,responses}),tableReads:()=>tableReads};
 }
 describe("Toast token cache and read-only client",()=>{
@@ -330,16 +336,24 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
     await expect(client.assertSourceAccess(verifiedLocations[1]!)).rejects.toMatchObject({category:"unauthorized_location"});
   });
   it("keeps the saved connection when only the token or a cooldown changes",async()=>{
-    const {db,credentials,tableReads}=fakeDB();
-    await reconcileSavedToastConnections(db);
-    const client=createToastClient(db,cafe);
-    await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
-    credentials.bearer_token_enc=encryptToken("other-bearer");
-    credentials.bearer_expires_at=new Date(Date.now()+7200_000).toISOString();
-    expect(await reconcileSavedToastConnections(db)).toEqual([]);
-    const reads=tableReads();
-    await client.assertSourceAccess(guid,"labor");
-    expect(tableReads()).toBe(reads);
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      // Its own café: the per-location request spacing remembers times from this moved clock.
+      const own="00000000-0000-4000-8000-000000000061";
+      const {db,credentials,tableReads}=fakeDB(undefined,own);
+      await reconcileSavedToastConnections(db);
+      vi.setSystemTime(Date.now()+60_000);
+      await reconcileSavedToastConnections(db);
+      const client=createToastClient(db,own);
+      await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+      credentials.bearer_token_enc=encryptToken("other-bearer");
+      credentials.bearer_expires_at=new Date(Date.now()+7200_000).toISOString();
+      vi.setSystemTime(Date.now()+60_000);
+      expect(await reconcileSavedToastConnections(db)).toEqual([]);
+      const reads=tableReads();
+      await client.assertSourceAccess(guid,"labor");
+      expect(tableReads()).toBe(reads);
+    } finally { vi.useRealTimers(); }
   });
   it("forgets the saved connection everywhere when Toast refuses the client",async()=>{
     const {db}=fakeDB();
@@ -385,6 +399,39 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
     expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
     expect(await reconcileSavedToastConnections(db,check)).toEqual([]);
     await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"unauthorized_location"});
+  });
+  it("does not let a read that started before a disconnect restore the connection",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      const {db,credentials,holdReads}=fakeDB();
+      await reconcileSavedToastConnections(db);
+      vi.setSystemTime(Date.now()+60_000);
+      await reconcileSavedToastConnections(db);
+      const client=createToastClient(db,cafe);
+      // The read sees the connected row, and is still on its way when the owner disconnects.
+      const release=holdReads();
+      const late=client.assertSourceAccess(guid,"labor");
+      await new Promise(resolve=>setImmediate(resolve));
+      credentials.state="disconnected";
+      vi.setSystemTime(Date.now()+60_000);
+      expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
+      release();
+      await late; // the read itself answered from the row it saw before the disconnect
+      // The next check, a minute later, expires what that late read saved.
+      vi.setSystemTime(Date.now()+60_000);
+      expect(await reconcileSavedToastConnections(db)).toEqual([]);
+      await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"not_configured"});
+    } finally { vi.useRealTimers(); }
+  });
+  it("does not save a connection whose Supabase read was slow",async()=>{
+    const {db,tableReads}=fakeDB();
+    const client=createToastClient(db,cafe);
+    const now=performance.now();
+    const clock=vi.spyOn(performance,"now").mockReturnValueOnce(now).mockReturnValue(now+25_000);
+    try { await client.assertSourceAccess(guid,"labor"); } finally { clock.mockRestore(); }
+    const reads=tableReads();
+    await client.assertSourceAccess(guid,"labor");
+    expect(tableReads()).toBe(reads+2);
   });
   it("shares a Toast rate-limit block with every instance without asking Supabase on each read",async()=>{
     const {db}=fakeDB();
