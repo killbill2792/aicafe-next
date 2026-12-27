@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { libraryCards } from "../../lib/luna/workforce/responsibility-library";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
-import { ownResponsibilityId, responsibilityLibrary, starterId, switchedOnInstructions, switchedOnResponsibilities } from "./workforce";
+import { meetingInstructions, ownResponsibilityId, responsibilityLibrary, starterId, switchedOnInstructions, switchedOnResponsibilities } from "./workforce";
 import { WorkforceStore, type ResponsibilitySwitch } from "../business/workforce-store";
 
 const owner = { businessId: "11111111-1111-4111-8111-111111111111", userId: "22222222-2222-4222-8222-222222222222" };
 const starter = (key: string) => ({ id: starterId(owner, key), business_id: owner.businessId, authorized_by: owner.userId });
-const on = (card_id: string, extra: Partial<ResponsibilitySwitch> = {}): ResponsibilitySwitch =>
+const on_ = (card_id: string, extra: Partial<ResponsibilitySwitch> = {}): ResponsibilitySwitch =>
   ({ card_id, active: true, title: null, instructions: null, changed_at: "2026-12-27 10:00:00+00", ...extra });
 
 describe("responsibilities library", () => {
@@ -36,11 +36,11 @@ describe("responsibilities library", () => {
 
   it("adds nothing to an employee's instructions while nothing is on", () => {
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), []))).toBe("");
-    expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on("AICAFE:google-review-replies", { active: false })]))).toBe("");
+    expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:google-review-replies", { active: false })]))).toBe("");
   });
 
   it("gives a switched-on card only to the employee it belongs to", () => {
-    const switches = [on("AICAFE:google-review-replies")];
+    const switches = [on_("AICAFE:google-review-replies")];
     const alex = switchedOnInstructions(switchedOnResponsibilities(starter("growth"), switches));
     expect(alex).toContain("AICAFE:google-review-replies Reply to Google reviews");
     expect(alex).toContain(libraryCards.find(c => c.id === "AICAFE:google-review-replies")!.instructions);
@@ -48,9 +48,19 @@ describe("responsibilities library", () => {
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("finance"), switches))).toBe("");
   });
 
+  it("gives a meeting turn the same switched-on responsibilities, and the exact words of before when none is on", () => {
+    const role = "You are Alex.", snapshot = "Working context.";
+    expect(meetingInstructions(role, switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [])), snapshot)).toBe([role, snapshot].join("\n\n"));
+    expect(meetingInstructions(role, switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [])), "")).toBe(role + "\n\n");
+    const on = meetingInstructions(role, switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:offer-post")])), snapshot);
+    expect(on.startsWith(role + "\n\nResponsibilities the owner switched on for you.")).toBe(true);
+    expect(on).toContain("AICAFE:offer-post First-visit offer post");
+    expect(on.endsWith("\n\n" + snapshot)).toBe(true);
+  });
+
   it("carries the owner's own responsibility in their words while it's on", () => {
     const id = ownResponsibilityId("44444444-4444-4444-8444-444444444444");
-    const own = on(id, { title: "Check the pastry case", instructions: "At 2 PM ask what is left." });
+    const own = on_(id, { title: "Check the pastry case", instructions: "At 2 PM ask what is left." });
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [own]))).toContain(`${id} Check the pastry case: At 2 PM ask what is left.`);
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [{ ...own, active: false }]))).toBe("");
   });

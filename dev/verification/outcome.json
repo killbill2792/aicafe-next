@@ -50,7 +50,9 @@
       "unaffected": "Café knowledge works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
     },
     "meetings": {
-      "unaffected": "Meetings works as before; this change only adds cards an owner switches on, all off, and adds their short instructions only while one is on."
+      "expected": "A meeting turn carries the employee's switched-on responsibilities after its role, and exactly the words of before when none is on.",
+      "negative": "src/application/responsibility-library.test.ts::responsibilities library gives a meeting turn the same switched-on responsibilities, and the exact words of before when none is on",
+      "positive": "src/application/meeting.test.ts::keeps earlier meeting quotes in native history and the current request in its own item"
     },
     "routines": {
       "expected": "Standing work that already ran today moves to a successor with the new instructions when the owner switches a responsibility after it started; otherwise the day's session stays.",

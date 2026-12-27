@@ -377,6 +377,11 @@ export function switchedOnResponsibilities(employee: Pick<Employee, "id" | "busi
   });
 }
 
+/** A meeting turn's instructions: the employee's role, its switched-on responsibilities (none when nothing is on, so the
+ * words are exactly what they were before the library), then the working-context snapshot. */
+export const meetingInstructions = (responsibility: string, switchedOn: string, snapshot: string) =>
+  [responsibility, ...(switchedOn ? [switchedOn] : []), snapshot].join("\n\n");
+
 /** The words added to an employee's instructions for its switched-on responsibilities. Empty when none is on, so an
  * employee with nothing switched on is sent exactly what it was sent before the library existed. */
 export function switchedOnInstructions(on: Pick<LibraryCard, "id" | "title" | "instructions">[]) {
@@ -926,9 +931,13 @@ export class Workforce {
     return this.digest(JSON.stringify([instructions, standingSchedule, standingReminder, this.agents.standingConfiguration()]));
   }
 
+  /** The words for the responsibilities the owner switched on for this employee; empty when none is on. */
+  private async switchedOn(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
+    return switchedOnInstructions(switchedOnResponsibilities(employee, await this.store.responsibilitySwitches(employee.business_id, employee.id)));
+  }
+
   private async sessionInstructions(employee: Pick<Employee, "id" | "business_id" | "authorized_by" | "name" | "role" | "objectives">) {
-    const switchedOn = switchedOnInstructions(switchedOnResponsibilities(employee, await this.store.responsibilitySwitches(employee.business_id, employee.id)));
-    return [this.responsibility(employee), switchedOn, await presentationInstructions()].filter(Boolean).join("\n\n");
+    return [this.responsibility(employee), await this.switchedOn(employee), await presentationInstructions()].filter(Boolean).join("\n\n");
   }
 
   private responsibility(employee: Pick<Employee, "name" | "role" | "objectives">) {
@@ -3219,7 +3228,7 @@ export class Workforce {
       this.tools(this.token(employee.id), undefined, { verify, context }), this.loadWorkingContext(employee, opening, verify, text), recent || [],
     ]);
     if (!tools) throw missing();
-    return { tools, deliver, remember, history, instructions: [this.responsibility(employee), snapshot].join("\n\n") };
+    return { tools, deliver, remember, history, instructions: meetingInstructions(this.responsibility(employee), await this.switchedOn(employee), snapshot) };
   }
 
   /** Keeps what an employee learned from the work that has just ended in this session. Called for the native idle and

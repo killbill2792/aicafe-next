@@ -37272,7 +37272,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "4b3e839d3bccc9da5400cc245ee57a21c8a99b74679608ba184b14f9a5d3445a",
-          "after": "95764556bae81da6e662eed8c633eb489f2cbee61c6ef669e5d12e922a2104e7"
+          "after": "ec3683eab283911366127ca83457343363c52f809f0bf6ce419a17bba0593dde"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -37292,7 +37292,7 @@
         {
           "id": "artifact:src/application/responsibility-library.test.ts",
           "before": null,
-          "after": "1f7827364eb4b44b4704511be443e2162cb34f766a6ea8c3f17d898384f6215d"
+          "after": "1a93244bd3db20ce3596e200a564793e308f6beaa48c67c60b550a98517fb385"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
@@ -37307,7 +37307,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "5b173428ab508a1b0f9c09094fe60b4ac2b822f8fd3fc63a889869bceed3460a",
-          "after": "7fad1b97ae2456f9709b4713d60c72b79d65dc15a6b8fbbbc4f01ed672936174"
+          "after": "3dbc2df0c82a005077c085758ebde16fd1f3f711cba366ead2ed4168cf09f07c"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
