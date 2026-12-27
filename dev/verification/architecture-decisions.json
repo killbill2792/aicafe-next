@@ -37587,7 +37587,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "e625a4be7169727baaca6dbaae810d1efcfa0695bacc1bbbb06352af3018c316",
-          "after": "6821d43ff9b62ca1cb310df2699f43e1fa5620158dadefffca236b3f73021df9"
+          "after": "76e6d9abb7e0af9fb0d4c326be3194f715f7de10926a284946977f068d0bad88"
         },
         {
           "id": "artifact:src/presentation/responsibilities.tsx",
@@ -37607,7 +37607,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "024c47ab9f2e0c22736b0459b489bd1c498e35b33ee10e64a971b47b5d1bb7b6",
-          "after": "7ac02f2ee3c6b760be7900136bcb17c308695410d190d5f3ad7d3120c3efcc8b"
+          "after": "61cf50359d44555025b59755b46442be4e115a4d818179db87f37833f639aedb"
         }
       ]
     }
