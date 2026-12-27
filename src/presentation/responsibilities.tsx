@@ -3,6 +3,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import { CardPicture } from "./card-pictures";
 import { Icon } from "./icons";
 
 /** What a card waits for, in the owner's words. */
@@ -71,6 +72,7 @@ function CardTile({ card, name, latest, onOpen, onSwitch }: {
   return (
     <div className={"duty-tile" + (card.active ? " on" : "")} data-card={card.id}>
       <button className="duty-open" onClick={onOpen}>
+        <CardPicture id={card.id} />
         <b>{card.title}</b>
         <small>{last ? `Latest: ${last.results[0]?.lesson}` : line}</small>
       </button>
@@ -112,7 +114,7 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
       {programs.map((r) => {
         const last = latest(r.id);
         return <div className="duty-tile on" key={r.id} data-card={r.id}>
-          <button className="duty-open" onClick={() => onOpen(r.id)}><b>{r.label}</b><small>{last ? `Latest: ${last.results[0]?.lesson}` : r.summary}</small></button>
+          <button className="duty-open" onClick={() => onOpen(r.id)}><CardPicture id={r.id} /><b>{r.label}</b><small>{last ? `Latest: ${last.results[0]?.lesson}` : r.summary}</small></button>
           <div className="duty-foot"><span className="tag info">Included</span><Icon n="right" sm /></div>
         </div>;
       })}
@@ -164,6 +166,7 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
   const toggle = useRef<HTMLButtonElement>(null);
   const library = "steps" in card;
   return <>
+    <CardPicture id={card.id} large />
     <p className="foot">{library ? card.line : card.instructions}</p>
     <div className="group" style={{ marginTop: 16 }}>
       <div className="g-row static"><span className="tt"><b>{card.active ? "On" : "Off"}</b>

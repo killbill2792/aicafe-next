@@ -13,7 +13,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
-import { libraryCards, type LibraryCard } from "../../lib/luna/workforce/responsibility-library";
+import { hiddenPrograms, libraryCards, type LibraryCard } from "../../lib/luna/workforce/responsibility-library";
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
@@ -392,7 +392,7 @@ export function switchedOnInstructions(on: Pick<LibraryCard, "id" | "title" | "i
 /** What the owner sees of a starter employee's responsibilities. Undefined for an employee the owner described. */
 export function responsibilities(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
   const title = starterRole(employee)?.role;
-  return title && programs().filter(p => p.role === "Everyone" || p.role.split("|").includes(title))
+  return title && programs().filter(p => (p.role === "Everyone" || p.role.split("|").includes(title)) && !(p.concept_id in hiddenPrograms))
     .map(({ concept_id, label, summary }) => ({ id: concept_id, label, summary }));
 }
 
