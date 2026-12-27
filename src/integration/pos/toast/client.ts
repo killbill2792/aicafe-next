@@ -2,6 +2,8 @@ import "server-only";
 import {createHash} from "node:crypto";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
+import {getCache} from "@vercel/functions";
+import type {RuntimeCache} from "@vercel/functions";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
 export type ToastFailure = "invalid_request"|"invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
@@ -124,16 +126,99 @@ export function toastNextPageQuery(
 }
 
 type Credential={api_origin:string;client_id:string;client_secret_enc:string;configuration_version:number|string;
-  bearer_token_enc:string|null;bearer_expires_at:string|null;retry_after:string|null};
+  bearer_token_enc:string|null;bearer_expires_at:string|null;retry_after:string|null;
+  scopes_available?:Record<string,unknown>|null};
 const MIN_VALIDITY_MS=600000;
 const inflight=new Map<string,Promise<string>>();
-/** Persisted encrypted tokens + a nonce lease across isolated Vercel invocations. */
-export function createToastClient(db:SupabaseClient,businessId:string) {
-  async function row(expected?:Credential):Promise<Credential> {
-    const {data,error}=await db.from("toast_api_credentials")
-      .select("api_origin,client_id,client_secret_enc,configuration_version,bearer_token_enc,bearer_expires_at,retry_after")
-      .eq("business_id",businessId).neq("state","disconnected").maybeSingle();
-    if(error||!data)throw new ToastApiError("not_configured");
+
+/** The café's connection as Supabase holds it: the credential row (ciphertext only) and its location rows. */
+const credentialColumns="api_origin,client_id,client_secret_enc,configuration_version,bearer_token_enc,bearer_expires_at,retry_after,scopes_available";
+const locationColumns="restaurant_guid,verified_at,toast_time_zone,closeout_hour";
+const missing=<T extends z.ZodType>(schema:T)=>schema.nullish().transform(value=>value??null);
+const savedLocation=z.object({restaurant_guid:z.string(),verified_at:missing(z.string()),
+  toast_time_zone:missing(z.string()),closeout_hour:missing(z.number())});
+const savedConnection=z.object({businessId:z.string(),credential:z.looseObject({
+  api_origin:z.string(),client_id:z.string(),client_secret_enc:z.string(),configuration_version:z.union([z.number(),z.string()]),
+  bearer_token_enc:missing(z.string()),bearer_expires_at:missing(z.string()),retry_after:missing(z.string()),
+  scopes_available:missing(z.record(z.string(),z.unknown())),
+}).nullable(),locations:z.array(savedLocation)});
+export type SavedToastConnection=z.infer<typeof savedConnection>;
+/** Vercel Runtime Cache, the shared store every function instance already reads (conversations.ts). */
+export type ToastConnectionCache=Pick<RuntimeCache,"get"|"set"|"expireTag">;
+/** A disconnect, rotation or location change reaches every instance through this tag. */
+export const toastConnectionTag=(businessId:string)=>"aicafe-toast-connection:"+businessId;
+const savedKey=(businessId:string)=>"toast-connection-v1:"+businessId;
+/** What the lifecycle check last saw in Supabase, per café. Only the check writes it. */
+const observedKey="toast-connection-observed-v1";
+const OBSERVED_SECONDS=86400;
+/** Longest Supabase read whose result is saved; the check repeats its expiry after it. */
+const FILL_WINDOW_MS=20_000;
+const observedRecord=z.object({fingerprints:z.record(z.string(),z.string()),
+  pending:z.record(z.string(),z.number())});
+const SAVED_SECONDS=1800;
+/** Only what grants access: token refreshes and cooldowns are not a change of connection. */
+export function toastConnectionFingerprint(connection:Pick<SavedToastConnection,"credential"|"locations">) {
+  const c=connection.credential;
+  return createHash("sha256").update(JSON.stringify([
+    c&&[c.api_origin,c.client_id,c.client_secret_enc,String(c.configuration_version),
+      Object.entries(c.scopes_available??{}).sort(([a],[b])=>a<b?-1:a>b?1:0)],
+    [...connection.locations].sort((a,b)=>a.restaurant_guid<b.restaurant_guid?-1:1)
+      .map(l=>[l.restaurant_guid,l.verified_at,l.toast_time_zone,l.closeout_hour]),
+  ])).digest("hex");
+}
+async function savedIn(cache:ToastConnectionCache,businessId:string):Promise<SavedToastConnection|null> {
+  try {
+    const value=await cache.get(savedKey(businessId));
+    if(typeof value!=="string")return null;
+    const parsed=savedConnection.safeParse(JSON.parse(decryptToken(value)));
+    return parsed.success&&parsed.data.businessId===businessId?parsed.data:null;
+  } catch { return null; } // Missing, corrupt or unreachable: read Supabase instead.
+}
+function sharedCache():ToastConnectionCache {
+  return getCache({namespace:"aicafe-toast"});
+}
+
+/** Persisted encrypted tokens + a nonce lease across isolated Vercel invocations.
+ * The café's credential and verified locations are kept for 30 minutes in the shared
+ * Runtime Cache; a change in Supabase or a Toast rejection expires them everywhere. */
+export function createToastClient(db:SupabaseClient,businessId:string,cache:ToastConnectionCache=sharedCache()) {
+  async function readDatabase():Promise<SavedToastConnection> {
+    const [credential,locations]=await Promise.all([
+      db.from("toast_api_credentials").select(credentialColumns)
+        .eq("business_id",businessId).neq("state","disconnected").maybeSingle(),
+      db.from("toast_location_mappings").select(locationColumns).eq("business_id",businessId),
+    ]);
+    if(credential.error||locations.error)throw new ToastApiError("unavailable");
+    const parsed=savedConnection.safeParse({businessId,credential:credential.data??null,locations:locations.data??[]});
+    if(!parsed.success)throw new ToastApiError("invalid_response");
+    return parsed.data;
+  }
+  async function save(connection:SavedToastConnection) {
+    try {
+      await cache.set(savedKey(businessId),encryptToken(JSON.stringify(connection)),
+        {ttl:SAVED_SECONDS,tags:[toastConnectionTag(businessId)],name:"toast-connection"});
+    } catch { /* An unsaved connection only costs another Supabase read. */ }
+  }
+  /** Drop this café's saved connection on every instance. */
+  async function forget() {
+    try { await cache.expireTag(toastConnectionTag(businessId)); } catch { /* Expires with its TTL. */ }
+  }
+  async function connection(fresh=false):Promise<SavedToastConnection> {
+    if(!fresh){
+      const saved=await savedIn(cache,businessId);
+      if(saved)return saved;
+    }
+    const started=performance.now();
+    const current=await readDatabase();
+    // A read that began before a disconnect must not restore it after the lifecycle check expired
+    // it. Only a read that finished within FILL_WINDOW_MS is saved, and the check expires a changed
+    // café again once that window has passed since it saw the change.
+    if(performance.now()-started<FILL_WINDOW_MS)await save(current);
+    return current;
+  }
+  function credentialOf(saved:SavedToastConnection,expected?:Credential):Credential {
+    const data=saved.credential;
+    if(!data)throw new ToastApiError("not_configured");
     trustedToastOrigin(data.api_origin);
     if (expected && (
       data.configuration_version !== expected.configuration_version ||
@@ -144,6 +229,12 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
     }
     return data as Credential;
   }
+  /** Token refresh and Toast rejections always see Supabase as it is now. */
+  async function row(expected?:Credential):Promise<Credential> {
+    const current=await readDatabase();
+    try { return credentialOf(current,expected); }
+    catch(error){ if(error instanceof ToastApiError&&error.category==="authorization_changed")await forget(); throw error; }
+  }
   async function saveRetryAfter(retryAt: string, expected?: Credential) {
     const update = db.from("toast_api_credentials")
       .update({ retry_after: retryAt }).eq("business_id", businessId);
@@ -153,15 +244,16 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         .neq("state", "disconnected").select("business_id").maybeSingle()
       : await update;
     if (result.error) throw new ToastApiError("unavailable");
-    if (expected && !result.data) throw new ToastApiError("authorization_changed", 409);
+    if (expected && !result.data) { await forget(); throw new ToastApiError("authorization_changed", 409); }
+    await forget();
   }
   function validCached(current:Credential):string|null {
     return current.bearer_token_enc&&current.bearer_expires_at&&
       Date.parse(current.bearer_expires_at)>Date.now()+MIN_VALIDITY_MS
       ?decryptToken(current.bearer_token_enc):null;
   }
-  async function token(expected?:Credential):Promise<string> {
-    const initial=await row(expected);
+  async function token(expected?:Credential,initial?:Credential):Promise<string> {
+    initial??=await row(expected);
     const cached=validCached(initial);
     if(cached)return cached;
     if(initial.retry_after&&Date.parse(initial.retry_after)>Date.now())
@@ -177,7 +269,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       for(let attempt=0;attempt<22;attempt++){
         const current=await row(expected);
         const reuse=validCached(current);
-        if(reuse)return reuse;
+        if(reuse){await connection(true);return reuse;}
         if(current.retry_after&&Date.parse(current.retry_after)>Date.now())
           throw new ToastApiError("rate_limited",429,current.retry_after);
         const {data:claimed,error:claimError}=await db.rpc("toast_claim_auth_lease",{p_business_id:businessId});
@@ -186,7 +278,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         try{
           // A token may have been refreshed while this worker claimed its lease.
           const latest=await row(expected),already=validCached(latest);
-          if(already)return already;
+          if(already){await connection(true);return already;}
           const origin=trustedToastOrigin(latest.api_origin);
           let res:Response;
           try {
@@ -204,6 +296,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
               await saveRetryAfter(retryAt, expected);
               throw new ToastApiError("rate_limited",429,retryAt);
             }
+            // Toast refused the saved client: no instance may keep using it.
+            if(res.status===401||res.status===403)await forget();
             throw failure(res.status,"authentication");
           }
           const parsed=tokenSchema.safeParse(await res.json().catch(()=>null));
@@ -216,6 +310,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
           });
           if(saveError)throw new ToastApiError("unavailable");
           if(!committed)continue; // Lease expired or credential rotated. Never use stale token.
+          await connection(true);
           return accessToken;
         } finally {
           await db.rpc("toast_release_auth_lease",{p_business_id:businessId,p_lease_nonce:claimed});
@@ -226,30 +321,38 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
     inflight.set(key,refresh);
     try{return await refresh;}finally{inflight.delete(key);}
   }
-  async function budget(clientId:string,response?:Response){
+  /** Toast's own 429 and remaining-count headers are the limit. AI Cafe records a block
+   * only when Toast reports one, and every instance reads it from the shared cache. */
+  const blockKey=(clientId:string)=>"toast-client-block-v1:"+createHash("sha256").update(clientId).digest("hex");
+  async function clientBlocked(clientId:string) {
+    try {
+      const until=await cache.get(blockKey(clientId));
+      if(typeof until==="string"&&Date.parse(until)>Date.now())throw new ToastApiError("rate_limited",429,until);
+    } catch(error){ if(error instanceof ToastApiError)throw error; }
+  }
+  async function blockClient(clientId:string,response:Response){
+    const retryAt=toastRetryAt(response);
     const hash=createHash("sha256").update(clientId).digest("hex");
-    const exhausted=response&&(response.status===429||response.headers.has("x-toast-ratelimit-remaining")&&Number(response.headers.get("x-toast-ratelimit-remaining"))<3);
-    const {data,error}=await db.rpc("toast_claim_client_budget",{p_hash:hash,
-     p_block_until:exhausted?toastRetryAt(response):null});
+    const {error}=await db.rpc("toast_claim_client_budget",{p_hash:hash,p_block_until:retryAt});
     if(error)throw new ToastApiError("unavailable");
-    if(!response&&data)throw new ToastApiError("rate_limited",429,String(data));
+    const ttl=Math.ceil((Date.parse(retryAt)-Date.now())/1000);
+    if(ttl>0)try { await cache.set(blockKey(clientId),retryAt,{ttl,name:"toast-client-block"}); } catch { /* Toast still answers 429. */ }
   }
-  async function assertLocationAccess(restaurantGuid:string,allowUnverified=false) {
-    const {data:mapping,error}=await db.from("toast_location_mappings")
-      .select("verified_at").eq("business_id",businessId).eq("restaurant_guid",restaurantGuid).maybeSingle();
-    if(error||!mapping||(!allowUnverified&&!mapping.verified_at))throw new ToastApiError("unauthorized_location");
-    return typeof mapping.verified_at==="string"?mapping.verified_at:undefined;
+  function locationOf(saved:SavedToastConnection,restaurantGuid:string,allowUnverified=false) {
+    const mapping=saved.locations.find(location=>location.restaurant_guid===restaurantGuid);
+    if(!mapping||(!allowUnverified&&!mapping.verified_at))throw new ToastApiError("unauthorized_location");
+    return mapping.verified_at??undefined;
   }
-  async function sourceConfiguration() {
-    const {data,error}=await db.from("toast_api_credentials").select("configuration_version,scopes_available")
-      .eq("business_id",businessId).neq("state","disconnected").maybeSingle();
-    if(error)throw new ToastApiError("unavailable");
-    return data;
+  /** The café's verified Toast locations, read once with its configuration. */
+  async function verifiedLocations() {
+    const saved=await connection();
+    return {configuration:saved.credential?{configuration_version:saved.credential.configuration_version}:null,
+      locations:saved.locations.filter(location=>location.verified_at)};
   }
   async function assertSourceAccess(restaurantGuid:string,...permissions:string[]) {
-    const [verification,configuration]=await Promise.all([
-      assertLocationAccess(restaurantGuid),sourceConfiguration(),
-    ]);
+    const saved=await connection();
+    const verification=locationOf(saved,restaurantGuid);
+    const configuration=saved.credential;
     if(!configuration)throw new ToastApiError("not_configured",401);
     if(permissions.some(permission=>configuration.scopes_available?.[permission]===false))
       throw new ToastApiError("missing_permissions",403);
@@ -272,32 +375,34 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
     if(!guid.success||!path.startsWith("/")||path.startsWith("//")||path.includes("..")||path.includes("://")||
       path.includes("#")||path.includes("\\"))
       throw new ToastApiError("unauthorized_location");
-    await assertLocationAccess(guid.data,opts.allowUnverified);
-    const credentials=await row(),origin=trustedToastOrigin(credentials.api_origin);
+    const saved=await connection();
+    locationOf(saved,guid.data,opts.allowUnverified);
+    const credentials=credentialOf(saved),origin=trustedToastOrigin(credentials.api_origin);
     if(credentials.retry_after&&Date.parse(credentials.retry_after)>Date.now())
       throw new ToastApiError("rate_limited",429,credentials.retry_after);
     const pinned=opts.pinCredential?credentials:undefined;
-    let bearer=await token(pinned);
+    let bearer=await token(pinned,credentials);
     for(let attempt=0,authRetry=false;attempt<5;attempt++) {
       if(opts.deadlineAt&&Date.now()>=opts.deadlineAt)throw new ToastApiError("timeout");
       const bucket=path.startsWith("/orders/v2/ordersBulk")?"bulk":
         path.startsWith("/menus")?"menus":"other";
       await throttle(businessId+":"+guid.data+":"+bucket,
         bucket==="bulk"?5000:bucket==="menus"?1000:100,opts.deadlineAt);
-      await budget(credentials.client_id);
+      await clientBlocked(credentials.client_id);
       let res:Response;
       try {
         res=await fetch(origin+path,{method:search?"POST":"GET",...(search?{body:JSON.stringify({guids:search})}:{}),redirect:"error",signal:AbortSignal.timeout(Math.max(1,Math.min(path.startsWith("/orders/v2/ordersBulk")?30000:12000,(opts.deadlineAt??Infinity)-Date.now()))),
           headers:{"Authorization":"Bearer "+bearer,"Toast-Restaurant-External-ID":guid.data,
             "Accept":"application/json",...(search?{"Content-Type":"application/json"}:{})}});
       }catch {if(attempt<4){await wait(500*2**attempt+Math.random()*200);continue;}throw new ToastApiError("unavailable");}
-      if(res.status===429||res.headers.has("x-toast-ratelimit-remaining")&&Number(res.headers.get("x-toast-ratelimit-remaining"))<3)await budget(credentials.client_id,res);
+      if(res.status===429||res.headers.has("x-toast-ratelimit-remaining")&&Number(res.headers.get("x-toast-ratelimit-remaining"))<3)await blockClient(credentials.client_id,res);
       if(res.status===401&&!authRetry){
         authRetry=true;
         const latest=await row(pinned);
         if(latest.bearer_token_enc&&decryptToken(latest.bearer_token_enc)!==bearer) {
           // Another instance replaced the token. Never invalidate that replacement,
-          // including when the replacement is itself near expiry.
+          // including when the replacement is itself near expiry. Save it for every instance.
+          await connection(true);
           bearer=await token(pinned);
         } else {
           // Invalidate ONLY the token actually rejected by Toast.
@@ -305,6 +410,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
             p_business_id:businessId,p_expected_ciphertext:latest.bearer_token_enc,
           });
           if(error)throw new ToastApiError("unavailable");
+          // The rejected token may still be saved on other instances.
+          await forget();
           bearer=await token(pinned);
         }
         continue;
@@ -323,6 +430,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       if(res.status>=500&&attempt<4){await wait(500*2**attempt+Math.random()*200);continue;}
       if(res.status===204)throw new ToastApiError("unavailable",204);
       if(!res.ok){
+        // Toast refused this connection for the resource, after any token retry: no instance keeps it.
+        if(res.status===401||res.status===403)await forget();
         const generic=res.status===403?new ToastApiError("missing_scope_or_location",403):
           failure(res.status,path.startsWith("/restaurants/v1/")?"restaurant":"resource");
         const body=await res.json().catch(()=>null);
@@ -355,7 +464,47 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       closeoutHour:z.number().int().min(0).max(12),
       name:z.string().nullish()})}),{allowUnverified,deadlineAt});
   }
-  return {request,fetchRestaurantInfo,assertSourceAccess,sourceConfiguration};
+  return {request,fetchRestaurantInfo,assertSourceAccess,verifiedLocations,forget};
+}
+
+/** Runs from the existing every-minute lifecycle cron. It compares what Supabase holds for
+ * each café with what it saw on its previous run, and expires that café's saved connection on
+ * every instance and region (expireTag is global) when anything that grants access changed:
+ * a disconnect, rotation, revoked scope, location change or deleted row. Every saved connection
+ * was read from Supabase, so any later change is caught by the next run. It needs no saved copy
+ * in its own region. Without its previous record (first run or eviction) it expires every café. */
+export async function reconcileSavedToastConnections(db:SupabaseClient,cache:ToastConnectionCache=sharedCache()) {
+  const [credentials,locations]=await Promise.all([
+    db.from("toast_api_credentials").select("business_id,state,"+credentialColumns),
+    db.from("toast_location_mappings").select("business_id,"+locationColumns),
+  ]);
+  if(credentials.error||locations.error)throw new ToastApiError("unavailable");
+  const credentialRows=(credentials.data??[]) as unknown as {business_id:string;state:string}[];
+  const locationRows=(locations.data??[]) as unknown as {business_id:string}[];
+  const current:Record<string,string>={};
+  for(const businessId of new Set([...credentialRows,...locationRows].map(row=>row.business_id))){
+    const credential=credentialRows.find(row=>row.business_id===businessId&&row.state!=="disconnected")??null;
+    // Same normalization as a read; an unreadable record is new on every run, so it is always expired.
+    const parsed=savedConnection.safeParse({businessId,credential,
+      locations:locationRows.filter(row=>row.business_id===businessId)});
+    current[businessId]=parsed.success?toastConnectionFingerprint(parsed.data):"unreadable";
+  }
+  let observed:z.infer<typeof observedRecord>|null=null;
+  try { const parsed=observedRecord.safeParse(await cache.get(observedKey)); if(parsed.success)observed=parsed.data; }
+  catch { /* Treated as a first run. */ }
+  const now=Date.now();
+  const changed=[...new Set([...Object.keys(current),...Object.keys(observed?.fingerprints??{})])]
+    .filter(businessId=>!observed||current[businessId]==="unreadable"||observed.fingerprints[businessId]!==current[businessId]);
+  // A café stays pending until an expiry runs at least FILL_WINDOW_MS after the change was seen,
+  // which removes any connection saved by a read that started before the change.
+  const pending:Record<string,number>={...observed?.pending};
+  for(const businessId of changed)pending[businessId]=now;
+  const expired=Object.keys(pending);
+  // Expire first: if this fails, the record stays old and the next run expires them again.
+  for(const businessId of expired)await cache.expireTag(toastConnectionTag(businessId));
+  for(const businessId of expired)if(now-pending[businessId]!>=FILL_WINDOW_MS*1.5)delete pending[businessId];
+  await cache.set(observedKey,{fingerprints:current,pending},{ttl:OBSERVED_SECONDS,name:"toast-connection-observed"});
+  return changed;
 }
 
 /** The original query scope and fixed page size are retained on resume.

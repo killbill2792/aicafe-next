@@ -1,72 +1,67 @@
 {
-  "goal": "Square MCP available for café owners who use Square, connected by signing in like Gmail, and a way to check it works without a real Square account",
-  "base": "58a0b63a93c7e134d53f584adeac4cf656415d27",
-  "prior": "58a0b63a93c7e134d53f584adeac4cf656415d27",
-  "reason": "The owner asked on Dec 26, 2026 for Square's MCP for owners who use Square, and for a way to test it without any real Square account.",
-  "failure": "AI Cafe could connect only Toast as a point of sale. A café on Square had no way to give its employees Square data, and an employee session could hold only one owner Vault (Google), so a second signed-in provider could not be added beside it.",
-  "preserve": "Google and Instagram connect, disconnect and reach sessions exactly as before. No POS data is copied and no token is kept by AI Cafe. Employees cannot change anything in Square. Disconnecting one provider leaves the other in place.",
-  "retirement": "None: the single Google vaultId in external bindings is replaced by vaultIds and managedVaultIds, with no fallback path kept.",
-  "measure": "On a Square Sandbox test seller: the owner connects Square in Connections, an employee answers a question about items or orders matching the test dashboard, a request to change Square is refused, and Disconnect removes access. In production after Square allowlists the redirect host, the same with a real seller.",
+  "goal": "Cut AI Cafe's Supabase traffic from the Toast connection by saving each café's Toast details for about 30 minutes, with a shared switched-off signal so a disconnect still takes effect quickly for every running copy, reusing AI Cafe's existing native capabilities and paths",
+  "base": "6df8dc204d96e79ce27732c6ea1651544373140a",
+  "prior": "6df8dc204d96e79ce27732c6ea1651544373140a",
+  "reason": "Supabase restricted the project on Dec 27, 2026 for exceeding the free plan's egress. The owner approved this plan on Dec 27 after asking that it reuse native capabilities and shared paths.",
+  "failure": "Every Toast read made about eight Supabase requests (location and configuration before, location, credential row twice, a budget claim, location and configuration after), and the location list two more. These led the 3.84M PostgREST requests since Nov 27.",
+  "preserve": "Employee and owner authorization are still checked before each tool call and before the answer is released. Toast keeps its token lease, refresh and invalidation in Supabase. A rotated or disconnected connection never serves data once the change is seen; Toast refusing the client stops it at once everywhere. Only ciphertext is saved. No POS data is copied.",
+  "retirement": "The per-read Supabase location, credential and toast_claim_client_budget reads are gone, along with the unused sourceConfiguration export. The budget RPC is called only to record a block Toast reported.",
+  "measure": "After deployment and once Supabase lifts the restriction, pg_stat_statements calls for toast_location_mappings, toast_api_credentials and toast_claim_client_budget grow by about one pair per café every 30 minutes plus two per minute from the lifecycle check, instead of about eight per Toast read; a test disconnect stops Toast reads within about a minute.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "An owner signs in to Square with read permissions only; the employee session gets Square's three MCP tools through the confirmed Vault credential, beside Google's.",
-      "negative": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected",
-      "positive": "src/integration/square-mcp.test.ts::Square Sandbox sign-in keeps a read-only grant for OpenAI's Vault to renew"
+      "expected": "Repeated Toast reads and their before/after checks, on any instance, use the saved connection and make no Supabase table read until it expires or changes.",
+      "negative": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client detects rotated credentials and a revoked resource scope without provider traffic",
+      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache reads Supabase once and serves later reads and checks from the saved connection"
     },
     "connector": {
-      "expected": "A connection that could write, comes from another Square application or another authorization server is refused; a failed Square read is not unfinished work.",
-      "negative": "src/integration/square-mcp.test.ts::Square Sandbox sign-in refuses a grant that could change anything in Square",
-      "positive": "src/application/mcp-calls.test.ts::Square calls a failed Square call leaves nothing half done, because the Square grant only reads"
+      "expected": "Toast's own 429 or low remaining count blocks every instance until the time Toast gave, without a Supabase call on each read.",
+      "negative": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client keeps the vendor cooldown on the live connection that was rate limited",
+      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache shares a Toast rate-limit block with every instance without asking Supabase on each read"
     },
     "existing-records": {
-      "expected": "Sessions already bound to Google keep their Vault and tools when Square is added or removed.",
-      "negative": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected",
-      "positive": "src/application/google-session.test.ts::updates the existing session's Google MCP and vault references without replacing other tools"
+      "expected": "The existing credential and location rows, including rows with missing optional columns, are read and saved unchanged; a removed location or deleted row stops reads.",
+      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache stops reads when a verified location is removed or the credential row is deleted",
+      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
     },
     "owner": {
-      "expected": "Connections shows Square only where it is set up, opens only Square's own sign-in page, and marks test mode.",
-      "negative": "src/integration/square-mcp.test.ts::Square hosted MCP sign-in signs in only with Square's own authorization server",
-      "positive": "src/integration/square-mcp.test.ts::Square hosted MCP sign-in registers AI Cafe with Square and starts PKCE sign-in for read permissions"
+      "expected": "A disconnect in Supabase stops Toast reads on every instance at the next every-minute lifecycle check, including a read already with Toast.",
+      "negative": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect",
+      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache stops every instance after a disconnect at the next lifecycle check"
     },
     "recovery": {
-      "expected": "Disconnecting Square detaches only its Vault; disconnecting Google leaves Square; a session mid-turn keeps the access it has while a new grant waits.",
-      "negative": "src/application/google-session.test.ts::keeps a running Google session's access while a newly connected Square grant waits to be attached",
-      "positive": "src/application/google-session.test.ts::keeps Google and Square on one session and detaches only the Vault being disconnected"
+      "expected": "Toast refusing the client or a token, or a rotation seen during a refresh, drops the saved connection everywhere so no instance keeps using it.",
+      "negative": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client stops a live read when the connection rotates during a vendor rejection",
+      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache forgets the saved connection everywhere when Toast refuses the client"
     },
     "verification": {
-      "expected": "The Sandbox route exists only in Sandbox, answers only this deployment's read-only Sandbox token, is reachable on a protected preview, and Square's real server refuses a write.",
-      "negative": "src/application/google-session.test.ts::sends a Sandbox Square tool's preview authentication to OpenAI and accepts the readback that omits it",
-      "positive": "src/integration/square-sandbox-bridge.test.ts::Square's open-source MCP server serves Square's three tools against Sandbox and refuses every write"
-    },
-    "unmapped": {
-      "expected": "The Square integration files, routes and setup document say which Square server and sign-in each environment uses.",
-      "negative": "src/integration/square-sandbox-bridge.test.ts::Square Sandbox MCP route does not exist outside Square Sandbox",
-      "positive": "src/integration/square-mcp.test.ts::Square configuration uses Square's hosted MCP in production and the app's Sandbox route for testing"
+      "expected": "Tests count Supabase table reads and fail when every read goes to Supabase; a token refresh or cooldown alone does not expire the saved connection.",
+      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache keeps the saved connection when only the token or a cooldown changes",
+      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache reads Supabase once and serves later reads and checks from the saved connection"
     },
     "conversation": {
-      "unaffected": "Conversations works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how messages are shown."
-    },
-    "routines": {
-      "unaffected": "Routines works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how routines run."
-    },
-    "knowledge": {
-      "unaffected": "Café knowledge works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how knowledge is saved."
-    },
-    "staff": {
-      "unaffected": "Messages with staff works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how staff messages work."
+      "unaffected": "Conversations works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how messages are shown."
     },
     "coworker": {
-      "unaffected": "Messages between colleagues works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how they are delivered."
+      "unaffected": "Messages between colleagues works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how they are delivered."
     },
     "deadlines": {
-      "unaffected": "Reminders and deadlines works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how they are scheduled."
+      "unaffected": "Deadlines works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how they are tracked."
+    },
+    "knowledge": {
+      "unaffected": "Café knowledge works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how knowledge is saved."
     },
     "meetings": {
-      "unaffected": "Meetings works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing how meetings run."
+      "unaffected": "Meetings works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how meetings run."
+    },
+    "routines": {
+      "unaffected": "Routines works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how routines run."
+    },
+    "staff": {
+      "unaffected": "Messages with staff works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how staff messages work."
     },
     "zero-staff": {
-      "unaffected": "Cafés without staff works as before; this change adds the Square connection and lets one employee session hold both the Google and the Square sign-in, without changing anything about staff."
+      "unaffected": "A café with no staff works as before; this change only changes where the Toast connection reads the café's Toast credential and locations from, not how such a café works."
     }
   }
 }

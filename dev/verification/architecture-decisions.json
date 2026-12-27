@@ -37072,6 +37072,147 @@
           "after": "491ad7b7d908eaf9b786c6ef0a118b96cac2492e12218307e7f241be75c2ea60"
         }
       ]
+    },
+    {
+      "id": "toast-saved-connection-runtime-cache-20261227",
+      "title": "Toast keeps each café's credential and verified locations in Vercel Runtime Cache for 30 minutes, expired everywhere on a disconnect or Toast rejection",
+      "owner": "integration",
+      "necessity": "Supabase restricted the project on Dec 27, 2026 for exceeding the free plan's 5 GB egress. pg_stat_statements since Nov 27 shows 3.84M PostgREST requests, led by toast_location_mappings (779k), toast_api_credentials (630k + 268k + 33k) and toast_claim_client_budget (149k): every Toast read made about eight Supabase requests (location and configuration before, location, credential row twice, budget claim, then location and configuration after). The external_sync_checkpoints reads (about 990k) ended with the retired sync on Dec 22 and no current code reads that table. The owner approved this plan in the project chat on Dec 27. The counts come from a read-only pg_stat_statements query on Dec 27 01:59Z; counters were frozen during the restriction, so no current rate could be measured.",
+      "nativeAlternatives": [
+        {
+          "name": "Vercel Runtime Cache (@vercel/functions getCache, tags, expireTag)",
+          "reference": "https://vercel.com/docs/runtime-cache",
+          "result": "Adopted. Already a dependency and already used by conversations.ts for an encrypted per-owner batch. Shared by function instances in a region; expireTag propagates to every region within 300ms (https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package). Billing for Nov 26 to Dec 26 shows Runtime Cache reads and writes together under 2 cents."
+        },
+        {
+          "name": "Per-instance in-memory cache",
+          "reference": "https://vercel.com/docs/fluid-compute",
+          "result": "Not chosen: a disconnect could not reach other running instances; that was the owner's concern."
+        },
+        {
+          "name": "Vercel Edge Config",
+          "reference": "https://vercel.com/docs/edge-config",
+          "result": "Not chosen: a new resource, writes through the REST API with an access token, and meant for rarely changing configuration rather than secrets and tokens."
+        },
+        {
+          "name": "Supabase Realtime change notifications",
+          "reference": "https://supabase.com/docs/guides/realtime/postgres-changes",
+          "result": "Not chosen: serverless functions hold no long-lived subscription, and it adds Supabase traffic."
+        },
+        {
+          "name": "Toast's own 429 and Retry-After / x-toast-ratelimit-remaining",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiRateLimiting.html",
+          "result": "Adopted as the rate limit. The per-request toast_claim_client_budget counter duplicated it; the RPC now records only a block Toast reported, mirrored in Runtime Cache for every instance."
+        }
+      ],
+      "ownership": "Integration owns the change: pos/toast/client.ts (saved connection, fence reads, rate block, reconcileSavedToastConnections), pos/toast/live-read.server.ts (locations from the saved connection, reconcileToastConnections), business-mcp.ts (public reconcileLiveToast). Application: managed-lifecycle.ts calls reconcileLiveToast from the existing every-minute /api/managed-lifecycle/supabase cron. No table, migration, route, schedule, environment variable or dependency is added.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Replaced the per-read Supabase location/credential/budget reads; nothing else reads them. The employee grant checks before each tool call and before release (workforce.ts current() and releaseResponse withGrant) are unchanged, so a paused employee or revoked owner still stops at once. A change to the Toast record (disconnect, rotation, revoked scope, location change, deleted row) now stops reads on every instance within about a minute instead of on the next read; Toast refusing the client or a token expires it at once. Token refresh, lease and invalidate RPCs still read Supabase directly. Previews have no cron, so their saved connections live up to 30 minutes. The unused sourceConfiguration export is removed.",
+      "authorization": "Owner in the project chat, Dec 27, 2026, answering the plan (30-minute saved notes in Vercel's shared cache, disconnect within about a minute through the existing every-minute check, Supabase asked about Toast's speed limit only after Toast says so): \"Build it\".",
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/client.test.ts",
+          "observation": "After the first read, five more reads with before/after checks and a second instance make no Supabase table read; only ciphertext is saved; a disconnect, a removed location and a deleted row stop both instances at the next lifecycle check; a token or cooldown change leaves the saved connection; Toast refusing the client forgets it; a Toast rate-limit block reaches another instance without a provider call and the budget RPC is not called per read. Making every read fresh fails three of these tests. Independent review of 4fe401f found two gaps, both fixed with tests that fail without the fix: a resource 401 after the token retry or a 403 now forgets the saved connection, and (after a second review) the lifecycle check no longer needs a saved copy or an index: it keeps its own record of what Supabase held on its previous run, written only by the check, and expires any café whose record changed or disappeared, which reaches every region because expireTag is global. Without that record it expires every café. A separate-region test gives the check its own cache with only the global tag expiry shared. A third review found that a slow read begun before a disconnect could save the old connection after the check had expired it: only a Supabase read that finishes within 20 seconds is saved, and the check keeps a changed café pending and expires it again on each run until one runs at least 30 seconds after it saw the change. Tests hold a read across a disconnect and fake a slow read; both fail without the fix."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The end-to-end MCP journey still covers grant, token recovery, rotation and a disconnect during a provider read: the lifecycle check runs mid-read and the read returns not_configured without releasing data."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "The existing every-minute Supabase lifecycle cron runs reconcileLiveToast first; a failed check marks the run unsettled (503) like the other reconcilers and logs no café data."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "7fe41168b7db0e7c16fb90d86b8536a7bbd8d7fb9ccbcb46fdfc5b6defae18f7",
+          "after": "4b3e839d3bccc9da5400cc245ee57a21c8a99b74679608ba184b14f9a5d3445a"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "ce4038b7b65fc5a215cf3a6817bb9c416551020a0dc2e51401bf10339c826258",
+          "after": "4f08d051814b34f2d7c4a9d7c58ceebdc79521c21051d2f2a115d20f9213f1d5"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "3dfd24f735d7267373f9d05859e3c381657f1e8c4504397e85b331391a8f9e26",
+          "after": "a3dbe71d0b09d20141d5c250a0ad6c38822782b88977e27b909a1e39fa21fa70"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "293b014d851aed54a0d56fb0352e80f307f55c8a8a3f5becdebb25bfa393479a",
+          "after": "16ddb4a49246ee7b287568c4f6a77975b86d9155580917b1a4895461253bd315"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "568b508468f5f6e0db540721d6ea8a3333b081f5f282b9e7684d835d4589612a",
+          "after": "e9c6dfc53dc90b2c81578eefcc11f5bbf5281e5dea29c506dc32783701a874dc"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "adc96c99cd4f2adfe8106a8f5c7a28cd95e8600fa6a67f3dc449a0e1040bc933",
+          "after": "9cedc3d667d6f6fbdb0c345970df8c035b719449688c4543dda41b990c279183"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "bd8ff37bb850f041943aa872051306bc57ec9da630ac8f5b970bf65af9dab484",
+          "after": "c1c634a49ae7a079de656cb985591a117d15aac3dc515da5683ee3bd1615a446"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "eb7afb2995add397f1417362650191bb252d7df7c4996797b203bcc4ed11d7fc",
+          "after": "32ec366c51e3aa7aa3daba621c3bb3eb1bcc1c7ade7a2f08e8b1daeb14a84285"
+        },
+        {
+          "id": "external-interface:integration:@vercel/functions",
+          "before": null,
+          "after": "d8a56813561be31b74b4a4e65c7dcde120506085071128e76a859c7bfab40ccd"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/client.test.ts",
+          "before": null,
+          "after": "1878dd1ebf8089e9acb87e98147a58a8ed9d38958f92234d554d887b8a0d4d1b"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/client.ts",
+          "before": "d7840f03a45e2c16689ca5407bb76ff9cdd5690036a8e16a032a9a9c9dd0752f",
+          "after": "820df329a4229ab48e5d47666f43046320ff25f1dc4111a10cafc7b94d7e5741"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "2a278bd9b5c47cf5c186f4c236cd3985edbb15b5bd69188ad70ee1b5ceed93d7",
+          "after": "844b58553ddad1756a2aa016c25868096c5312608374f7a7dfeaff83e91143c4"
+        },
+        {
+          "id": "runtime-env:integration:NEXT_PUBLIC_SUPABASE_URL",
+          "before": "2d9a07eb69672950bd9f0630d95c458f330e4b816a66f8f4a6f26ddc8c940fc1",
+          "after": "138cf3e858d01eb66e50bb956622d07c824c38715a0f2144744f8c77ad36de9b"
+        },
+        {
+          "id": "runtime-env:integration:SUPABASE_SERVICE_ROLE",
+          "before": "0eb5ae7bd67472c6c5d0484583bc14894bda20e69370fb3ddb2cb32a8bfedeb2",
+          "after": "71b22ea2c83ba855e1aa4bfc5a47cdf8b1d2908aa91bd2e44a9b689d39422ea0"
+        },
+        {
+          "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
+          "before": "0b10008aeaeeaf46076dff1a757b3efc4f4e02320497ceeefa3c791b5b4ec1c1",
+          "after": "724e61cd4aaff4dcf30a170a952597ca9f536ed49f416164643591e286db2ddb"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.test.ts",
+          "before": "14e204098b047a7dbcc678f9e12948ed5e7085fa94273ff8f0e800e68985d712",
+          "after": "fbb2d4c9a844bc9283b17bfa334da03ce196d77b9543c86c640bd6be4b4f2a5e"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.ts",
+          "before": "256c890002edea830181c10b131574a57628c795751e9f1b15d62884676be2a0",
+          "after": "ca1517ff1ef3cb64a9dcde1ab645ce412af4b5fd5754a0ca6fe96bb0d49635a8"
+        }
+      ]
     }
   ]
 }
