@@ -2048,8 +2048,9 @@ test("a starter's responsibilities are read-only and each opens its results by d
   await page.route(log,route=>route.fulfill({status:500,json:{error:"Fixture read failure"}}));
   await page.reload();
   await open();
-  await expect(page.getByRole("button",{name:/Supplier prices/})).toBeVisible();
   await expect(page.getByRole("button",{name:/Role and objectives/})).toHaveCount(0);
+  await page.getByRole("button",{name:/^Responsibilities/}).click();
+  await expect(page.getByRole("button",{name:/Supplier prices/})).toBeVisible();
   await capture(page,"responsibilities",testInfo);
   await page.getByRole("button",{name:/Identifying waste/}).click();
   await expect(page.getByRole("heading",{name:"Identifying waste"})).toBeVisible();
@@ -2071,15 +2072,19 @@ test("a starter's responsibilities are read-only and each opens its results by d
   await expect(back).toHaveCount(1);
   await page.reload();
   await expect(page.getByText(lesson)).toBeVisible();
+  // A responsibility goes back to the Responsibilities screen, and that screen back to the profile.
+  await expect(back).toHaveAccessibleName("Back to Responsibilities");
+  await back.click();
+  await expect(page.getByRole("heading",{name:"Responsibilities"})).toBeVisible();
+  await page.getByRole("button",{name:/Running out of stock/}).click();
+  await expect(page.getByText(/No results yet/)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading",{name:"Responsibilities"})).toBeVisible();
   await expect(back).toHaveAccessibleName("Back to Maya");
   await back.click();
   await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
   await expect(back).toHaveCount(1);
   await expect(back).toHaveAccessibleName("Back to team");
-  await page.getByRole("button",{name:/Running out of stock/}).click();
-  await expect(page.getByText(/No results yet/)).toBeVisible();
-  await page.goBack();
-  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
   for (const name of [/^Edit$/,/^Routines/,/^Learned from you/,/^Files/,/^Conversations/,/^Colleagues/,/In progress$/,/Needs you$/,/Finished$/]) {
     await page.locator(".mgmt").getByRole("button",{name}).click();
     await expect(page.locator(".sub-h h1")).toBeVisible();
