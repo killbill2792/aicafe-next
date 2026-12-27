@@ -148,7 +148,9 @@ export type ToastConnectionCache=Pick<RuntimeCache,"get"|"set"|"expireTag">;
 /** A disconnect, rotation or location change reaches every instance through this tag. */
 export const toastConnectionTag=(businessId:string)=>"aicafe-toast-connection:"+businessId;
 const savedKey=(businessId:string)=>"toast-connection-v1:"+businessId;
-const savedIndexKey="toast-connection-index-v1";
+/** What the lifecycle check last saw in Supabase, per café. Only the check writes it. */
+const observedKey="toast-connection-observed-v1";
+const OBSERVED_SECONDS=86400;
 const SAVED_SECONDS=1800;
 /** Only what grants access: token refreshes and cooldowns are not a change of connection. */
 export function toastConnectionFingerprint(connection:Pick<SavedToastConnection,"credential"|"locations">) {
@@ -191,11 +193,6 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
     try {
       await cache.set(savedKey(businessId),encryptToken(JSON.stringify(connection)),
         {ttl:SAVED_SECONDS,tags:[toastConnectionTag(businessId)],name:"toast-connection"});
-      // The watcher also finds cafés whose rows were deleted outright.
-      // Renewed on every save, so the index outlives every saved connection it names.
-      const index=await cache.get(savedIndexKey);
-      const known=Array.isArray(index)?index.filter((id):id is string=>typeof id==="string"&&id!==businessId):[];
-      await cache.set(savedIndexKey,[...known.slice(-499),businessId],{ttl:SAVED_SECONDS+300,name:"toast-connection-index"});
     } catch { /* An unsaved connection only costs another Supabase read. */ }
   }
   /** Drop this café's saved connection on every instance. */
@@ -462,9 +459,12 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
   return {request,fetchRestaurantInfo,assertSourceAccess,verifiedLocations,forget};
 }
 
-/** Runs from the existing every-minute lifecycle cron. A café whose credential or verified
- * locations changed in Supabase (disconnect, rotation, revoked scope, location change or a
- * deleted row) loses its saved connection on every instance within about a minute. */
+/** Runs from the existing every-minute lifecycle cron. It compares what Supabase holds for
+ * each café with what it saw on its previous run, and expires that café's saved connection on
+ * every instance and region (expireTag is global) when anything that grants access changed:
+ * a disconnect, rotation, revoked scope, location change or deleted row. Every saved connection
+ * was read from Supabase, so any later change is caught by the next run. It needs no saved copy
+ * in its own region. Without its previous record (first run or eviction) it expires every café. */
 export async function reconcileSavedToastConnections(db:SupabaseClient,cache:ToastConnectionCache=sharedCache()) {
   const [credentials,locations]=await Promise.all([
     db.from("toast_api_credentials").select("business_id,state,"+credentialColumns),
@@ -473,22 +473,24 @@ export async function reconcileSavedToastConnections(db:SupabaseClient,cache:Toa
   if(credentials.error||locations.error)throw new ToastApiError("unavailable");
   const credentialRows=(credentials.data??[]) as unknown as {business_id:string;state:string}[];
   const locationRows=(locations.data??[]) as unknown as {business_id:string}[];
-  let index:unknown=null;
-  try { index=await cache.get(savedIndexKey); } catch { /* Rows still name every connected café. */ }
-  const ids=new Set<string>([...credentialRows.map(row=>row.business_id),...locationRows.map(row=>row.business_id),
-    ...(Array.isArray(index)?index.filter((id):id is string=>typeof id==="string"):[])]);
-  const expired:string[]=[];
-  for(const businessId of ids){
-    const saved=await savedIn(cache,businessId);
-    if(!saved)continue;
+  const current:Record<string,string>={};
+  for(const businessId of new Set([...credentialRows,...locationRows].map(row=>row.business_id))){
     const credential=credentialRows.find(row=>row.business_id===businessId&&row.state!=="disconnected")??null;
-    // Same normalization as a read: anything unreadable counts as changed.
-    const current=savedConnection.safeParse({businessId,credential,
+    // Same normalization as a read; an unreadable record is new on every run, so it is always expired.
+    const parsed=savedConnection.safeParse({businessId,credential,
       locations:locationRows.filter(row=>row.business_id===businessId)});
-    if(current.success&&toastConnectionFingerprint(saved)===toastConnectionFingerprint(current.data))continue;
-    await cache.expireTag(toastConnectionTag(businessId));
-    expired.push(businessId);
+    current[businessId]=parsed.success?toastConnectionFingerprint(parsed.data):"unreadable";
   }
+  let observed:Record<string,string>|null=null;
+  try {
+    const value=await cache.get(observedKey);
+    if(value&&typeof value==="object"&&!Array.isArray(value))observed=value as Record<string,string>;
+  } catch { /* Treated as a first run. */ }
+  const expired=[...new Set([...Object.keys(current),...Object.keys(observed??{})])]
+    .filter(businessId=>!observed||current[businessId]==="unreadable"||observed[businessId]!==current[businessId]);
+  // Expire first: if this fails, the record stays old and the next run expires them again.
+  for(const businessId of expired)await cache.expireTag(toastConnectionTag(businessId));
+  await cache.set(observedKey,current,{ttl:OBSERVED_SECONDS,name:"toast-connection-observed"});
   return expired;
 }
 

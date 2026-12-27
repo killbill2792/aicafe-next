@@ -334,6 +334,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
 
   const alderTools=await connectLiveToast(alder);
   const birchTools=await connectLiveToast(birch);
+  // The every-minute lifecycle check has already looked once.
+  await reconcileLiveToast();
   const archiveQuery=vi.fn(async()=>({}));
   const empty=async()=>({});
   const employee={

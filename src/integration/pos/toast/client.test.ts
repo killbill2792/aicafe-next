@@ -230,6 +230,7 @@ describe("Toast token cache and read-only client",()=>{
   });
   it("detects rotated credentials and a revoked resource scope without provider traffic",async()=>{
     const {db,credentials,counts}=fakeDB();
+    await reconcileSavedToastConnections(db); // the lifecycle check's first look
     const client=createToastClient(db,"00000000-0000-4000-8000-000000000001");
     const guid="00000000-0000-4000-8000-000000000002";
     const first=await client.assertSourceAccess(guid,"labor");
@@ -302,6 +303,7 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
   });
   it("stops every instance after a disconnect at the next lifecycle check",async()=>{
     const {db,credentials}=fakeDB();
+    await reconcileSavedToastConnections(db);
     const one=createToastClient(db,cafe),two=createToastClient(db,cafe);
     await one.request("/labor/v1/employees",guid,schema,{pinCredential:true});
     credentials.state="disconnected";
@@ -315,6 +317,7 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
   });
   it("stops reads when a verified location is removed or the credential row is deleted",async()=>{
     const {db,locations,remove}=fakeDB();
+    await reconcileSavedToastConnections(db);
     const client=createToastClient(db,cafe);
     await client.assertSourceAccess(guid);
     locations.splice(0,1);
@@ -328,6 +331,7 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
   });
   it("keeps the saved connection when only the token or a cooldown changes",async()=>{
     const {db,credentials,tableReads}=fakeDB();
+    await reconcileSavedToastConnections(db);
     const client=createToastClient(db,cafe);
     await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
     credentials.bearer_token_enc=encryptToken("other-bearer");
@@ -358,22 +362,29 @@ describe("saved Toast connection in the shared Runtime Cache",()=>{
       expect([...shared.entries.keys()].some(key=>key.startsWith("toast-connection-v1:"))).toBe(false);
     }
   });
-  it("keeps a café discoverable for as long as its connection is saved, even after its rows are deleted",async()=>{
-    vi.useFakeTimers({toFake:["Date"]});
-    try {
-      const {db,locations,remove}=fakeDB();
-      const client=createToastClient(db,cafe);
-      await client.assertSourceAccess(guid);
-      vi.setSystemTime(Date.now()+29*60_000);
-      // A refresh near the end renews the saved connection for another 30 minutes.
-      await shared.cache.expireTag("aicafe-toast-connection:"+cafe);
-      await client.assertSourceAccess(guid);
-      vi.setSystemTime(Date.now()+10*60_000);
-      remove();
-      locations.splice(0);
-      expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
-      await expect(client.assertSourceAccess(guid)).rejects.toMatchObject({category:"unauthorized_location"});
-    } finally { vi.useRealTimers(); }
+  it("expires a changed café in every region, though the check's own region holds no saved copy",async()=>{
+    const {db,credentials,locations,remove}=fakeDB();
+    // The lifecycle check runs in another region: its own entries, the shared global tag expiry.
+    const regional=new Map<string,unknown>();
+    const check={get:async(key:string)=>regional.get(key)??null,
+      set:async(key:string,value:unknown)=>{regional.set(key,value);},expireTag:shared.cache.expireTag};
+    // Without a record of a previous run, every café is expired.
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    const client=createToastClient(db,cafe);
+    await client.assertSourceAccess(guid,"labor");
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([]);
+    credentials.state="disconnected";
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"not_configured"});
+    credentials.state="connected";
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    await client.assertSourceAccess(guid,"labor");
+    // Deleted rows: the café is known only from the previous run.
+    remove();
+    locations.splice(0);
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([]);
+    await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"unauthorized_location"});
   });
   it("shares a Toast rate-limit block with every instance without asking Supabase on each read",async()=>{
     const {db}=fakeDB();
