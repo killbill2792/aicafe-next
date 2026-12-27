@@ -3,7 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {ToolFailure,type ToastLiveInput,type ToastLiveTools} from "../../business-mcp";
 import {retainProviderPayload} from "../externalData/retainPayload";
-import {createToastClient,GUID,ToastApiError} from "./client";
+import {createToastClient,GUID,reconcileSavedToastConnections,ToastApiError} from "./client";
 import {TOAST_GENERATED_TOOLS,TOAST_KITCHEN_SPEC_GAPS,TOAST_LIVE_READ_OPERATIONS} from "./readOperations";
 import {sourceBusinessDay} from "./sourceDates";
 import {buildHttpRequest} from "mcp-from-openapi";
@@ -92,29 +92,35 @@ export function toastReadPath(operationName:string,input:ToastLiveInput) {
   return {operation,path:path+(query.size?"?"+query.toString():"")};
 }
 
-export function configuredToastLiveRead(businessId:string):ToastLiveTools {
+function serviceDatabase() {
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE;
   if(!url||!key||!process.env.TOKEN_ENCRYPTION_KEY)throw new ToolFailure("The Toast connection is not configured.");
-  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-  const client=createToastClient(db,businessId);
+  return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+}
+
+/** Expire saved Toast connections that no longer match Supabase (every-minute lifecycle cron). */
+export async function reconcileToastConnections() {
+  // A deployment without the Toast connection has nothing saved to expire.
+  if(!process.env.NEXT_PUBLIC_SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE||!process.env.TOKEN_ENCRYPTION_KEY)return [];
+  return reconcileSavedToastConnections(serviceDatabase());
+}
+
+export function configuredToastLiveRead(businessId:string):ToastLiveTools {
+  const client=createToastClient(serviceDatabase(),businessId);
   return {
     locations:async()=>{
-      const [{data,error},configuration]=await Promise.all([
-        db.from("toast_location_mappings").select("restaurant_guid,toast_time_zone,closeout_hour")
-          .eq("business_id",businessId).not("verified_at","is",null),
-        client.sourceConfiguration(),
-      ]);
-      if(error)throw new ToolFailure("The verified Toast locations could not be retrieved.");
+      let saved:Awaited<ReturnType<typeof client.verifiedLocations>>;
+      try { saved=await client.verifiedLocations(); }
+      catch { throw new ToolFailure("The verified Toast locations could not be retrieved."); }
       const now=new Date();
-      const locations=configuration?(data??[]).map(location=>{
-        const {toast_time_zone:zone,closeout_hour:hour}=location;
+      const locations=saved.configuration?saved.locations.map(({restaurant_guid,toast_time_zone:zone,closeout_hour:hour})=>{
         // Missing or obsolete configuration cannot establish a reporting day.
         let businessDate: string | null = null;
         if(zone && Number.isInteger(hour)){
-          try { businessDate=sourceBusinessDay(now,zone,hour).replaceAll("-",""); }
+          try { businessDate=sourceBusinessDay(now,zone,hour!).replaceAll("-",""); }
           catch(error){ if(!(error instanceof RangeError)) throw error; }
         }
-        return {...location,businessDate};
+        return {restaurant_guid,toast_time_zone:zone,closeout_hour:hour,businessDate};
       }):[];
       return {locations,asOf:now.toISOString(),source:"Live Toast API"};
     },

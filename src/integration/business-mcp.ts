@@ -49,6 +49,13 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
   return configuredToastLiveRead(businessId);
 }
 
+/** Toast connections are saved for 30 minutes in the shared Runtime Cache. Returns the cafés
+ * whose saved connection no longer matched Supabase and was expired on every instance. */
+export async function reconcileLiveToast(): Promise<string[]> {
+  const { reconcileToastConnections } = await import("./pos/toast/live-read.server");
+  return reconcileToastConnections();
+}
+
 export type EmployeeTools = {
   /** Only present for a verified native session binding. */
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;

@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopFailure } from "./vercel-desktop";
-import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
+import { businessMcpAppCatalog, connectLiveToast, reconcileLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools, ownerPresentationObjective, promptUserTool } from "../application/generative-ui";
@@ -293,7 +293,12 @@ it("discovers and reads a café's live Toast resources through grant, token reco
         credentials.bearer_token_enc=encryptToken(activeBearer);
         return Response.json({}, {status:401});
       }
-      if(disconnectOnRead)credentials.state="disconnected";
+      if(disconnectOnRead){
+        // The owner disconnects while this read is with Toast; the lifecycle check runs before it returns.
+        credentials.state="disconnected";
+        disconnectOnRead=false;
+        expect(await reconcileLiveToast()).toEqual([alder]);
+      }
       return Response.json({
         guid:entityId,entityType:"Order",businessDate:20261201,checks:[{paymentStatus:"OPEN"}],
         clientSecret:"must-not-leave-connector",
@@ -303,11 +308,13 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     const business=url.searchParams.get("business_id");
     const restaurant=url.searchParams.get("restaurant_guid");
     if(url.pathname.endsWith("/toast_location_mappings")){
-      const rows=locations.filter(row=>business==="eq."+row.business_id&&(!restaurant||restaurant==="eq."+row.restaurant_guid));
+      // Without a business filter: the lifecycle check reads every café's rows.
+      const rows=locations.filter(row=>(!business||business==="eq."+row.business_id)&&(!restaurant||restaurant==="eq."+row.restaurant_guid));
       return Response.json(rows);
     }
     if(url.pathname.endsWith("/toast_api_credentials"))
-      return Response.json(business==="eq."+alder&&credentials.state!=="disconnected"?[credentials]:[]);
+      return Response.json(!business?[{...credentials,business_id:alder}]
+        :business==="eq."+alder&&url.searchParams.get("state")==="neq.disconnected"&&credentials.state!=="disconnected"?[credentials]:[]);
     const rpc=url.pathname.split("/").at(-1);
     if(rpc==="toast_invalidate_token_if_match"){
       expect((await request.json()).p_expected_ciphertext).toBe(credentials.bearer_token_enc);
