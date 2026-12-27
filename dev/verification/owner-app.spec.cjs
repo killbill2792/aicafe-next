@@ -4354,6 +4354,13 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await capture(page, "responsibilities-confirm", testInfo);
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(card.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  // Keyboard focus goes back to the switch that opened it, by Cancel or by Escape.
+  await expect(card.getByRole("switch")).toBeFocused();
+  await card.getByRole("switch").press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(card.getByRole("switch")).toBeFocused();
   await card.getByRole("switch").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
   await expect(page.locator('.duty-tile.on[data-card="AICAFE:swipe-through-post"] [role="switch"]')).toHaveAttribute("aria-checked", "true");

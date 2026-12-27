@@ -37465,7 +37465,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "9433e8a2a850ec9be0dc4f3c322d1322dfb0e771a6dc7f0b381003b08531d690",
-          "after": "ad7c58365a8af55b31d58f05027a4d5ac961edb2b760423ce67fa3d7a93bbf66"
+          "after": "fbf476e04b124f10c9469aa574ea21d3b53b8a1002caf20cd16393858583b737"
         },
         {
           "id": "artifact:lib/luna/workforce/responsibility-library.ts",
@@ -37495,7 +37495,7 @@
         {
           "id": "artifact:src/presentation/responsibilities.tsx",
           "before": "ec067b9ff46a7c760f07e3ec62c4fcb3e66da6c22899f1a12023a37f1aaf4f38",
-          "after": "99048499ab8c4fb23c6391177f7bffe71247c9a0428f94ea82e62909c30dd35e"
+          "after": "b796d94ee9d74fc534e05571de887016e7c0e2f5ec39da8bc8a0c0942233a9e3"
         },
         {
           "id": "external-interface:presentation:radix-ui",
