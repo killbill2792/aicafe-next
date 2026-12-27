@@ -4380,6 +4380,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   // A card that is on shows its latest result under Doing now and on its own screen.
   const on = "AICAFE:slow-hour-offer";
   await page.goto(url() + "/#employee-" + alex.id + "/responsibilities");
+  await page.reload();
   await page.locator(`.duty-tile[data-card="${on}"]`).getByRole("switch").click();
   await page.locator(`.duty-tile[data-card="${on}"]`).getByRole("alertdialog").getByRole("button", { name: "Switch on" }).click();
   await expect(page.locator(`.duty-tile.on[data-card="${on}"] [role="switch"]`)).toHaveAttribute("aria-checked", "true");
@@ -4407,6 +4408,12 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
     await expect(page.locator(".duty-tile").first()).toBeVisible();
     await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
     await noHorizontalScroll(page);
-    await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-${name.toLowerCase()}.png`), fullPage: true });
+    // The page scrolls inside the app, so take it a screen at a time.
+    for (let part = 1; part <= 4; part++) {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-${name.toLowerCase()}-${part}.png`) });
+      const more = await page.evaluate(() => { const el = document.querySelector(".scroll"); if (!el || el.scrollTop + el.clientHeight >= el.scrollHeight - 2) return false; el.scrollBy(0, el.clientHeight - 80); return true; });
+      if (!more) break;
+    }
   }
 });

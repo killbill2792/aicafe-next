@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 
 /** What a card waits for, in the owner's words. */
 export const startLabel = (card: Pick<LibraryCardView, "start">) =>
-  card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "After one sign-in" : "Needs something from you";
+  card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "One sign-in" : "Needs info";
 
 const outcomeLabels: Record<LibraryCardView["outcome"], string> = {
   guests: "More guests", money: "Save money", time: "Save time", rules: "Stay on the right side of the rules",
@@ -31,11 +31,17 @@ type Switch = (card: { id: string; title: string }, active: boolean) => Promise<
 /** Asks before any switch, in place, beside the card it changes. */
 function Confirm({ title, on, name, onYes, onNo, busy }: { title: string; on: boolean; name: string; onYes: () => void; onNo: () => void; busy: boolean }) {
   return (
-    <div className="banner duty-confirm" role="alertdialog" aria-label={`Switch ${on ? "on" : "off"} ${title}`}>
-      <span>{on ? `Are you sure? ${name} starts "${title}" from the next time ${name} works.` : `Are you sure? ${name} stops "${title}". Its results so far stay here.`}</span>
-      <button className="btn sm emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
-      <button className="btn sm ghost" disabled={busy} onClick={onNo}>Cancel</button>
-    </div>
+    <>
+      <div className="scrim duty-scrim" onClick={busy ? undefined : onNo} />
+      <div className="duty-sheet" role="alertdialog" aria-modal="true" aria-label={`Switch ${on ? "on" : "off"} ${title}`}>
+        <b>Are you sure?</b>
+        <p>{on ? `${name} starts "${title}" from the next time ${name} works.` : `${name} stops "${title}". Its results so far stay here.`}</p>
+        <div className="btnrow">
+          <button className="btn emp" disabled={busy} aria-busy={busy} onClick={onYes}>{on ? "Switch on" : "Switch off"}</button>
+          <button className="btn ghost" disabled={busy} onClick={onNo}>Cancel</button>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -47,7 +53,7 @@ function CardTile({ card, name, latest, onOpen, onSwitch }: {
   const last = card.active ? latest(card.id) : undefined;
   const line = "line" in card ? card.line : card.instructions;
   return (
-    <div className={"duty-tile" + (asking !== null ? " asking" : "") + (card.active ? " on" : "")} data-card={card.id}>
+    <div className={"duty-tile" + (card.active ? " on" : "")} data-card={card.id}>
       <button className="duty-open" onClick={onOpen}>
         <b>{card.title}</b>
         <small>{last ? `Latest: ${last.results[0]?.lesson}` : line}</small>
@@ -91,7 +97,7 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
         const last = latest(r.id);
         return <div className="duty-tile on" key={r.id} data-card={r.id}>
           <button className="duty-open" onClick={() => onOpen(r.id)}><b>{r.label}</b><small>{last ? `Latest: ${last.results[0]?.lesson}` : r.summary}</small></button>
-          <div className="duty-foot"><span className="tag info">Always on</span><Icon n="right" sm /></div>
+          <div className="duty-foot"><span className="tag info">Included</span><Icon n="right" sm /></div>
         </div>;
       })}
       {on.map(card => <CardTile key={card.id} card={card} name={name} latest={latest} onOpen={() => onOpen(card.id)} onSwitch={onSwitch} />)}
