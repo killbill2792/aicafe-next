@@ -37818,6 +37818,172 @@
           ]
         }
       ]
+    },
+    {
+      "id": "proof-when-the-work-ends-20261228",
+      "title": "What stands behind a save is added when the work ends, by the loop that already reads finished work",
+      "owner": "application",
+      "necessity": "PR 203 read the bound session while the employee was still working. OpenAI lists a turn's calls only when the turn ends, so on Dec 28 three saves right after a Toast read found none, and two saves in scheduled jobs took the reads of the job before. The employee's proof cannot be known at the moment of saving.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI items of one turn (sessions.turns.items.list)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/observability",
+          "result": "Used, through the reader the plan checks already use. On 19 finished sessions of the café it returned the same items in the same order as the session's own list, for every turn with a save."
+        },
+        {
+          "name": "OpenAI live events of the running turn (sessions.events.stream)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Not used. Scheduled work has nobody listening, and a stream per save would be a second reader beside the loop that reads finished work."
+        },
+        {
+          "name": "Native structured output when work ends (the lessons form)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Not used for proof. It is a model run, and the app can read what happened without asking. The form still runs after, about the entries as they are then."
+        }
+      ],
+      "ownership": "Application adds proof in one place, learn (keepProof, and keepPlans for a proposal that gets its measure in the same version), from savedEntries in learning.ts. Business keeps it in the existing evidence column and says when two versions are the same entry (sameVersion). OpenAI keeps the items.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Removed: proofSoFar and the read of the session inside the save tools. An entry with proof is a second version made by the app. Everything that pins a version accepts it: what an entry rests on, a plan's card, exact retries and an employee's own changes. The same marker a measure added by the form already used on a plan (review.of) is set on plans. This replaces the reason recorded in proof-behind-every-save-20261228 for not adding proof afterwards. No migration, table, tool, form field, route, schedule, model run or employee instruction is added.",
+      "authorization": "Owner requests in the project chat, Dec 28, 2026: fix it with the system PR 168 already worked out and no alternative parts; build, test, get a clean Codex review and merge without OpenAI or café credits; settle this ourselves and work out how the app and OpenAI behave before the merge; use the existing parts and create none that conflict.",
+      "evidence": [
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "What a turn read and was told before the save counts, from any service. The turn before, a failed read and what came after the save do not. One scheduled job after another keeps its own reads. An answer to a question is read in the list of parts OpenAI returns."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL and a stand-in that lists a turn's calls only when it has ended: a figure is proposed while the work goes on and confirmed after it, once however often the end is delivered. What rests on an entry holds when only its proof was added and falls when the entry changes. Of two results for a day the one saved last stands, also when the other's work ends after it."
+        },
+        {
+          "path": "docs/owner-requests.md",
+          "observation": "Already recorded that OpenAI saves a question only when the employee's turn ends."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
+          "after": "9b33a339589a5322ee4f07d6b8fadb80aa955063ef501405434aad5c89f5ab87",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "2f1c704db64e6b724626f73a6ceae03374e1c1d7ca0fb23cd3fbfe05263ddd43",
+          "after": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "0a67334b1ea3a4dcb2872abffe717391d991a2aa78de5d20d17c26640e4be91e",
+          "after": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
+          "after": "9b33a339589a5322ee4f07d6b8fadb80aa955063ef501405434aad5c89f5ab87",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": "f3ba635e9e7236b7980eb28adc9339635e9a872ad1c4571364ff2ee2de78dd03",
+          "after": "56a771966710e21f04cc3408ed8723cae9ead005cb84ec1b507aed034aac72b2",
+          "locations": [
+            "src/application/decision-review.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "197e388f701a57fc7617a90b4b85be7ed3f45acec2f80f32e1d5484e66983e0c",
+          "after": "c3d904a93e12cb0b1d98894a33451cdd9fd92eab75d41c45b563a6bb5070aaa4",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "06c0b362a081112ff194dd66ed73723cb27c069f77f25794697f83e1a8507f56",
+          "after": "eeaf3d060bba554cce38eaf4c5aac9c6a75677fbb18645884e8546506b693ee9",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c61b330863d285842e263e82c7ba88eb5dd20bf58cb54a15c31488922de5be9d",
+          "after": "d5ed48a1c9578b83e54925eaa3e792540a79ef70cc42cddfc27ea74b0fdf0a41",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "a8cc10254e87e241ed6ad110ac1a4590fea20becf894866370fd13c2b9d36c01",
+          "after": "6f8bfe1ba59cc13ea22c3f89a7f0ef980d32134fadfa91814f0c88316f39d9f9",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "452d4409fde753ba1d5215c608a7fbbc51bf520eeb72c7186b82263300e72485",
+          "after": "5e110d0584c9a85ca36a26c7a684c6cf2738b457f224b7ec915b285e1d77d719",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "0e9ae8d979c4f00a6d2531da5e6bd81557d5591c5d04608b17d2960f16ab9050",
+          "after": "8bebaaf42327d280fed096d8ce83778fa711bc6240a8500ebef7a7f1deefba5a",
+          "locations": [
+            "src/application/charge.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/plan-words.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/staff-http.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/universal-lessons.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "88b2354de5fcde69767cea336ba4549d21cfc4a271062ab9e06220bc718621b9",
+          "after": "eae6c4312fee08bc66c251645f8c71df2e3736e9ce4c8a034ff94355942135e3",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "9d0771632f89a6d8c6f2c0e6f896684546dae4dfc8ff35f56144a91d3efead93",
+          "after": "05da41617cef25b4660d64d518021030b42419a998ec5cf7d882252900a03975",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }
