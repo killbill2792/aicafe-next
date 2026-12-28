@@ -37818,6 +37818,61 @@
           ]
         }
       ]
+    },
+    {
+      "id": "learning-loop-plan-20261228",
+      "title": "The learning loop plan, from a result to a lesson to every café",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Documents only: the plan, and a link to it from the intelligence layer plan. No runtime code, dependency, authority, service, protocol, schema, route, schedule, public contract or employee instruction changes. The steps it describes were built in their own pull requests, each with its own decision record.",
+      "evidence": [
+        {
+          "path": "docs/learning-loop-plan.md",
+          "observation": "States the goal, each step of the loop, what is live with the pull request that built it, and what was and was not seen in production."
+        },
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Phase 7 keeps the text on main and links to the plan."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
+          "after": "bb1de94787b01c390ca01992927d21b4cbebd2b329af3478d4c15b638b7d34b3",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "architecture-proposal:docs/learning-loop-plan.md",
+          "before": null,
+          "after": "b7a608870405520f0f593417250e72f07b84973cad193b83122f92400813f809",
+          "locations": [
+            "docs/learning-loop-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
+          "after": "bb1de94787b01c390ca01992927d21b4cbebd2b329af3478d4c15b638b7d34b3",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/learning-loop-plan.md",
+          "before": null,
+          "after": "b7a608870405520f0f593417250e72f07b84973cad193b83122f92400813f809",
+          "locations": [
+            "docs/learning-loop-plan.md"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
