@@ -37922,7 +37922,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "c61b330863d285842e263e82c7ba88eb5dd20bf58cb54a15c31488922de5be9d",
-          "after": "d5ed48a1c9578b83e54925eaa3e792540a79ef70cc42cddfc27ea74b0fdf0a41",
+          "after": "7d69575cfffe9ec47e07a74c9462dfaa430a5308186703170ba0464d7ecd7e35",
           "locations": [
             "src/application/workforce.ts"
           ]

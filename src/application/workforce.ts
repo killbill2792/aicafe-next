@@ -3557,7 +3557,7 @@ export class Workforce {
         const { sent: _waits, ...evidence } = row.evidence ?? { basis: [] };
         const behind = saved.get(plan.id), proof = behind?.revision === plan.revision ? proofOnly({ session: sessionId, reads: behind.reads, messages: behind.messages, of: row.revision, at: new Date(row.recorded_at).toISOString() }) : undefined;
         const kept = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
-          ...asSaved(row), status: accepted ? "confirmed" : row.status, evidence: { ...proof, basis: [], ...evidence, review: { ...review, of: row.revision } } }, connection);
+          ...asSaved(row), status: accepted ? "confirmed" : row.status, evidence: { ...proof, ...evidence, review: { ...review, of: row.revision } } }, connection);
         // Changed since it was read: the next delivery reads it again.
         if (!kept) throw conflict();
         if (starts) await this.tellStaff(owner, kept, connection);
