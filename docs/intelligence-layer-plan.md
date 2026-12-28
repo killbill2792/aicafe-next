@@ -103,6 +103,19 @@ Build (one PR, native capabilities only; each extends an existing path, nothing 
 
 Proof (unbiased, unchanged question): "How much does it cost us to make one Adeni tea?" Pass if the employee states what it could not reach (Google not connected) and asks the owner where recipes are kept; after the owner answers, it records a `source` entry and a follow-up; a fresh chat with another employee starts with that location in its working context and does not ask again.
 
+### Phase 7: the learning loop, and what stands behind a save
+The plan is PR #168. Its text calls all seven steps live. That holds for the two cases it was narrowed to, a plan's result (#174) and lessons when work ends (#172). Its first version also covered every save, whatever the source, and that part was dropped without being named (see `dev/verification/CORRECTIONS.md`, 2026-12-28).
+
+Added on 2026-12-28, by extending what #174 records and not beside it:
+1. **Every save carries what it rests on.** `evidence.proof` holds the session, the successful reads (any connected service, the café computer, the web) and the messages of the owner or the team in the turn that saved it. `sourceRead` in `learning.ts` is the one test for a plan's check, a lesson and an everyday save. The app writes it; no form has a field for it. It says what came before the save, not which read gave a figure.
+2. **Nothing behind it is kept, not refused.** Such an entry is saved as proposed. A measurement no longer needs other café entries as its source. When the provider does not answer, the entry is saved as sent, without proof.
+3. **Colleagues see it.** Lookups and the working context show `proof` in words: what was read and who said it, or "none recorded". Employee instructions are unchanged.
+4. **One result for each responsibility's day.** A later result that rests on a read retires the employees' earlier ones for the same responsibility ID and date, and they name what replaced them. Left alone: what the owner wrote, a confirmed result when the new one is not, a measurement of something else, a complete measurement when the new one is not, an entry another one rests on, and cafés with more than one location.
+
+Not covered: entries saved before this have no proof and stay as they are. A read cut short that the employee took as complete still counts as a read. A note that a connection is down is still a note.
+
+Proof still open: in production, one employee saves a figure from a source and a second answers from it without reading the source again, for more than one kind of source.
+
 ## PR coordination
 - #50: closed by Phase 1 after deployed verification (scenario 1).
 - #47: evidence-only draft; its findings are carried here. Recommend closing it as superseded (owner action).

@@ -37640,6 +37640,184 @@
           "after": "9bf9789968cd74283eba1f2659643712491b6b0798ade9cac693e18cda712aa6"
         }
       ]
+    },
+    {
+      "id": "proof-behind-every-save-20261228",
+      "title": "The app records what stands behind every save, for any source, with the reads a plan's check already uses",
+      "owner": "application",
+      "necessity": "PR 166 removed Toast-only proof and left a check that only other café entries could pass, so a figure just read was refused and then saved as plain text. PR 168's first plan covered every save; it was narrowed to a plan's result (174) and lessons (172) without naming what was left out. In production on Dec 28 none of 147 confirmed facts by the café's five employees carried a source the app had recorded, and nine days had two to four separate sales totals.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI saved session items (sessions.items.list)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Used as the only source of what was read and said, through the bound session the app already resolves for each tool call. Nothing is copied but item IDs and tool names. No model run is added."
+        },
+        {
+          "name": "The employee names its source in the save form",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Not used. The required source text is already that, and it cannot be checked. A field for proof would also let the employee write its own."
+        },
+        {
+          "name": "Native structured output when work ends (the lessons form)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Kept for lessons and menu items, whose named sources are now saved. Not used for everyday saves: proof added afterwards would be a second revision, and every plan that rests on the first one would read as changed."
+        }
+      ],
+      "ownership": "Application decides what counts as a read and as someone's words (sourceRead, proofSoFar and namedProof in learning.ts) and is the only writer. Business stores it in the existing evidence column (evidence.proof, evidence.sent, evidence.replacedBy) and replaces one responsibility's result for one day inside the save's own transaction. OpenAI keeps the items.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Removed: the refusal of a measurement without other café entries, and the separate read test inside workRecord. No migration, table, tool, form field, route, schedule or employee instruction is added. Each save reads the current turn of its session, one page in most cases. Lookups show proof in words. Entries saved earlier are not changed and show none.",
+      "authorization": "Owner requests in the project chat, Dec 28, 2026: the issue is how employees write and how the app attaches proof, for any source; fix it with the system PR 168 already worked out and no alternative parts; write the mistake in the corrections ledger; build, test, get a clean Codex review and merge.",
+      "evidence": [
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "One turn with reads from two tills, a mailbox, the café computer and the web records all five. The earlier turn, a failed read, the app's own tools and cards do not count. A colleague's words are told apart from the owner's. An answer to an earlier question counts in the turn it starts, and a message left unanswered before a routine does not count for the routine."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with a stand-in provider: saves from two tills, a mailbox and the owner's words, nothing behind it, work that could not be read, an exact retry after more was read, a colleague's view, and a day's result replaced by a later one that rests on a read, but not across items, days, metrics, periods, partial coverage or an entry something rests on."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "8d6e52bbecc831c15a2c2a0566a4eb74ae0d31404f89699196e090095bee2121",
+          "after": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/remove-app-toast-sync-plan.md",
+          "before": "ae356a45895c53200b37d66613fbebd03d5b8f7fc48a665455abab5923d7404e",
+          "after": "e32b957455f20159ebb769d1e47ec4ddd120cdf05db640d123f09b27079bfbca",
+          "locations": [
+            "docs/remove-app-toast-sync-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "30bf516e8e02cb96dfa8370263026fcc0c9ee7a6fca7004d5b996c0f2e22f85c",
+          "after": "2f1c704db64e6b724626f73a6ceae03374e1c1d7ca0fb23cd3fbfe05263ddd43",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "fe08756e09f572832bdd1adec3c81de6f0e4bd542a1aa6ebc7f6b650b8639ce4",
+          "after": "0a67334b1ea3a4dcb2872abffe717391d991a2aa78de5d20d17c26640e4be91e",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "8d6e52bbecc831c15a2c2a0566a4eb74ae0d31404f89699196e090095bee2121",
+          "after": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/remove-app-toast-sync-plan.md",
+          "before": "ae356a45895c53200b37d66613fbebd03d5b8f7fc48a665455abab5923d7404e",
+          "after": "e32b957455f20159ebb769d1e47ec4ddd120cdf05db640d123f09b27079bfbca",
+          "locations": [
+            "docs/remove-app-toast-sync-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "ac035505e7fb8576305adfd25f17888f53718d42224180fb2f191417746d9fcf",
+          "after": "197e388f701a57fc7617a90b4b85be7ed3f45acec2f80f32e1d5484e66983e0c",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "732e4facdad1745d5b2b8ad80b253a8ac5b8e1dce792292e097df7ed5bf673a3",
+          "after": "06c0b362a081112ff194dd66ed73723cb27c069f77f25794697f83e1a8507f56",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "bc63c27fa95380de81a10e3f8626abe9de309692d59bda4b9d38f222c3ad14f0",
+          "after": "c61b330863d285842e263e82c7ba88eb5dd20bf58cb54a15c31488922de5be9d",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "1a0011e898f2e68da081b68d8640a1ef9376bdcbbf21d85c32300e53b992e200",
+          "after": "a8cc10254e87e241ed6ad110ac1a4590fea20becf894866370fd13c2b9d36c01",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "bf32d50a71a3303a5bad495bdfef6277320c9a74ab07b9c549529a53d4bc7569",
+          "after": "452d4409fde753ba1d5215c608a7fbbc51bf520eeb72c7186b82263300e72485",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "a3dbe71d0b09d20141d5c250a0ad6c38822782b88977e27b909a1e39fa21fa70",
+          "after": "f3d59ef4a53ddf570ec19ce8073408292e6006c2a8c40c759643561e5658e505",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "a48e7ff6e3e2030ac6c9487c2b27ad0c44b621369c80c8be2fa8485cc77c330f",
+          "after": "0e9ae8d979c4f00a6d2531da5e6bd81557d5591c5d04608b17d2960f16ab9050",
+          "locations": [
+            "src/application/charge.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/plan-words.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/staff-http.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/universal-lessons.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "5f9451ca6be17ad93cd3d892da43593f506b3a528c9c3ccd0b9c384eb3571254",
+          "after": "88b2354de5fcde69767cea336ba4549d21cfc4a271062ab9e06220bc718621b9",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "08f87de31653cfa0ed90e0ae4498fc70aff37a40a6914fbbc17092d795fbd808",
+          "after": "9d0771632f89a6d8c6f2c0e6f896684546dae4dfc8ff35f56144a91d3efead93",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }

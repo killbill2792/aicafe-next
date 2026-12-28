@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, namedProof, proofSoFar, recordTopic, repeatedEntries, savedEntries, withProof, workRecord, type LearningAnswer } from "./learning";
 import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
 import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
@@ -85,6 +85,45 @@ describe("the record of work that ended", () => {
     expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
     // A name only the employee wrote, on a card or in a reply, does not show that the café sells it.
     expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", from: record.map(entry => entry.id), sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual([]);
+  });
+});
+
+describe("what stands behind a save", () => {
+  const newestFirst = async function* (items: AgentSessionItem[]) { yield* [...items].reverse(); };
+  const sofar = async (...items: AgentSessionItem[]) => {
+    const { reads: read, messages } = await proofSoFar(newestFirst(items), "work");
+    return [read.map(({ tool }) => tool), messages.map(({ from }) => from)];
+  };
+
+  it("records what the work read and was told, whichever service or person it came from", async () => {
+    const web = item({ type: "web_search_call", turn_id: "now" });
+    const failed = item({ type: "mcp_call", turn_id: "now", name: "square_orders", arguments: "{}", output: { isError: true, content: [{ type: "text", text: "No access" }] } });
+    const open = item({ type: "mcp_call", turn_id: "now", name: "remember_cafe_knowledge", arguments: "{}", status: "in_progress" });
+    // The earlier turn's read and question are not what this save rests on. Nor are the app's own tools, a card or a failed read.
+    expect(await sofar(says("before", "user", "And yesterday?"), reads("before", "toast_orders", "9"), says("now", "user", "How did we do?"),
+      reads("now", "toast_orders", "12"), reads("now", "square_orders", "3"), reads("now", "search_threads", "Quote"), reads("now", "computer", "Sheet"), web, failed,
+      reads("now", "cafe_knowledge", "[]"), reads("now", "render_spec", "{}"), reads("now", "notes.search", "[]"), open))
+      .toEqual([["toast_orders", "square_orders", "search_threads", "computer", "web_search_call"], ["owner"]]);
+    // A colleague's or staff member's words are told apart from the owner's. A routine starts without words.
+    expect(await sofar(says("peer", "user", colleaguePrefix + "{\"message\":\"18 cups\"}"))).toEqual([[], ["team"]]);
+    expect(await sofar(says("old", "user", "Thanks"), says("old", "assistant", "Done."), says("run", "assistant", "Nothing needed."))).toEqual([[], []]);
+    // The answer to an earlier question is saved in the turn it starts. An unanswered message before a routine is not the routine's.
+    const answered = item({ type: "function_call_output", turn_id: "next", call_id: "q", output: JSON.stringify({ answers: { one: { question: "Closed Mondays?", chosen: ["Yes"], text: null } } }) });
+    expect(await sofar(says("asked", "user", "Set up"), answered, reads("next", "calendar", "Free"))).toEqual([["calendar"], ["owner"]]);
+    expect(await sofar(says("stopped", "user", "Are we closed on Mondays?"), reads("routine", "calendar", "Free"))).toEqual([["calendar"], []]);
+    expect(await sofar(says("start", "user", standingHandover))).toEqual([[], []]);
+  });
+
+  it("keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs", () => {
+    const words = says("t", "user", "Round up to full cases."), read = reads("t", "inventory", "3 gallons");
+    const work = workRecord([words, read, says("t", "assistant", "Noted.")]);
+    expect(namedProof(["read-1", "owner-1", "reply-1", "read-9", "owner-1"], work, "work")).toEqual({ session: "work", reads: [{ call: read.id, tool: "inventory" }], messages: [{ item: words.id, from: "owner" }] });
+    const row = (value: object) => ({ id: "a", author: "employee", subject: "Milk", ...value }) as never as Parameters<typeof withProof>[0];
+    const proof = { session: "work", reads: [{ call: "c1", tool: "inventory" }, { call: "c2", tool: "inventory" }], messages: [{ item: "m", from: "owner" as const }] };
+    expect(withProof(row({ evidence: { basis: [], proof } }))).toEqual({ id: "a", author: "employee", subject: "Milk", proof: { read: ["inventory"], told_by: ["owner"] } });
+    expect(withProof(row({ evidence: { basis: [{ id: "b", revision: 1 }], proof: { ...proof, reads: [], messages: [] } } }))).toMatchObject({ evidence: { basis: [{ id: "b" }] }, proof: { rests_on: expect.any(String) } });
+    expect(withProof(row({}))).toMatchObject({ proof: "none recorded" });
+    expect(withProof(row({ author: "owner" }))).not.toHaveProperty("proof");
   });
 });
 

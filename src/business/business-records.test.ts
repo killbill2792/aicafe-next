@@ -5518,6 +5518,116 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (contributor_id=$2 or author_id=$3)", [businessId, id, principal.userId]);
   });
 
+  it("keeps what stands behind every save, from any source, and one result for each responsibility's day", async () => {
+    const principal = { businessId, userId: "ca370000-0000-4000-8000-000000000001" };
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [businessId, principal.userId]);
+    let step = 0, unread = false;
+    const entry = (turn: string, value: object) => ({ id: "pi-" + (++step), status: "completed", turn_id: turn, ...value });
+    const says = (turn: string, text: string) => entry(turn, { type: "message", role: "user", content: [{ type: "input_text", text }] });
+    const read = (turn: string, name: string) => entry(turn, { type: "mcp_call", server_label: name.split("_")[0], name, arguments: "{}", output: { content: [{ type: "text", text: "{}" }] } });
+    const items = new Map<string, object[]>();
+    const people = ["ca371000-0000-4000-8000-000000000001", "ca371000-0000-4000-8000-000000000002"];
+    const request = (id: string) => ({ kind: "conversation", requesterId: principal.userId, id: id.replace("ca371", "ca372") });
+    const session = (id: string) => ({ id: "chat-" + id, agent: { id: "native-agent-" + id }, metadata: { business_id: businessId, employee_id: id, kind: "conversation", requester: principal.userId, request: request(id).id } });
+    const agents = { session: async (id: string) => session(id.replace("chat-", "")), items: async function* (id: string) {
+      if (unread) throw Error("unavailable");
+      yield* [...items.get(id.replace("chat-", "")) ?? []].reverse();
+    } } as unknown as ManagedAgents;
+    const workforce = new Workforce(agents, store, "proof-fixture");
+    const receipt = vi.spyOn(store, "workRequest").mockImplementation(async (_connection, { id }) => {
+      const recipient = id.replace("ca372", "ca371");
+      return { dispatched: true, recipient_id: recipient, native_id: "chat-" + recipient } as never;
+    });
+    try {
+      const knowledge = await Promise.all(people.map(async (id, i) => {
+        const token = id + "." + createHmac("sha256", "proof-fixture").update(id).digest("base64url");
+        await store.lock(id, connection => store.reserve(connection, principal, id, { name: "Reader " + i, role: "Analyst", objectives: "Keep the figures", autonomous: false }, createHash("sha256").update(token).digest("hex")));
+        await admin.query("update aicafe_workforce.employees set state='active',agent_id=$2 where id=$1", [id, "native-agent-" + id]);
+        const bound = (workforce as unknown as { presentationBinding(employee: object, request: object): { value: string } }).presentationBinding({ business_id: businessId, id }, request(id)).value;
+        return (await workforce.tools(token, bound))!.knowledge!;
+      }));
+      const now = (i: number, ...said: object[]) => items.set(people[i], [...items.get(people[i]) ?? [], ...said]);
+      const fact = (value: object) => ({ topic: "Fixture results", source: "Fixture", effectiveFrom: "2026-01-05", status: "confirmed" as const, lesson: "Fixture", subject: "Fixture", ...value });
+      const saved = async (id: string) => (await admin.query("select revision,status,retired,evidence,author_id from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision desc limit 1", [businessId, id])).rows[0];
+      const measurement = { metric: "Net sales", amount: 210, unit: "USD", method: "Added the checks", period: "2026-01-05", grain: "day", coverage: "complete" as const };
+
+      // The same rule for a till, a mailbox and the owner's own words. The first two used to be refused as a measurement.
+      for (const tool of ["toast_orders_v2_ordersbulk", "square_orders_search", "google_search_threads"]) {
+        const id = randomUUID();
+        now(0, says("turn-" + tool, "How did we do?"), read("turn-" + tool, tool));
+        expect(await knowledge[0].remember(id, fact({ subject: "Figure from " + tool, measurement }))).toMatchObject({ status: "confirmed", evidence: { measurement }, proof: { read: [tool], told_by: ["owner"] } });
+        expect(await saved(id)).toMatchObject({ evidence: { basis: [], proof: { session: "chat-" + people[0], reads: [{ call: "pi-" + step, tool }], messages: [{ from: "owner" }] } } });
+      }
+      const told = randomUUID();
+      now(0, says("told", "We are closed on Mondays."));
+      expect(await knowledge[0].remember(told, fact({ subject: "Opening days", lesson: "Closed on Mondays" }))).toMatchObject({ status: "confirmed", proof: { told_by: ["owner"] } });
+      // Saved again after more was read, it is still the same entry.
+      now(0, read("told", "calendar"));
+      expect(await knowledge[0].remember(told, fact({ subject: "Opening days", lesson: "Closed on Mondays" }))).toMatchObject({ revision: 1, proof: { told_by: ["owner"] } });
+      expect(await knowledge[1].discover({ subject: "Opening days" })).toMatchObject([{ id: told, proof: { told_by: ["owner"] } }]);
+
+      // Nothing behind it: kept, but not as confirmed, and a colleague sees that. When the work cannot be read, nothing is claimed either way.
+      const guess = randomUUID(), unknown = randomUUID();
+      now(0, entry("run", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Working" }] }));
+      expect(await knowledge[0].remember(guess, fact({ subject: "A guess", measurement }))).toMatchObject({ status: "proposed", proof: "none recorded" });
+      expect(await knowledge[1].discover({ subject: "A guess" })).toMatchObject([{ status: "proposed", proof: "none recorded" }]);
+      // Sent again once something was read, it is the same entry. Sent with another status, it is not.
+      now(0, read("run", "toast_orders_v2_ordersbulk"));
+      expect(await knowledge[0].remember(guess, fact({ subject: "A guess", measurement }))).toMatchObject({ revision: 1, status: "proposed", proof: "none recorded" });
+      await expect(knowledge[0].remember(guess, fact({ subject: "A guess", measurement, status: "proposed" }))).rejects.toThrow("already belongs");
+      expect(await knowledge[0].revise(guess, 1, fact({ subject: "A guess", measurement }))).toMatchObject({ revision: 2, status: "confirmed" });
+      now(0, entry("later", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Working" }] }));
+      expect(await knowledge[0].revise(guess, 1, fact({ subject: "A guess", measurement }))).toMatchObject({ revision: 2, status: "confirmed" });
+      unread = true;
+      expect(await knowledge[0].remember(unknown, fact({ subject: "Unread work" }))).toMatchObject({ status: "confirmed", proof: "none recorded" });
+      unread = false;
+
+      // One responsibility's result for one day: a later one that rests on a read takes the earlier one's place, whoever wrote it.
+      const daily = (subject: string, more = {}) => fact({ subject, conceptIds: ["AICAFE:daily-sales"], ...more });
+      const [early, later, item, other, plain, complete, partial, cited, basis] = Array.from({ length: 9 }, () => randomUUID());
+      await knowledge[0].remember(early, daily("AICAFE:daily-sales — 2026-01-05", { lesson: "Net sales 180" }));
+      await knowledge[0].remember(item, daily("Daily sales 2026-01-05 samosas"));
+      await knowledge[0].remember(other, daily("Daily sales 2026-01-06", { effectiveFrom: "2026-01-06" }));
+      // Without a read of its own, a second figure replaces nothing.
+      now(1, says("no-read", "What were sales on January 5?"));
+      await knowledge[1].remember(plain, daily("Daily sales — January 5, 2026"));
+      expect(await saved(early)).toMatchObject({ revision: 1, retired: false });
+      now(1, says("read", "Please check it."), read("read", "square_orders_search"));
+      await knowledge[1].remember(later, daily("Daily sales — January 5, 2026", { lesson: "Net sales 210" }));
+      for (const id of [early, plain]) expect(await saved(id)).toMatchObject({ revision: 2, retired: true, author_id: people[1], evidence: { replacedBy: { id: later, revision: 1 } } });
+      for (const id of [item, other, later]) expect(await saved(id)).toMatchObject({ revision: 1, retired: false });
+      // Two measurements for one day are one result only when they measure the same thing over the same time.
+      const eleventh = { ...measurement, period: "2026-01-11" }, on = { effectiveFrom: "2026-01-11" };
+      const [net, gross, morning, share, undated, rough, again] = Array.from({ length: 7 }, () => randomUUID());
+      await knowledge[1].remember(net, daily("Daily sales 2026-01-11", { ...on, measurement: eleventh }));
+      await knowledge[1].remember(gross, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, metric: "Gross sales" } }));
+      await knowledge[1].remember(morning, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, period: "2026-01-11 until noon" } }));
+      for (const [id, unit] of [[randomUUID(), "$"], [share, "%"]]) await knowledge[1].remember(id, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, metric: "Change", unit } }));
+      expect((await admin.query("select 1 from aicafe_workforce.cafe_knowledge where business_id=$1 and retired and evidence->'measurement'->>'unit'='$'", [businessId])).rowCount).toBe(0);
+      await knowledge[1].remember(rough, daily("Daily sales 2026-01-11", { ...on, lesson: "About 200" }));
+      // A title and a start date alone do not say which day was measured.
+      await knowledge[1].remember(undated, daily("Daily sales", on));
+      for (const id of [net, gross, morning, share, rough, undated]) expect(await saved(id)).toMatchObject({ retired: false });
+      // Nor does one the employee found wrong, or is not sure of, take the place of a confirmed one.
+      for (const status of ["contradicted", "proposed"] as const) await knowledge[1].remember(randomUUID(), daily("Daily sales 2026-01-11", { ...on, status, measurement: eleventh }));
+      expect(await saved(net)).toMatchObject({ retired: false });
+      await knowledge[1].remember(again, daily("Daily sales — January 11, 2026", { ...on, measurement: { ...eleventh, amount: 215, period: "January 11, 2026" } }));
+      for (const id of [net, rough]) expect(await saved(id)).toMatchObject({ retired: true, evidence: { replacedBy: { id: again } } });
+      for (const id of [gross, morning, undated, again]) expect(await saved(id)).toMatchObject({ retired: false });
+      // A complete measurement stays when a later figure covers only part of the day, and so does a result a plan rests on.
+      await knowledge[1].remember(complete, daily("Daily sales 2026-01-07", { effectiveFrom: "2026-01-07", measurement: { ...measurement, period: "2026-01-07" } }));
+      await knowledge[1].remember(partial, daily("Daily sales 2026-01-07", { effectiveFrom: "2026-01-07", measurement: { ...measurement, period: "2026-01-07", coverage: "partial" } }));
+      expect(await saved(complete)).toMatchObject({ retired: false });
+      await knowledge[1].remember(basis, daily("Daily sales 2026-01-08", { effectiveFrom: "2026-01-08" }));
+      await knowledge[1].remember(cited, fact({ subject: "Trial", kind: "decision", basis: [{ id: basis, revision: 1 }] }));
+      await knowledge[1].remember(randomUUID(), daily("Daily sales 2026-01-08", { effectiveFrom: "2026-01-08" }));
+      expect(await saved(basis)).toMatchObject({ retired: false });
+    } finally {
+      receipt.mockRestore();
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=any($2::uuid[])", [businessId, people]);
+    }
+  });
+
   it("keeps the owner's question follow-up on the account, apart from widget state, for every device", async () => {
     const employee = "57575757-1111-4111-8111-000000000001";
     await store.lock(employee, connection =>

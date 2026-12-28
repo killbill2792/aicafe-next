@@ -1,31 +1,81 @@
 {
-  "goal": "Cut AI Cafe's Supabase traffic from the Toast connection by saving each café's Toast details for about 30 minutes, with a shared switched-off signal so a disconnect still takes effect quickly for every running copy, reusing AI Cafe's existing native capabilities and paths",
-  "base": "cd54741dea8aca6f7aa665440bb08fdad64dc8aa",
-  "prior": "ae6467e1ffcf316c2d4de2f5c88d2bc2a95083f0",
-  "reason": "A check-in on Dec 27 saw the every-minute lifecycle check read both Toast tables once a minute since PR 198 went live. That check is by design, but it read the whole credential row although it compares only the columns that grant access.",
-  "failure": "Each check read the token and cooldown columns too: about 2.5 KB of the 2.8 KB it reads each minute, roughly 165 MB a month of the free plan's 5 GB.",
-  "preserve": "The check still detects a disconnect, rotation, revoked scope, location change or deleted row and expires the saved connection everywhere; a token or cooldown change still does not.",
-  "retirement": "None: the check's column list is narrowed, nothing else changes.",
-  "measure": "Once Supabase lifts the restriction, the check's credential read returns only the access columns, about a fifth of the bytes.",
+  "goal": "Every save an employee makes carries what is behind it, whatever the source, by using the system PR 168 already worked out and not a new one",
+  "base": "9f7bf85a6a07cfffaa96817517b8f572bab85cbc",
+  "prior": "84cf128c2f9598da7a600541237ff20ae23a4e39",
+  "reason": "PR 166 removed the Toast-only proof, and PR 168's plan was narrowed to plan results and lessons, so everyday saves were left with a check that only other café entries could pass.",
+  "failure": "A figure just read from a till was refused as a measurement and then saved as plain text without a source. On December 28 none of 147 confirmed facts by the café's employees carried a source the app had recorded.",
+  "preserve": "Entries saved before this, owner corrections, plans and their checks, exact retries, role limits and the size of the opening context. Employee instructions and the forms employees fill in are unchanged.",
+  "retirement": "The rule that refused a measurement without other café entries, and the separate test for a plan's reads, which is now the one test for every save.",
+  "measure": "In production, the share of new employee entries that carry proof, and a second employee answering from a proven entry without reading its source again.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The lifecycle check reads only the credential columns that grant access, and still expires a café whose access changed.",
-      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache lets the lifecycle check read only the columns that grant access",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache expires a changed café in every region, though the check's own region holds no saved copy"
+      "expected": "A save from a till, a mailbox, the web or the owner's words carries what was read and who said it, and one with nothing behind it is kept as not confirmed.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
     },
     "connector": {
-      "expected": "A token refresh or cooldown leaves the saved connection; a removed location or deleted row stops reads.",
-      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache stops reads when a verified location is removed or the credential row is deleted",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache keeps the saved connection when only the token or a cooldown changes"
+      "expected": "Reads of any connected service count alike, a failed one does not, and an employee has no field to write proof in.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from"
     },
     "knowledge": {
-      "unaffected": "Café knowledge works as before; this change only narrows which Toast credential columns the lifecycle check reads, not how knowledge is saved."
+      "expected": "A colleague sees what stands behind an entry, and lessons and menu items keep the reads and words they name.",
+      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
     },
     "verification": {
-      "expected": "Tests name the columns the check reads and still prove it detects a disconnect and ignores a token change.",
-      "negative": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache lets the lifecycle check read only the columns that grant access",
-      "positive": "src/integration/pos/toast/client.test.ts::saved Toast connection in the shared Runtime Cache stops every instance after a disconnect at the next lifecycle check"
+      "expected": "The correction names the narrowed plan, and its regression runs saves from several kinds of source.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
+    },
+    "existing-records": {
+      "expected": "An entry saved before this reads the same with \"none recorded\" beside it, and an exact retry of a save still finds the entry already there.",
+      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
+    },
+    "routines": {
+      "expected": "Scheduled work has nobody's words, so its saves carry only what it read.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice"
+    },
+    "recovery": {
+      "expected": "When the work's history cannot be read, the entry is saved as sent and nothing is claimed about it.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
+    },
+    "conversation": {
+      "unaffected": "Conversations are read as before. A save reads the current turn once more through the same authorized session; messages, cards and streaming do not change."
+    },
+    "coworker": {
+      "unaffected": "Colleague messages are sent, held and answered as before. An entry saved from one now records that a colleague's words stood behind it."
+    },
+    "deadlines": {
+      "unaffected": "No schedule, reminder or due date changes. A plan's check keeps its own form and rule."
+    },
+    "meetings": {
+      "unaffected": "A save in a meeting records the owner's words of that meeting and keeps its status. Authorization, the clock and private notes are unchanged."
+    },
+    "owner": {
+      "unaffected": "Owner entries, corrections and choices are saved as before and are never replaced by an employee's result."
+    },
+    "staff": {
+      "unaffected": "The staff screen and its messages are unchanged. A manager's entry about a staff reply records that the team's words stood behind it."
+    },
+    "zero-staff": {
+      "unaffected": "A café without staff follows the same path; nothing here looks up or needs a staff member."
     }
   }
 }

@@ -834,6 +834,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
     for (const [name, input, field] of [
       ["remember_cafe_knowledge", { id, ...note, review: { goal: "Sell at least 1 samosa" } }, "review"],
       ["revise_cafe_knowledge", { id, revision: 1, replacement: { ...note, review: {} } }, "review"],
+      // What stands behind an entry is recorded by the app, never written by the employee.
+      ["remember_cafe_knowledge", { id, ...note, evidence: { basis: [], proof: {} } }, "evidence"],
       ["propose_plan", { ...plan, direction: "at_least", budget: 5 }, "budget"],
       ["propose_plan", plan, "direction"],
       // A plan has one place for its days: with a second, a plan about tomorrow could not be decided today.
