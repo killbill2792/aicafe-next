@@ -34,7 +34,7 @@
     "mcp-from-openapi": "2.11.0",
     "next": "16.4.6",
     "onnxruntime-web": "1.31.1",
-    "openai": "7.77.0",
+    "openai": "7.82.1",
     "pg": "8.23.1",
     "radix-ui": "1.8.1",
     "react": "19.3.1",
