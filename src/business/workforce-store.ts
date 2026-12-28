@@ -88,8 +88,9 @@ export type ReviewPeriod = { from: string; through: string };
 export type SourceRead = { call: string; tool: string };
 export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
   session: string; reads: SourceRead[] };
-/** What the app itself saw an entry was saved on: the reads made and the words received in that work. */
-export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team" }[] };
+/** What the app itself saw an entry was saved on: the reads made and the words received in that work. The app adds it when the
+ * work ends, as its own version of the entry: `of` is the version the employee saved, and `at` is when. */
+export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team" }[]; of?: number; at?: string };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -115,9 +116,10 @@ export type KnowledgeEvidence = {
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
   invocation?: string;
-  /** App-only: recorded by the app when the entry was saved, never by the employee. */
+  /** App-only: recorded by the app from the work that saved the entry, never by the employee. */
   proof?: SavedProof;
-  /** App-only: the status the employee sent, when the app kept the entry as proposed because nothing it saw stood behind it. */
+  /** App-only: the status the employee sent, while the app keeps the entry as proposed: until the work that saved it ends, and
+   * after that when nothing the app saw stood behind it. */
   sent?: "confirmed";
   /** App-only: the later result that took this one's place. */
   replacedBy?: KnowledgeVersion;
@@ -174,6 +176,12 @@ export function knowledgeReferences(text:string) {
   return [...new Set(text.toLowerCase().match(knowledgeIdPattern)??[])];
 }
 
+/** Whether this reference is to the entry as it stands: the same version, or the one the app has since only added its proof to. */
+export const sameVersion = (row: Pick<CafeKnowledge, "id" | "revision" | "evidence">, ref: KnowledgeVersion) => row.id === ref.id &&
+  (row.revision === ref.revision || (row.revision === ref.revision + 1 && row.evidence?.proof?.of === ref.revision));
+/** The same test for a later row, given the version named before it. */
+const onlyProof = (row: string, revision: string) => `(${row}.revision=${revision}+1 and not ${row}.retired and ${row}.evidence->'proof'->>'of'=(${revision})::text)`;
+
 /** One hop over a single, already authorized café snapshot. A citation is a
  * discovery key, never an assertion about what a source proves. Do not join
  * untyped vendor IDs, location names or dates across systems. */
@@ -204,7 +212,7 @@ export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], busines
     const basis = row.evidence?.basis ?? [];
     for (const ref of basis) {
       const target = active.get(ref.id);
-      if (target && target.revision === ref.revision && target !== row) {
+      if (target && sameVersion(target, ref) && target !== row) {
         const inputs = pinned.get(row.id) ?? [];
         inputs.push(target);
         pinned.set(row.id, inputs);
@@ -270,7 +278,7 @@ const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
 /** Whether a stored version is the one being sent again. What the app saw behind it can differ by then, since more was read,
  * and so can the status it gave the entry for that. The status the employee sent cannot. */
 const sameEvidence = (status: string, sent: string) => `coalesce(evidence->>'sent',status) = coalesce(${sent}::jsonb->>'sent',${status}::text)
-         and coalesce(evidence - '{proof,sent}'::text[],'{"basis":[]}') = coalesce(${sent}::jsonb - '{proof,sent}'::text[],'{"basis":[]}')`;
+         and coalesce(evidence - '{proof,sent}'::text[] #- '{review,of}','{"basis":[]}') = coalesce(${sent}::jsonb - '{proof,sent}'::text[] #- '{review,of}','{"basis":[]}')`;
 
 // Reporting dates are independent of revision validity and recording time.
 // Accept explicit calendar labels, never infer a locale for numeric dates.
@@ -1573,7 +1581,7 @@ export class WorkforceStore {
         where not flag.retired and flag.evidence ? 'changedSource'
         union
         select d.id from dependencies d where not exists (
-          select from traceable a where (a.in_period or d.historical) and a.id=d.input and a.revision=d.revision and not a.retired
+          select from traceable a where (a.in_period or d.historical) and a.id=d.input and (a.revision=d.revision or ${onlyProof("a", "d.revision")}) and not a.retired
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
         union
         select d.id from dependencies d join changed c on c.id=d.input where not d.happened
@@ -1737,7 +1745,7 @@ export class WorkforceStore {
     // Exact retry only; a changed or retired identity must never be resurrected.
     return (await connection.query<CafeKnowledge>(
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
-       where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
+       where business_id=$1 and id=$2 and (revision=1 or ${onlyProof("k", "1")}) and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
          and ($10::timestamptz is null or effective_from=$10::timestamptz) and effective_until is not distinct from $11::timestamptz
          and links=$12::jsonb and kind=$13 and role is not distinct from $15 and ${sameEvidence("$14", "$16")}
@@ -1776,7 +1784,7 @@ export class WorkforceStore {
     // replacement is still the latest revision from the original contributor.
     return (await connection.query<CafeKnowledge>(
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
-       where business_id=$1 and id=$2 and revision=$5::int+1 and not retired
+       where business_id=$1 and id=$2 and (revision=$5::int+1 or ${onlyProof("k", "($5::int+1)")}) and not retired
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
        and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
@@ -1785,6 +1793,13 @@ export class WorkforceStore {
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
   }
 
+  /** The version an employee changes when it names this one: the app may since have added its proof, which the employee need
+   * not know of. */
+  async latestVersion(businessId: string, { id, revision }: KnowledgeVersion, connection: WorkforceConnection) {
+    await this.knowledgeScope(businessId, connection);
+    return (await connection.query(`select 1 from aicafe_workforce.cafe_knowledge k where business_id=$1 and id=$2 and ${onlyProof("k", "$3::int")}`,
+      [businessId, id, revision])).rowCount ? revision + 1 : revision;
+  }
 
   /** A day's result that rests on a read takes the place of the employees' earlier ones for the same day, whoever wrote them,
    * so the next reader finds one. The earlier ones stay as history and name what replaced them. Left as they are: what the
@@ -1796,9 +1811,9 @@ export class WorkforceStore {
     if (!result || ((await this.cafeProfile(employee.business_id, connection))?.locations.length ?? 0) > 1) return;
     const found = await this.cafeKnowledge(employee.business_id, {}, connection), rows = Array.isArray(found) ? found : found.knowledge;
     const used = new Set(rows.flatMap(row => row.evidence?.basis.map(ref => ref.id) ?? []));
-    const whole = record.evidence!.measurement?.coverage === "complete", saved = new Date(record.recorded_at).getTime();
+    const whole = record.evidence!.measurement?.coverage === "complete", at = (row: CafeKnowledge) => new Date(row.evidence?.proof?.at ?? row.recorded_at).getTime();
     const earlier = rows.filter(row => {
-      if (row.id === record.id || row.author !== "employee" || row.retired || used.has(row.id) || new Date(row.recorded_at).getTime() > saved) return false;
+      if (row.id === record.id || row.author !== "employee" || row.retired || used.has(row.id) || at(row) > at(record)) return false;
       const other = dayResult(row, labels);
       return other?.result === result.result && (!other.measured || other.measured === result.measured)
         && (record.status === "confirmed" || row.status !== "confirmed") && (whole || row.evidence?.measurement?.coverage !== "complete");

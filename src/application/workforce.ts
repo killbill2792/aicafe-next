@@ -8,7 +8,7 @@ import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,r
 import { goalOf, momentWords, planText, withoutOwnDays } from "./plan-words";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
-import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, namedProof, noteShown, plainEntry, proofOnly, proofSoFar, recordTopic, repeatedEntries, resultsPath, savedEntries, withProof, workRecord, type Concept, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, namedProof, noteShown, plainEntry, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineNameLimit, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
@@ -261,6 +261,9 @@ export const cafeDay = (at: number, timeZone: string) => {
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
 /** Reads each café entry at its latest revision, the only one that can be changed, also when that is not in effect yet. */
 const latestRevision = "9999-01-01T00:00:00Z";
+/** An entry exactly as it is saved, for a version of it that only the app's own evidence changes. */
+const asSaved = (row: CafeKnowledge): CafeKnowledgeInput => ({ subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
+  effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}), ...(row.role ? { role: row.role } : {}), kind: row.kind, status: row.status });
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 /** Nothing changed: something else still holds the employee, so the same answer is worth sending again. */
 const busy = () => new AccessError(503, "This employee is busy. Try again.");
@@ -856,7 +859,7 @@ export class Workforce {
         if (hit.retired || current.get(hit.id)?.revision !== hit.revision) continue;
         const inputs = new Set((hit.evidence?.basis??[]).flatMap(ref=>{
           const row=current.get(ref.id);
-          return row?.revision===ref.revision && !row.retired ? [row] : [];
+          return row && sameVersion(row,ref) && !row.retired ? [row] : [];
         }));
         const adjacent=neighbors(hit.id,visited);
         if(inputs.size){
@@ -3268,6 +3271,9 @@ export class Workforce {
       // Decisions this work was scheduled to measure are answered in the same form.
       const due = !state.form && kind === "work" && unread.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
       const checks = state.form?.checks ?? due.map(check => check.shown);
+      // What stood behind each entry this work saved is added first, so that the form is about the entries as they are then.
+      const behind = !state.form && unread.length ? await this.savedOn(source.id, unread) : undefined;
+      if (behind) await this.keepProof(owner, employee, source.id, behind);
       // Proposals from this work that still have no measure get one in the same form.
       const asked = !state.form && unread.length ? await this.formPlans(owner, employee, unread, checks.length > 0) : undefined;
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
@@ -3277,7 +3283,10 @@ export class Workforce {
         (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
       if (!state.form) {
         if (!to) return true;
-        if (!record.length) return await save({ learned: to, form: null });
+        if (!record.length) {
+          await this.keepProof(owner, employee, source.id, behind!, true);
+          return await save({ learned: to, form: null });
+        }
         const related = await this.relatedLessons(owner, employee, recordTopic(record));
         const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown, checks, ...asked?.form };
         // Only the delivery that saved this form starts it. The next one waits for its answer.
@@ -3295,7 +3304,11 @@ export class Workforce {
       const settle = (result: (at: number) => DecisionCheck) => checks.length ? this.settleReviews(owner, employee_id, source.id,
         { checks: new Map(checks.map((check, i) => [check.id + "/" + check.revision, result(i)])) }) : undefined;
       if (answer) await settle(i => checkedResult(answer, i, usable[i], reads, source.id));
-      if (answer) await this.keepPlans(owner, employee, form, answer);
+      if (answer) {
+        const settled = await this.savedOn(source.id, unread);
+        await this.keepPlans(owner, employee, form, answer, source.id, settled);
+        await this.keepProof(owner, employee, source.id, settled, true);
+      }
       if (answer) await this.keepWaiting(owner, employee, form, answer);
       if (answer) await this.keepResults(owner, employee);
       if (answer && await this.keepLearned(owner, employee, source.id, state, answer, { record, reads, said })) return await finish(session!.id);
@@ -3304,6 +3317,7 @@ export class Workforce {
       if (form.attempt > 1) {
         console.warn("aicafe.learning.missed", { employee: employee_id, session: source.id });
         await settle(() => ({ amount: null, coverage: "partial", how: "The check gave no answer.", session: source.id, reads: [] }));
+        await this.keepProof(owner, employee, source.id, await this.savedOn(source.id, unread), true);
         if (!await save({ learned: form.to, form: null, missed: Date.now() })) return false;
         return session ? await finish(session.id) : await this.learn(source.id);
       }
@@ -3319,6 +3333,42 @@ export class Workforce {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
     }
+  }
+
+  /** The entries this work saved, with what stood behind each. OpenAI lists a turn's calls only when the turn has ended, and all of
+   * it then, so the whole turn is read here, also a message in it that was learned from earlier. */
+  private async savedOn(sessionId: string, items: readonly AgentSessionItem[]) {
+    const saved: ReturnType<typeof savedEntries> = new Map();
+    for (const turn of new Set([...savedEntries(items).values()].map(entry => entry.turn)))
+      for (const [id, entry] of savedEntries(await Array.fromAsync(this.agents.turnItems(sessionId, turn)))) saved.set(id, entry);
+    return saved;
+  }
+
+  /** Adds what stood behind each entry the employee saved, as the app's own version of it, and gives it the status the employee
+   * sent once something does. A decision without a measure gets both in one version (keepPlans), so it waits for the form
+   * unless this is the `last` time. An entry that was changed or withdrawn since stays as it is. */
+  private async keepProof(owner: Owner, employee: Employee, sessionId: string, saved: ReturnType<typeof savedEntries>, last = false) {
+    if (!saved.size) return;
+    await this.withOwnerRead(owner, async connection => {
+      const current = await this.dispatchEmployee(connection, owner, employee.id);
+      let changed = false;
+      for (const [id, { revision, reads, messages }] of saved) {
+        const row = revision && await this.store.knowledgeVersion(owner.businessId, { id, revision }, connection, current);
+        if (!row || row.author !== "employee" || row.contributor_id !== current.id || row.evidence?.proof) continue;
+        const { sent, ...evidence } = row.evidence ?? { basis: [] }, { review } = evidence, proof = { session: sessionId, reads, messages, of: row.revision, at: new Date(row.recorded_at).toISOString() };
+        if ((!last && row.kind === "decision" && !review && !evidence.outcome) || (!sent && !rests(proof))) continue;
+        // Added already, by an earlier delivery of this end.
+        if (await this.store.latestVersion(owner.businessId, row, connection) !== row.revision) continue;
+        // A figure rests on what was read. Anything else can also be what someone said.
+        const held = !!sent && !(evidence.measurement ? reads.length : rests(proof));
+        const record = await this.store.reviseCafeKnowledge(owner.businessId, { kind: "employee", id: current.id }, id, row.revision, { ...asSaved(row), status: sent && !held ? sent : row.status,
+          evidence: { ...evidence, ...(held ? { sent } : {}), proof, ...(review ? { review: { ...review, of: row.revision } } : {}) } }, connection);
+        if (!record) continue;
+        await this.store.replaceDayResult(current, record, publishedLabels(), connection);
+        changed = true;
+      }
+      if (changed) await this.store.signalActivity(connection, owner);
+    });
   }
 
   /** Writes the employee's own results note again from the app's records, so nothing in it depends on what was remembered. */
@@ -3419,7 +3469,7 @@ export class Workforce {
    * whether or not they have said yes. And once the work measured a plan, the employee's proposals the owner has not
    * answered: they were written before its result was known. */
   private async formPlans(owner: Owner, employee: Employee, items: readonly AgentSessionItem[], measured: boolean) {
-    const turns = new Map([...savedEntries(items), ...this.offeredPlans(items)]);
+    const turns = new Map([...[...savedEntries(items)].map(([id, { turn }]) => [id, turn] as const), ...this.offeredPlans(items)]);
     if (!turns.size && !measured) return { rows: [], waiting: [], shown: [], people: [], today: "", form: {} };
     return this.withEmployeeRead(owner, employee.id, async (current, connection) => {
       const own = (row: CafeKnowledge) => row.kind === "decision" && row.contributor_id === current.id && !row.role && !row.retired;
@@ -3443,7 +3493,7 @@ export class Workforce {
       const { row, zone } = await this.withEmployeeRead(owner, employee.id, async (current, connection) =>
         ({ row: (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), zone: await this.zoneOf(owner, connection) }));
       const review = row?.evidence?.review;
-      if (!row || !review || row.revision !== plan.revision) continue;
+      if (!row || !review || !sameVersion(row, plan)) continue;
       try {
         let value: CafeKnowledgeInput | undefined;
         if (now === "change") {
@@ -3488,7 +3538,7 @@ export class Workforce {
   }
 
   /** Adds the measure the form gave each proposal. One the owner has already said yes to starts with it. */
-  private async keepPlans(owner: Owner, employee: Employee, form: LearningForm, answer: LearningAnswer) {
+  private async keepPlans(owner: Owner, employee: Employee, form: LearningForm, answer: LearningAnswer, sessionId: string, saved: ReturnType<typeof savedEntries>) {
     for (const [i, plan] of (form.plans ?? []).entries()) {
       const given = answer.plans["plan-" + (i + 1)];
       const started = await this.withOwnerRead(owner, async connection => {
@@ -3503,15 +3553,16 @@ export class Workforce {
         if (!given.measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
         const review = this.planReview(current, form, given, await this.zoneOf(owner, connection), accepted);
         if (!review) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
-        const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
-          subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
-          effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
-          kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence, review: { ...review, of: row.revision } } }, connection);
+        // The app's version adds what stood behind the proposal as well.
+        const { sent: _waits, ...evidence } = row.evidence ?? { basis: [] };
+        const behind = saved.get(plan.id), proof = behind?.revision === plan.revision ? proofOnly({ session: sessionId, reads: behind.reads, messages: behind.messages, of: row.revision, at: new Date(row.recorded_at).toISOString() }) : undefined;
+        const kept = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
+          ...asSaved(row), status: accepted ? "confirmed" : row.status, evidence: { ...proof, ...evidence, review: { ...review, of: row.revision } } }, connection);
         // Changed since it was read: the next delivery reads it again.
-        if (!saved) throw conflict();
-        if (starts) await this.tellStaff(owner, saved, connection);
+        if (!kept) throw conflict();
+        if (starts) await this.tellStaff(owner, kept, connection);
         await this.store.signalActivity(connection, owner);
-        return starts ? saved : undefined;
+        return starts ? kept : undefined;
       });
       if (started) await this.startPlan(owner, started, "chat").catch((error: unknown) => {
         if (!(error instanceof AccessError)) throw error;
@@ -3591,7 +3642,7 @@ export class Workforce {
       // The entries still as they were shown, under today's access rules.
       const found = form.shared.length ? await this.store.cafeKnowledge(owner.businessId, { ids: form.shared.map(entry => entry.id), asOf: latestRevision }, connection, employee) : [];
       const rows = Array.isArray(found) ? found : found.knowledge;
-      const same = form.shared.map(entry => rows.find(row => row.id === entry.id && row.revision === entry.revision));
+      const same = form.shared.map(entry => rows.find(row => sameVersion(row, entry)));
       const replaced = new Set<number>();
       for (const [i, lesson] of answer.team.entries()) {
         // What the team already knows is not written down again, whoever wrote it.
@@ -4571,7 +4622,7 @@ export class Workforce {
         const inputs = await this.currentEvidence(employee,c,refs.map(r=>r.id),mode==="review");
         for (const r of refs) {
           const row = inputs.get(r.id);
-          if (row?.revision!==r.revision || row.role || row.basis_changed || row.status==="contradicted") throw conflict();
+          if (!row || !sameVersion(row,r) || row.role || row.basis_changed || row.status==="contradicted") throw conflict();
           rows.set(row.id,row);
         }
         refs = [...inputs.values()].flatMap(r=>r.evidence?.basis ?? []).filter(r=>!rows.has(r.id));
@@ -4654,7 +4705,7 @@ export class Workforce {
     const basis = row.evidence?.basis ?? [], inputs = await this.currentEvidence(employee,connection,basis.map(ref=>ref.id));
     return !row.basis_changed && basis.every(input=>{
       const current = inputs.get(input.id);
-      return current?.revision === input.revision && !current.role && !current.basis_changed && current.status !== "contradicted";
+      return !!current && sameVersion(current,input) && !current.role && !current.basis_changed && current.status !== "contradicted";
     });
   }
 
@@ -5997,7 +6048,7 @@ export class Workforce {
     for (const input of evidence?.basis ?? []) {
       const row = records.get(input.id);
       const isDecision = input.id === outcome?.decision.id;
-      if (!row || row.revision !== input.revision || row.retired || row.status === "contradicted" ||
+      if (!row || !sameVersion(row,input) || row.retired || row.status === "contradicted" ||
           (row.role && row.role.toLowerCase() !== value.role?.toLowerCase()) ||
           (row.basis_changed && !(isDecision && outcome?.result === "inconclusive")))
         throw new ToolFailure("Evidence is unavailable, has changed or has a different audience.");
@@ -6033,7 +6084,7 @@ export class Workforce {
     return new Map((Array.isArray(result) ? result : result.knowledge).map(row => [row.id,row]));
   }
 
-  private async publication(employee: Pick<Employee, "id" | "business_id">, input: Contribution, people: () => Promise<Person[]>, collect = false, soFar?: () => Promise<SavedProof | undefined>): Promise<CafeKnowledgeInput> {
+  private async publication(employee: Pick<Employee, "id" | "business_id">, input: Contribution, people: () => Promise<Person[]>, collect = false, proof?: SavedProof | "at the end"): Promise<CafeKnowledgeInput> {
     const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
     // A saved plan reads as what the owner is asked, wherever its text is shown or searched. It is theirs to decide from
     // the moment it is saved; the days it is about are its period.
@@ -6044,13 +6095,13 @@ export class Workforce {
     }
     if (review && (value.kind !== "decision" || outcome || value.role))
       throw new ToolFailure("A review belongs to a decision the whole café can read.");
-    // Whatever the source, the app records what this work read and was told, and the employee cannot write or change it. An
-    // entry with nothing behind it is kept, but not as confirmed. When the work could not be read, its status is left alone.
-    const proof = await soFar?.(), proven = proofOnly(proof);
+    // Whatever the source, the app records what this work read and was told, and the employee cannot write or change it. That is
+    // known when the work ends (keepProof), so until then an entry with nothing else behind it is kept, but not as confirmed.
+    const later = proof === "at the end", proven = proof === "at the end" ? undefined : proofOnly(proof);
     // Arithmetic over other entries is not a verified fact. A figure from what this work read is as good as its reads.
-    const unproven = measurement ? !proven?.proof?.reads.length : proof && !proven && !basis.length;
-    const held = !review && !outcome && value.status === "confirmed" && unproven ? {sent:"confirmed" as const} : undefined;
-    if (held) value.status = "proposed";
+    const unproven = !review && !outcome && value.status === "confirmed" && (measurement ? !proven?.proof?.reads.length : later && !basis.length);
+    const held = unproven && later ? {sent:"confirmed" as const} : undefined;
+    if (unproven) value.status = "proposed";
     if (!measurement && !basis.length && !review && !outcome) return proven || held ? {...value,evidence:{...held,...proven,basis:[]}} : value;
     const evidence: KnowledgeEvidence = {...held,...proven,basis:[...basis]};
     if (review) {
@@ -6129,15 +6180,9 @@ export class Workforce {
         await current();
         return session;
     } : undefined;
-    // Unreadable is not the same as nothing read, so a provider that does not answer leaves the entry as the employee sent it.
-    const soFar = meeting ? async () => meeting.proof : boundSession ? async () => {
-      try {
-        const session = await boundSession();
-        return await proofSoFar(this.agents.items(session.id, AbortSignal.timeout(10_000), "desc"), session.id);
-      } catch (error) {
-        console.warn("aicafe.proof.unread", { employee: admitted.id, error: error instanceof Error ? error.name : "unknown" });
-      }
-    } : undefined;
+    // What the owner says in a meeting is known at once. A session's work is read when it ends (learn).
+    const proof = meeting ? meeting.proof : boundSession && this.nativeLearning ? "at the end" as const : undefined;
+    const justSaved = (record: CafeKnowledge) => proof === "at the end" && !record.evidence?.proof ? { ...withProof(record), proof: proofLater } : withProof(record);
     const history = boundSession ? async () => this.agents.items((await boundSession()).id) : undefined;
     // The existing signed presentation receipt binds every desktop operation
     // to the current native conversation. No model-written sandbox ID or URL.
@@ -6261,7 +6306,7 @@ export class Workforce {
           return row ? [withProof(row)] : [];
         },
         remember: async (id, input, collect) => {
-          const value = await this.publication(admitted,input,team,collect,soFar);
+          const value = await this.publication(admitted,input,team,collect,proof);
           return withCurrent(async (employee, connection) => {
             await this.validateBasis(employee,id,value,connection);
             if (collect) {
@@ -6272,19 +6317,17 @@ export class Workforce {
             const record = await this.store.rememberCafeKnowledge(employee.business_id,
               { id: employee.id, kind: "employee" }, id, value, connection);
             if (!record) throw new ToolFailure("This knowledge ID already belongs to a different or revised contribution.");
-            await this.store.replaceDayResult(employee, record, publishedLabels(), connection);
-            return withProof(record);
+            return justSaved(record);
           });
         },
         revise: async (id, revision, input) => {
-          const value = input && await this.publication(admitted,input,team,false,soFar);
+          const value = input && await this.publication(admitted,input,team,false,proof);
           return withCurrent(async (employee, connection) => {
             if (value) await this.validateBasis(employee,id,value,connection,revision);
             const record = await this.store.reviseCafeKnowledge(employee.business_id,
-              { id: employee.id, kind: "employee" }, id, revision, value, connection);
+              { id: employee.id, kind: "employee" }, id, await this.store.latestVersion(employee.business_id, { id, revision }, connection), value, connection);
             if (!record) throw new ToolFailure("This contribution is unavailable, changed, retired, or owner-corrected.");
-            if (value) await this.store.replaceDayResult(employee, record, publishedLabels(), connection);
-            return withProof(record);
+            return value ? justSaved(record) : withProof(record);
           });
         },
       },

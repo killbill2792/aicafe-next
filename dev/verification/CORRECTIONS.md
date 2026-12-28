@@ -235,3 +235,15 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** The cause was never the till. It was that a save and what it rests on were not joined, whatever the source. When a plan is narrowed, list the cases the first version covered and this one does not, with the reason, in the plan itself. "Live" is said of each case, not of the plan. Before fixing a symptom, look for the earlier plan that already covered its cause.
 
 **The repair.** The reads #174 records for a plan's check are now recorded for every save by the same function: the everyday save tools through the bound session, the lessons form through the entries it names. The regressions run one save each from two tills, a mailbox and the owner's words, one with nothing behind it, and one whose work could not be read.
+
+### 2026-12-28 · A stand-in must behave as the provider does, and an assumption is checked before the merge
+
+**What went wrong.** PR #203 looked for an employee's reads while the employee was still working. OpenAI lists a turn's opening message at once and everything else in it only when the turn ends. This repository already said so, in `docs/owner-requests.md` and in `src/application/conversations.ts`. The pull request named the open question ("the page does not say whether a turn's finished calls are listed before the turn ends") and left it for after the merge. The new test's stand-in listed every call at once, so 707 tests and four reviews agreed with the assumption.
+
+**What it did in production.** Three figures read from Toast were kept as not confirmed. Two more were confirmed on the reads of the scheduled job before them, because in a job without a message of its own the newest listed items are the last job's.
+
+**The same class, found by running the repaired code over real finished work.** OpenAI returns what a function call gave as a list of text parts. The stand-ins returned a plain string, and the learning loop (#172) read only that. In the finished work looked at, no answer the owner gave on a question card counted as the owner's words.
+
+**The rule.** Before code relies on how a provider behaves, find the behavior in this repository's own notes, in the SDK's types, or in real saved records read without a model run, and write down which. If none settles it, that is a reason not to merge. A stand-in returns the provider's shapes in the provider's order, and a test that needs an order says where that order was seen.
+
+**The repair.** The lookup during the work is gone. What stood behind a save is added when the work ends, by the loop that already reads finished work (`learn`), as the app's own version of the entry. The regressions list a turn's calls only once it has ended, run one scheduled job straight after another, and return answers as OpenAI does.
