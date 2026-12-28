@@ -298,13 +298,13 @@ function calendarLabels(text: string) {
   });
 }
 
-/** Which result an entry is, when it is one responsibility's result for one day: a fact with that responsibility's ID as its
- * only concept, dated that day, that names the day it reports. What its subject adds, such as an item or a part of the day,
+/** Which result an entry is, when it is one responsibility's result for one day: a fact that stands, with that responsibility's
+ * ID as its only concept, dated that day, that names the day it reports. What its subject adds, such as an item or a part of the day,
  * makes it another result. `measured` is what a measurement measured; a period with another date in it is not that day's. */
 function dayResult(row: CafeKnowledge, labels: Readonly<Record<string, string>>) {
   const [id] = row.concept_ids, day = new Date(row.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1], measure = row.evidence?.measurement;
   const dates = calendarLabels(row.subject), period = calendarLabels(measure?.period ?? ""), named = [...dates, ...period];
-  if (row.kind !== "fact" || row.role || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || !named.length || named.some(date => date.iso !== day)
+  if (row.kind !== "fact" || row.status === "contradicted" || row.role || row.effective_until || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || !named.length || named.some(date => date.iso !== day)
     || Object.keys(row.evidence ?? {}).some(key => !["basis","proof","sent","measurement"].includes(key))) return;
   const plain = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
   const undated = (text: string, found: typeof dates) => found.reduce((rest, date) => rest.replace(date.literal, " "), text);
@@ -1787,7 +1787,7 @@ export class WorkforceStore {
 
   /** A day's result that rests on a read takes the place of the employees' earlier ones for the same day, whoever wrote them,
    * so the next reader finds one. The earlier ones stay as history and name what replaced them. Left as they are: what the
-   * owner wrote, a measurement of something else or one this entry does not measure at all, a complete measurement when this
+   * owner wrote, a confirmed result when this one is not confirmed, a measurement of something else or one this entry does not measure at all, a complete measurement when this
    * one is not, and an entry something else still rests on. */
   async replaceDayResult(employee: Employee, record: CafeKnowledge, labels: Readonly<Record<string, string>>, connection: WorkforceConnection) {
     const result = record.evidence?.proof?.reads.length ? dayResult(record, labels) : undefined;
@@ -1800,7 +1800,7 @@ export class WorkforceStore {
       if (row.id === record.id || row.author !== "employee" || row.retired || used.has(row.id) || new Date(row.recorded_at).getTime() > saved) return false;
       const other = dayResult(row, labels);
       return other?.result === result.result && (!other.measured || other.measured === result.measured)
-        && (whole || row.evidence?.measurement?.coverage !== "complete");
+        && (record.status === "confirmed" || row.status !== "confirmed") && (whole || row.evidence?.measurement?.coverage !== "complete");
     });
     if (!earlier.length) return;
     await connection.query(

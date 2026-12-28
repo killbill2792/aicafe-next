@@ -37684,7 +37684,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "8d6e52bbecc831c15a2c2a0566a4eb74ae0d31404f89699196e090095bee2121",
-          "after": "fe4320d936d4d808569b72ff0415221fa0f7c0c99376e8fcdd30f371ac7dae4d",
+          "after": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -37716,7 +37716,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "8d6e52bbecc831c15a2c2a0566a4eb74ae0d31404f89699196e090095bee2121",
-          "after": "fe4320d936d4d808569b72ff0415221fa0f7c0c99376e8fcdd30f371ac7dae4d",
+          "after": "faa4842e2d2839e3bf412246214ce21bee6b8055e5adf23625e76c5337c1d3de",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -37756,7 +37756,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "1a0011e898f2e68da081b68d8640a1ef9376bdcbbf21d85c32300e53b992e200",
-          "after": "5f7330e2871fa9964227a4e6b43d08994022c115729067966a592ed0a7349ef6",
+          "after": "d9b43803f08c29149e2cd425d36021469c7a442f807d953b59def2275a878636",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -37764,7 +37764,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "bf32d50a71a3303a5bad495bdfef6277320c9a74ab07b9c549529a53d4bc7569",
-          "after": "10120e45052fef1b436ad989f043473f01e5f6126bcfc8229957d2b9f4a6a5c2",
+          "after": "f7cad7151ed31e2120f69e757857d45a99176a1e19bc396af8f0d080ae06b9c1",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -37804,7 +37804,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "5f9451ca6be17ad93cd3d892da43593f506b3a528c9c3ccd0b9c384eb3571254",
-          "after": "5546c064d335acf1112edd82e527147a4c8e66d5cc628fc9edeffdabc4f58f32",
+          "after": "4a35b60ff3bc25283b2b1040a59b58299089a450795dbbbdf8d153fef13fc594",
           "locations": [
             "src/business/workforce-store.ts"
           ]

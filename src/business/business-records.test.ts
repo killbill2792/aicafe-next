@@ -5606,6 +5606,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // A title and a start date alone do not say which day was measured.
       await knowledge[1].remember(undated, daily("Daily sales", on));
       for (const id of [net, gross, morning, rough, undated]) expect(await saved(id)).toMatchObject({ retired: false });
+      // Nor does one the employee found wrong, or is not sure of, take the place of a confirmed one.
+      for (const status of ["contradicted", "proposed"] as const) await knowledge[1].remember(randomUUID(), daily("Daily sales 2026-01-11", { ...on, status, measurement: eleventh }));
+      expect(await saved(net)).toMatchObject({ retired: false });
       await knowledge[1].remember(again, daily("Daily sales — January 11, 2026", { ...on, measurement: { ...eleventh, amount: 215, period: "January 11, 2026" } }));
       for (const id of [net, rough]) expect(await saved(id)).toMatchObject({ retired: true, evidence: { replacedBy: { id: again } } });
       for (const id of [gross, morning, undated, again]) expect(await saved(id)).toMatchObject({ retired: false });
