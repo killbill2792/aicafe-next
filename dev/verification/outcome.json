@@ -1,81 +1,91 @@
 {
-  "goal": "Every save an employee makes carries what is behind it, whatever the source, by using the system PR 168 already worked out and not a new one",
-  "base": "9f7bf85a6a07cfffaa96817517b8f572bab85cbc",
-  "prior": "84cf128c2f9598da7a600541237ff20ae23a4e39",
-  "reason": "PR 166 removed the Toast-only proof, and PR 168's plan was narrowed to plan results and lessons, so everyday saves were left with a check that only other café entries could pass.",
-  "failure": "A figure just read from a till was refused as a measurement and then saved as plain text without a source. On December 28 none of 147 confirmed facts by the café's employees carried a source the app had recorded.",
-  "preserve": "Entries saved before this, owner corrections, plans and their checks, exact retries, role limits and the size of the opening context. Employee instructions and the forms employees fill in are unchanged.",
-  "retirement": "The rule that refused a measurement without other café entries, and the separate test for a plan's reads, which is now the one test for every save.",
-  "measure": "In production, the share of new employee entries that carry proof, and a second employee answering from a proven entry without reading its source again.",
+  "goal": "What stands behind a save is added when the work ends, by the loop from PR 168 that already reads finished work, so every save carries its own work's reads and words",
+  "base": "781ad21089ec41fec753d0cec2579a0969012c32",
+  "prior": "781ad21089ec41fec753d0cec2579a0969012c32",
+  "reason": "PR 203 looked for the reads while the employee was still working, and OpenAI lists a turn's calls only when the turn ends.",
+  "failure": "On December 28 three figures read from Toast were kept as not confirmed, and two more were confirmed on the reads of the scheduled job before them.",
+  "preserve": "Plans and what they rest on, a plan's card and its answer, owner corrections, exact retries, role limits, dates an entry starts and ends, and the forms and instructions of the employees.",
+  "retirement": "PR 203's lookup during the work and its warning, so one path adds proof to a session's saves.",
+  "measure": "In production, the share of new entries whose proof holds the reads of their own turn, and a second employee answering from a proven entry without reading its source again.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A save from a till, a mailbox, the web or the owner's words carries what was read and who said it, and one with nothing behind it is kept as not confirmed.",
-      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
-      ]
-    },
-    "connector": {
-      "expected": "Reads of any connected service count alike, a failed one does not, and an employee has no field to write proof in.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "positive": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from"
-    },
-    "knowledge": {
-      "expected": "A colleague sees what stands behind an entry, and lessons and menu items keep the reads and words they name.",
-      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
-      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "verification": {
-      "expected": "The correction names the narrowed plan, and its regression runs saves from several kinds of source.",
-      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
-      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
-    },
-    "existing-records": {
-      "expected": "An entry saved before this reads the same with \"none recorded\" beside it, and an exact retry of a save still finds the entry already there.",
-      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "expected": "A figure read from any service and saved in the same work is confirmed once the work ends, on that work's reads and nothing else.",
+      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
       "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
       ]
     },
     "routines": {
-      "expected": "Scheduled work has nobody's words, so its saves carry only what it read.",
-      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
-      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice"
-    },
-    "recovery": {
-      "expected": "When the work's history cannot be read, the entry is saved as sent and nothing is claimed about it.",
-      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
-      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+      "expected": "One scheduled job right after another: each save rests on its own job's reads, and on none when that job read nothing.",
+      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
       ]
     },
-    "conversation": {
-      "unaffected": "Conversations are read as before. A save reads the current turn once more through the same authorized session; messages, cards and streaming do not change."
+    "knowledge": {
+      "expected": "A colleague sees that proof is still to come, what it is, or that there is none. Whatever rests on an entry does not count as changed when only its proof was added.",
+      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "positive": "src/application/learning.test.ts::what stands behind a save names the version each save made, and nothing for one that failed, did not finish or made none",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
     },
-    "coworker": {
-      "unaffected": "Colleague messages are sent, held and answered as before. An entry saved from one now records that a colleague's words stood behind it."
+    "existing-records": {
+      "expected": "Entries saved before this read as they did, and an entry sent again, or changed by the version the employee knows, is still found.",
+      "negative": "src/application/learning.test.ts::what stands behind a save names the version each save made, and nothing for one that failed, did not finish or made none",
+      "positive": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
     },
-    "deadlines": {
-      "unaffected": "No schedule, reminder or due date changes. A plan's check keeps its own form and rule."
-    },
-    "meetings": {
-      "unaffected": "A save in a meeting records the owner's words of that meeting and keeps its status. Authorization, the clock and private notes are unchanged."
+    "recovery": {
+      "expected": "The end of the work can be delivered any number of times and adds one version. Work whose items cannot be read is delivered again.",
+      "negative": "src/application/learning.test.ts::what stands behind a save names the version each save made, and nothing for one that failed, did not finish or made none",
+      "positive": "src/application/learning.test.ts::the record of work that ended records an answered question as the owner's words, stops before unfinished work, and keeps every owner word in a long job",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
     },
     "owner": {
-      "unaffected": "Owner entries, corrections and choices are saved as before and are never replaced by an employee's result."
+      "expected": "The owner's answer on a question card and their words about a plan count as the owner's. A plan's card and its yes still name the plan they were shown.",
+      "negative": "src/application/learning.test.ts::the record of work that ended records an answered question as the owner's words, stops before unfinished work, and keeps every owner word in a long job",
+      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
+    },
+    "connector": {
+      "expected": "A read of any connected service counts alike, a failed one does not, and an employee has no field to write proof in.",
+      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
+      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
+    },
+    "verification": {
+      "expected": "The correction names the stand-in that did not behave as OpenAI does, and the stand-ins now list calls and return answers as it does.",
+      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
+      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
+    },
+    "conversation": {
+      "unaffected": "Messages, cards and streaming do not change. A save in a chat no longer reads the session while the employee works."
+    },
+    "coworker": {
+      "unaffected": "Colleague messages are sent, held and answered as before. The entry saved from one still names a colleague's words."
+    },
+    "deadlines": {
+      "unaffected": "No schedule, reminder or due date changes. A plan keeps its period, and its check keeps its own form and rule."
+    },
+    "meetings": {
+      "unaffected": "A save in a meeting keeps the owner's words of that meeting at once, as before: they are known then and no session is read for them."
     },
     "staff": {
-      "unaffected": "The staff screen and its messages are unchanged. A manager's entry about a staff reply records that the team's words stood behind it."
+      "unaffected": "The staff screen, its messages and who a plan is sent to are unchanged."
     },
     "zero-staff": {
-      "unaffected": "A café without staff follows the same path; nothing here looks up or needs a staff member."
+      "unaffected": "A café without staff follows the same path. Nothing here looks up or needs a staff member."
     }
   }
 }

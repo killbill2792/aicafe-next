@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion, ReviewPeriod } from "../business/workforce-store";
+import { sameVersion, type CafeKnowledge, type CafeKnowledgeInput, type KnowledgeEvidence, type KnowledgeVersion, type ReviewPeriod } from "../business/workforce-store";
 import { cut } from "./learning";
 import { addCalendarDays, clockTime } from "../integration/business-mcp";
 import { foundWords, goalWords, replyAnswer } from "./plan-words";
@@ -33,9 +33,9 @@ export function trialDays(period: ReviewPeriod, today: string): ReviewPeriod | u
 /** When a trial is checked: the morning after its last day, on the café's clock. */
 export const reviewAt = (period: ReviewPeriod, zone: string) => Math.floor(clockTime(addCalendarDays(period.through, 1), 10, zone) / 1000);
 
-/** Whether this reference is to the proposal as it stands. The app may since have added its measure, never its words. */
+/** Whether this reference is to the proposal as it stands. The app may since have added its measure or its proof, never its words. */
 export const proposes = (row: CafeKnowledge, ref: KnowledgeVersion) => row.id === ref.id && (row.revision === ref.revision ||
-  (row.author === "employee" && row.revision === ref.revision + 1 && row.evidence?.review?.of === ref.revision));
+  (row.author === "employee" && row.revision === ref.revision + 1 && (row.evidence?.review?.of === ref.revision || sameVersion(row, ref))));
 
 /** Whether the owner said yes to this decision and has not taken it back. One whose evidence changed since is read as proposed. */
 export const acceptedBy = (row: CafeKnowledge, ownerId: string) =>
@@ -151,7 +151,7 @@ export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly C
       return outcome ? {...row,result:outcome.result+": "+outcome.comparison} : row;
     }
     if(row.kind!=="playbook")return row;
-    const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>same(b,row))
+    const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>sameVersion(row,b))
       ? [measured(r)?.result] : []);
     const met=results.filter(r=>r==="met").length, missed=results.filter(r=>r==="missed").length;
     return met || missed ? {...row,record:{met,missed}} : row;

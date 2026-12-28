@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { appInput, colleaguePrefix, connectionStep, drawingTools, ownTools, promptUserName, unshownCards } from "./conversation-contract";
+import { appInput, colleaguePrefix, connectionStep, drawingTools, ownTools, planReply, promptUserName, unshownCards } from "./conversation-contract";
 import { cardWords } from "./generative-ui";
 import { mcpCallFailed } from "./mcp-calls";
 import { goalPieces } from "../integration/business-mcp";
@@ -30,9 +30,9 @@ const json = (value: unknown) => {
 };
 const words = (item: { content?: readonly object[] }) => (item.content ?? [])
   .map(part => "text" in part && typeof part.text === "string" ? part.text : "").join("\n").trim();
-/** A tool result as its text, without the MCP envelope. */
+/** A tool result as its text, without the MCP envelope. OpenAI returns what a function call gave as a list of text parts. */
 const resultText = (output: unknown) => {
-  const value = json(output);
+  const value = Array.isArray(output) ? { content: output } : json(output);
   const content = value && typeof value === "object" && "content" in value && Array.isArray(value.content) ? words(value as { content: object[] }) : "";
   return content || (typeof value === "string" ? value : JSON.stringify(value ?? null));
 };
@@ -50,7 +50,7 @@ function shownCards(items: readonly AgentSessionItem[]) {
 }
 /** The owner's reply to a question the employee asked arrives as that call's result, not as a message. */
 function ownerAnswers(output: unknown) {
-  const value = json(output);
+  const value = json(resultText(output));
   if (!value || typeof value !== "object" || !("answers" in value) || !value.answers || typeof value.answers !== "object") return [];
   return Object.values(value.answers as Record<string, { question?: unknown; chosen?: unknown; text?: unknown } | null>).flatMap(answer => {
     if (typeof answer?.question !== "string") return [];
@@ -74,42 +74,27 @@ function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {
   if (item.type === "function_call_output") return ownerAnswers(item.output).length ? "owner" : undefined;
   if (item.type !== "message" || item.role !== "user") return;
   const text = words(item);
-  return appInput(text) ? undefined : text.startsWith(colleaguePrefix) ? "team" : "owner";
+  // The app sends the owner's words about a plan on to its employee: they are still the owner's.
+  return text.startsWith(planReply) ? "owner" : appInput(text) ? undefined : text.startsWith(colleaguePrefix) ? "team" : "owner";
 }
 
-/** What the work under way has read and been told so far, for what is saved in it. It says what came before the save, not
- * which read gave a figure. Items are newest first, and the work is the current turn: the provider keeps an
- * answer to an earlier question in the turn that answer starts. */
-export async function proofSoFar(newestFirst: AsyncIterable<AgentSessionItem>, session: string): Promise<SavedProof> {
-  const proof: SavedProof = { session, reads: [], messages: [] };
-  let turn: string | undefined;
-  for await (const item of newestFirst) {
-    const of = "turn_id" in item && item.turn_id;
-    if (!of) continue;
-    turn ??= of;
-    if (of !== turn) break;
-    const from = wordsFrom(item);
-    if (from && item.id) proof.messages.push({ item: item.id, from });
-    const read = sourceRead(item);
-    if (read) proof.reads.push(read);
-  }
-  return { session, reads: proof.reads.reverse(), messages: proof.messages.reverse() };
-}
 /** Whether anything at all stands behind an entry. */
-const rests = (proof: SavedProof | undefined): proof is SavedProof => !!proof && proof.reads.length + proof.messages.length > 0;
+export const rests = (proof: SavedProof | undefined): proof is SavedProof => !!proof && proof.reads.length + proof.messages.length > 0;
 /** The evidence of an entry that carries nothing but its proof. */
 export const proofOnly = (proof: SavedProof | undefined): KnowledgeEvidence | undefined => rests(proof) ? { basis: [], proof } : undefined;
 /** An entry whose evidence is no more than what it was saved on, so its title and text are all there is to it. */
 export const plainEntry = ({ evidence }: Pick<CafeKnowledge, "evidence">) =>
   !evidence || (!evidence.basis.length && Object.keys(evidence).every(key => key === "basis" || key === "proof" || key === "sent"));
+/** What an entry shows until the work that saved it ends, which is when the app knows what stood behind it. */
+export const proofLater = "not yet: the app adds it when the work that saved this ends";
 /** Saved knowledge as an employee reads it: what the app saw behind an entry, in words in place of its call IDs. */
 export function withProof<K extends CafeKnowledge>(row: K) {
   if (!row.evidence?.proof && row.author === "owner") return row;
-  const { evidence, ...entry } = row, saved: KnowledgeEvidence = evidence ?? { basis: [] }, { proof, sent: _sent, ...others } = saved;
+  const { evidence, ...entry } = row, saved: KnowledgeEvidence = evidence ?? { basis: [] }, { proof, sent, ...others } = saved;
   const seen = rests(proof) ? { ...(proof.reads.length ? { read: [...new Set(proof.reads.map(read => read.tool))] } : {}),
     ...(proof.messages.length ? { told_by: [...new Set(proof.messages.map(message => message.from))] } : {}) } : undefined;
   return { ...entry, ...(evidence && !plainEntry(row) ? { evidence: others } : {}),
-    proof: seen ?? (others.basis.length ? { rests_on: "the entries in evidence.basis" } : "none recorded") } as unknown as K;
+    proof: seen ?? (others.basis.length ? { rests_on: "the entries in evidence.basis" } : sent && !proof ? proofLater : "none recorded") } as unknown as K;
 }
 
 /** The work in these saved items that has something to learn from: turns with the owner's words, and turns nobody
@@ -198,14 +183,23 @@ export function namedProof(from: readonly string[], { reads, said }: Pick<Return
     messages: [...new Set(named.flatMap(id => said.get(id) ?? []))].map(item => ({ item, from: "owner" as const })) };
 }
 
-/** Shared entries this work saved or changed, by ID, each with the turn it happened in. */
+/** Shared entries this work saved or changed, by ID: the turn it happened in, the version it made, and what that turn had read
+ * and been told before it. That says what came before the save, not which read gave a figure. */
 export function savedEntries(items: readonly AgentSessionItem[]) {
-  const saved = new Map<string, string>();
+  type Behind = Pick<SavedProof, "reads" | "messages">;
+  const saved = new Map<string, Behind & { turn: string; revision?: number }>(), turns = new Map<string, Behind>();
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
-    if (item.type !== "mcp_call" || !item.turn_id || !["remember_cafe_knowledge", "revise_cafe_knowledge", "propose_plan"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
-    const args = json(item.arguments);
-    if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), item.turn_id);
+    const turn = "turn_id" in item && item.turn_id;
+    if (!turn) continue;
+    const before = turns.get(turn) ?? { reads: [], messages: [] }, from = wordsFrom(item), read = sourceRead(item);
+    turns.set(turn, before);
+    if (from && item.id) before.messages.push({ item: item.id, from });
+    if (read) before.reads.push(read);
+    if (item.type !== "mcp_call" || !["remember_cafe_knowledge", "revise_cafe_knowledge", "propose_plan"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
+    const args = json(item.arguments), made = json(resultText(item.output));
+    if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), { turn, reads: [...before.reads], messages: [...before.messages],
+      ...(made && typeof made === "object" && "revision" in made && typeof made.revision === "number" ? { revision: made.revision } : {}) });
   }
   return saved;
 }
