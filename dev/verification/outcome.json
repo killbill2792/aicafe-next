@@ -1,59 +1,81 @@
 {
-  "goal": "A new chat keeps what the owner types, and a chat opens although the host's browser check answered one of its requests",
-  "base": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
-  "prior": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
-  "reason": "On the live café, opening an employee's chat once showed that the owner has no access to it. Three later openings of the same chat worked. In the screen tests, words typed while a new chat was being created were sometimes dropped.",
-  "failure": "On Dec 24, 2026 on the live site: Vercel answered a background request with its own 403 HTML page, the browser check, before it reached the app. The app read any 403 as a refusal by the café's access rules, closed the chat with 'This conversation is unavailable', and did not try again. Since a28cd5c (Dec 17) the message box is locked while the app switches chats, and a new chat getting its saved ID counted as a switch: the box lost the cursor and the rest of the sentence.",
-  "preserve": "The app's own refusals, which are always JSON, still close the chat at once and are never retried. Every other answer is passed on as it is. The previous chat's box still takes no typing while another chat is being opened.",
-  "retirement": "Reading every 403 as an answer of the app, and the second rule for the locked box in home.tsx.",
-  "measure": "On the live café: no chat shows 'This conversation is unavailable' to its owner, and a sentence typed right after a new chat's first message stays in the box.",
+  "goal": "Every save an employee makes carries what is behind it, whatever the source, by using the system PR 168 already worked out and not a new one",
+  "base": "9f7bf85a6a07cfffaa96817517b8f572bab85cbc",
+  "prior": "84cf128c2f9598da7a600541237ff20ae23a4e39",
+  "reason": "PR 166 removed the Toast-only proof, and PR 168's plan was narrowed to plan results and lessons, so everyday saves were left with a check that only other café entries could pass.",
+  "failure": "A figure just read from a till was refused as a measurement and then saved as plain text without a source. On December 28 none of 147 confirmed facts by the café's employees carried a source the app had recorded.",
+  "preserve": "Entries saved before this, owner corrections, plans and their checks, exact retries, role limits and the size of the opening context. Employee instructions and the forms employees fill in are unchanged.",
+  "retirement": "The rule that refused a measurement without other café entries, and the separate test for a plan's reads, which is now the one test for every save.",
+  "measure": "In production, the share of new employee entries that carry proof, and a second employee answering from a proven entry without reading its source again.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A chat whose request met the host's browser check opens by itself on the next try.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
+      "expected": "A save from a till, a mailbox, the web or the owner's words carries what was read and who said it, and one with nothing behind it is kept as not confirmed.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
     },
-    "existing-records": {
-      "unaffected": "Saved records send their requests as before; only the host's own page is told apart from an answer of the app."
+    "connector": {
+      "expected": "Reads of any connected service count alike, a failed one does not, and an employee has no field to write proof in.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from"
     },
-    "owner": {
-      "expected": "The owner is told about missing access only when the app itself says so.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
-    },
-    "recovery": {
-      "expected": "The host's page is handled by the retry each caller already has for a lost connection.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
-    },
-    "staff": {
-      "unaffected": "Staff pages send their requests as before; only the host's own page is told apart from an answer of the app."
-    },
-    "conversation": {
-      "expected": "What the owner types while a new chat is created stays in its message box.",
-      "negative": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter names no saved chat for a draft that is still being created, failed or belongs to another chat",
-      "positive": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter knows which saved chat a draft became"
-    },
-    "routines": {
-      "unaffected": "Schedules send their requests as before; only the host's own page is told apart from an answer of the app."
+    "knowledge": {
+      "expected": "A colleague sees what stands behind an entry, and lessons and menu items keep the reads and words they name.",
+      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
     },
     "verification": {
-      "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
-      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
-      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+      "expected": "The correction names the narrowed plan, and its regression runs saves from several kinds of source.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
+    },
+    "existing-records": {
+      "expected": "An entry saved before this reads the same with \"none recorded\" beside it, and an exact retry of a save still finds the entry already there.",
+      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
+    },
+    "routines": {
+      "expected": "Scheduled work has nobody's words, so its saves carry only what it read.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice"
+    },
+    "recovery": {
+      "expected": "When the work's history cannot be read, the entry is saved as sent and nothing is claimed about it.",
+      "negative": "src/application/learning.test.ts::what stands behind a save records what the work read and was told, whichever service or person it came from",
+      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+      ]
+    },
+    "conversation": {
+      "unaffected": "Conversations are read as before. A save reads the current turn once more through the same authorized session; messages, cards and streaming do not change."
     },
     "coworker": {
-      "unaffected": "Employee pages send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "Colleague messages are sent, held and answered as before. An entry saved from one now records that a colleague's words stood behind it."
     },
     "deadlines": {
-      "unaffected": "Reminders send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "No schedule, reminder or due date changes. A plan's check keeps its own form and rule."
     },
     "meetings": {
-      "unaffected": "Meetings send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "A save in a meeting records the owner's words of that meeting and keeps its status. Authorization, the clock and private notes are unchanged."
+    },
+    "owner": {
+      "unaffected": "Owner entries, corrections and choices are saved as before and are never replaced by an employee's result."
+    },
+    "staff": {
+      "unaffected": "The staff screen and its messages are unchanged. A manager's entry about a staff reply records that the team's words stood behind it."
     },
     "zero-staff": {
-      "unaffected": "Cafés without staff send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "A café without staff follows the same path; nothing here looks up or needs a staff member."
     }
   }
 }

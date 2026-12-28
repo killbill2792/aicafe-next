@@ -9,7 +9,7 @@ import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
-import { Markdown } from "./rich";
+import { DraftPanel, Markdown } from "./rich";
 import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { TeamMeeting } from "./meeting";
@@ -22,7 +22,7 @@ import type { OwnerQuestionRecord } from "../application/conversation-contract";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
-import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary, type SquareConnectionSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
@@ -307,6 +307,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   useQuestionReminders(data.pending, data.questions, data.remind, toast, go);
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
+  const square = useExternalConnection("square", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
   const preferenceAction = useTransition();
   const nativeThread = useAuiState((s) => s.threadListItem);
@@ -339,6 +340,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [setDrawer]);
   const selectedView = useManagedConversationView(conversation?.id ?? "");
+  const isDocument = panel?.kind === "document" || panel?.kind === "draft";
   // The one café computer, in the panel of the conversation or Ongoing work thread that is open.
   const computerView = selectedView?.history.ownerBrowser ? selectedView : undefined;
   useEffect(() => {
@@ -399,8 +401,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               <Icon n={isThread ? "left" : "menu"} />{isThread && unread ? <span className="badge">{unread}</span> : null}
             </button></Dialog.Trigger>
             {collapsed && <button className="icon-btn only-desktop" aria-label="Expand sidebar" onClick={() => setCollapsed(false)}><Icon n="panel" /></button>}
-            {view.name === "employee" && <button className="icon-btn round" aria-label={"Back to " + (view.section ? data.employees.find((e) => e.id === view.id)?.name ?? "employee" : "team")}
-              onClick={() => go(view.section ? { name: "employee", id: view.id } : { name: "team" })}><Icon n="left" /></button>}
+            {view.name === "employee" && <button className="icon-btn round" aria-label={"Back to " + (view.section?.startsWith("AICAFE:") ? "Responsibilities" : view.section ? data.employees.find((e) => e.id === view.id)?.name ?? "employee" : "team")}
+              onClick={() => go(view.section?.startsWith("AICAFE:") ? { name: "employee", id: view.id, section: "responsibilities" } : view.section ? { name: "employee", id: view.id } : { name: "team" })}><Icon n="left" /></button>}
             {isThread && threadEmployee
               ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
@@ -417,22 +419,23 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
           {view.name === "employee" && <Profile key={view.id} id={view.id} section={view.section} />}
-          {view.name === "connections" && <Connections google={google} instagram={instagram} />}
+          {view.name === "connections" && <Connections google={google} instagram={instagram} square={square} />}
         </main>
         </CanvasSplitThread>
 
         {panel && (panel.kind !== "computer" || (isThread && computerView?.id === panel.conversationId)) && (
-          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || isDocument ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : isDocument || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
-              <div className="t"><b>{panel.kind === "document" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
-              {(panel.kind === "computer" || panel.kind === "document") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
+              <div className="t"><b>{panel.kind === "document" || panel.kind === "draft" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{(panel.kind === "document" || panel.kind === "draft") && panel.byline && <small>{panel.byline}</small>}</div>
+              {(panel.kind === "computer" || panel.kind === "document" || panel.kind === "draft") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
-            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
+            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} readOnly={panel.readOnly} />}
+            {panel.kind === "draft" && <DraftPanel key={panel.id} panel={panel} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
-            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} />}
+            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} square={square} />}
             {panel.kind === "computer" && threadEmployee && <ComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} take={panel.take} />}
           </aside></CanvasSplitDocument>
         )}
@@ -485,10 +488,11 @@ function FilePanel({ conversationId, artifactId, name }: { conversationId: strin
   </div>;
 }
 
-type ConnectionProvider = "google" | "instagram";
-type ExternalSummary = GoogleConnectionSummary | InstagramConnectionSummary;
-const connectionNames = {google:"Google",instagram:"Instagram"} as const;
-const connectionDescriptions = {google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights"} as const;
+type ConnectionProvider = "google" | "instagram" | "square";
+type ExternalSummary = GoogleConnectionSummary | InstagramConnectionSummary | SquareConnectionSummary;
+const connectionNames = {google:"Google",instagram:"Instagram",square:"Square"} as const;
+const connectionDescriptions = {google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights",square:"Sales, orders, items, stock and customers · read only"} as const;
+const squareSandbox = (connection:ExternalConnection) => !!connection.summary && "environment" in connection.summary && connection.summary.environment==="sandbox";
 
 function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
   const {fetch: authorizedFetch} = useAccount();
@@ -515,7 +519,7 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
     setBusy(true);setError(null);
     void (async () => {
       try {
-        if (provider==="google" && params?.get("state")) {
+        if ((provider==="google" || provider==="square") && params?.get("state")) {
           const code=params.get("code"),iss=params.get("iss");
           setSummary(await request("POST",{action:"complete",state:params.get("state"),...(code?{code}:{}),...(iss?{iss}:{})}));
         } else if (provider==="instagram" && params?.get("session_uri")) {
@@ -536,6 +540,7 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
         const result=await request("POST",{action:"start"});
         const url=new URL(result.url);
         const valid=provider==="google" ? url.origin==="https://accounts.google.com" :
+          provider==="square" ? url.protocol==="https:" && (url.hostname==="squareup.com" || url.hostname.endsWith(".squareup.com") || url.hostname==="connect.squareupsandbox.com") :
           ["https://app.composio.dev","https://connect.composio.dev"].includes(url.origin) && url.pathname.startsWith("/link/");
         if(!valid) throw new Error("Authorization address was not confirmed.");
         window.location.assign(url.toString());return;
@@ -568,21 +573,22 @@ function externalDescription(provider:ConnectionProvider, connection:ExternalCon
     const names={gmail:"Gmail",drive:"Drive",calendar:"Calendar",sheets:"Sheets",docs:"Docs"};
     return (s.account?s.account+" · ":"")+s.services.map(name=>names[name]).join(", ");
   }
-  return connectionDescriptions[provider];
+  return connectionDescriptions[provider]+(provider==="square"&&squareSandbox(connection)?" · test mode":"");
 }
 
-function Connections({google,instagram}:{google:ExternalConnection;instagram:ExternalConnection}) {
+function Connections({google,instagram,square}:{google:ExternalConnection;instagram:ExternalConnection;square:ExternalConnection}) {
   const data=useWorkspace(),nav=useNav();
   const using=data.employees.filter(e=>e.state==="active");
-  const external=[{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram}];
+  const external=[{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram},
+    ...(square.summary?.state==="unavailable"?[]:[{provider:"square" as const,connection:square}])];
   const linked=external.filter(x=>x.connection.summary?.state==="connected");
   const available=external.filter(x=>x.connection.summary?.state!=="connected");
   const row=({provider,connection}:typeof external[number])=>{
     const state=connection.summary?.state;
-    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="google"?"Connect":"Continue"):state==="disconnected"?"Connect":"Retry";
+    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="instagram"?"Continue":"Connect"):state==="disconnected"?"Connect":"Retry";
     return <ConnectionRow key={provider} id={provider} title={connectionNames[provider]} description={externalDescription(provider,connection)+(provider==="google"&&connection.summary&&"services" in connection.summary&&connection.summary.services.includes("gmail")
       ?(connection.summary.sends?" · reads email, sends what you approve":" · reads email · reconnect to send email"):"")}
-      mark={provider+"-mark"} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
+      mark={provider==="square"?undefined:provider+"-mark"} logo={provider==="square"?"S":undefined} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
       onClick={()=>status==="Connect"?void connection.change(false):nav.openPanel({kind:"connection",id:provider})}/>;
   };
   return <div className="scroll"><div className="col mgmt" style={{maxWidth:880}}>
@@ -596,15 +602,16 @@ function Connections({google,instagram}:{google:ExternalConnection;instagram:Ext
   </div></div>;
 }
 
-function ConnectionDetail({google,instagram}:{google:ExternalConnection;instagram:ExternalConnection}) {
+function ConnectionDetail({google,instagram,square}:{google:ExternalConnection;instagram:ExternalConnection;square:ExternalConnection}) {
   const data = useWorkspace();
   const nav = useNav();
   const using = data.employees.filter((e) => e.state === "active");
-  if(nav.panel?.kind==="connection" && (nav.panel.id==="google"||nav.panel.id==="instagram")) {
-    const provider=nav.panel.id, connection=provider==="google"?google:instagram, state=connection.summary?.state;
+  if(nav.panel?.kind==="connection" && (nav.panel.id==="google"||nav.panel.id==="instagram"||nav.panel.id==="square")) {
+    const provider=nav.panel.id, connection=provider==="google"?google:provider==="square"?square:instagram, state=connection.summary?.state;
     const pending=connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending;
-    return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo "+provider+"-mark"} style={{width:44,height:44}}/><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
-      <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":"Managed by Composio"}</dd></dl>
+    return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo"+(provider==="square"?"":" "+provider+"-mark")} style={{width:44,height:44}}>{provider==="square"?"S":null}</span><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
+      <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":provider==="square"?"Read only, through Square's own MCP":"Managed by Composio"}</dd></dl>
+      {provider==="square"&&squareSandbox(connection)&&<p role="status">Test mode: this connects a Square Sandbox test shop with sample data, not a real Square account.</p>}
       {provider==="instagram"&&state==="unavailable"&&<p role="status">Instagram authorization is being configured by AI Cafe. No additional Meta application is required.</p>}
       {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
       {state==="connected"&&!pending&&<><div className="p-sect">Who can use it</div>{using.map(e=><div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30}/><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}</>}

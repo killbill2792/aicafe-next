@@ -13,7 +13,8 @@ export type FollowUp={kind:string;title:string;assignment?:boolean;fields:{
 export type Report={kind:string;values:Record<string,string|number>;date:string;source:string;
   revision:number;summary:string;id:string;basis:{id:string;revision:number};stale?:boolean};
 
-export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
+/** `reply` sends the owner's words about a plan to its employee and decides nothing. */
+export type PlanAction = "reply" | "accept" | "decline" | "retry" | "observed" | "unimplemented";
 /** What the owner may change before accepting. The app works out when it is checked from the last day. */
 export type ReviewGoal = {target:number; direction:"at_least"|"at_most"; period:{from:string;through:string}};
 export type ReviewEntry = {
@@ -24,6 +25,10 @@ export type ReviewEntry = {
   /** The picture of that piece once it is made. */
   image?:string;
   problem?:string; goalWords?:string; doing:string; next?:string; happened?:string; result?:string;
+  /** The number the card shows first: the goal of a plan to approve, or what was found of one that was checked. */
+  figure?: {value:string; note:string};
+  /** What a staff member was asked, and their answer once they gave one. */
+  thread?: {name:string; said?:string};
   /** What the owner wrote when they said yes or no. */
   note?:string;
   /** Checked, and nobody has said whether it was put in place: the owner is asked. */
@@ -37,6 +42,8 @@ export type ReviewEntry = {
   of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
+  /** The version of the owner's own report of whether it was done, which a new answer replaces. */
+  reported?:number;
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
 
@@ -63,6 +70,16 @@ export function planRows(plan: ReviewEntry): [string, string][] {
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type Responsibility = { id: string; label: string; summary: string };
+
+/** A card from AI Cafe's responsibilities library, as the owner reads it. The employee's instructions are never sent. */
+export type LibraryCardView = {
+  id: string; group: string; title: string; line: string; gives: string; shows: string;
+  start: "ready" | "sign-in" | "needs"; needs?: string; outcome: "guests" | "money" | "time" | "rules";
+  steps: [string, string, string]; active: boolean; changedAt: string | null;
+};
+/** A responsibility the owner wrote for an employee ("Add your own"). */
+export type OwnResponsibility = { id: string; title: string; instructions: string; active: boolean; changedAt: string };
+export type ResponsibilityLibrary = { cards: LibraryCardView[]; own: OwnResponsibility[] };
 
 /** The part of a café knowledge record the responsibility log reads. */
 export type ResponsibilityEntry = {
@@ -192,6 +209,8 @@ export type AdminAction =
   | { action: "stop-code"; code: string };
 
 export type WorkspaceSummary = {
+  /** The café's activity just before this was read, as in the conversation list. */
+  activity?: string;
   access?: CafeAccess;
   meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];
@@ -210,6 +229,9 @@ export type GoogleConnectionSummary = {
 };
 
 export type InstagramConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
+/** Square's own MCP, read only. `sandbox` means the deployment is set to Square's test environment with fake shops. */
+export type SquareConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
+  environment?: "production" | "sandbox"; sessionsPending?: boolean };
 
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
@@ -219,11 +241,10 @@ export const workspaceEndpoints = {
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
+  square: "/api/workspace/square",
   employees: "/api/workforce",
-  knowledge:"/api/workforce/cafe-knowledge",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",
-  resumeSource:"/api/workforce/cafe-knowledge/resume",
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",
   publicationMetrics:"/api/workforce/publication-metrics",
@@ -233,4 +254,5 @@ export const workspaceEndpoints = {
   initialize: "/api/workforce/initialize",
   conversations: "/api/managed-conversations",
   employee: (id: string) => "/api/workforce/" + encodeURIComponent(id),
+  responsibilities: (id: string, cardId?: string) => "/api/workforce/" + encodeURIComponent(id) + "/responsibilities" + (cardId ? "/" + encodeURIComponent(cardId) : ""),
 } as const;

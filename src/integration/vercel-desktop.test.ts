@@ -942,8 +942,12 @@ describe("Café computer commands and files (one computer, no OpenAI hosted envi
     expect(await f.agent({ type: "write", files: [{ path: "abc--note.txt", data: "aGk=" }] })).toEqual({ written: [WORKSPACE + "/uploads/abc--note.txt"] });
     await expect(f.agent({ type: "write", files: [{ path: "../x", data: "aGk=" }] })).rejects.toThrow();
     await f.owner({ type: "take" });
-    await expect(f.agent({ type: "shell", command: "ls" })).rejects.toThrow("private control");
+    await expect(f.agent({ type: "shell", command: "ls" })).rejects.toMatchObject({ message: expect.stringContaining("private control"), begun: false });
     expect(shell).toHaveBeenCalledTimes(2);
+    // Lost on the computer itself, so it may have been done.
+    await f.owner({ type: "return" }).catch(() => {});
+    f.fetcher.mockImplementation(async (_url, init) => JSON.parse(init.body).actor === "health" ? new Response("ready") : new Response(null, { status: 409 }));
+    await expect(f.agent({ type: "shell", command: "ls" })).rejects.toMatchObject({ begun: true });
   });
   it("starts the computer for a command or an upload, shows a stopped computer's files as off, and a starting computer as starting", async () => {
     const f = await fixture();

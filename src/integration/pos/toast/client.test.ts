@@ -1,6 +1,20 @@
 import {describe,expect,it,vi,beforeEach,afterEach} from "vitest";
 vi.mock("server-only",()=>({}));
-import {trustedToastOrigin,ToastApiError,createToastClient,toastNextPageQuery} from "./client";
+/** The shared Runtime Cache, as every instance sees it: values, TTLs and tag expiry. */
+const shared=vi.hoisted(()=>{
+  const entries=new Map<string,{value:unknown;tags:string[];expires:number}>();
+  const cache={
+    get:async(key:string)=>{const e=entries.get(key);return e&&e.expires>Date.now()?e.value:null;},
+    set:async(key:string,value:unknown,options?:{ttl?:number;tags?:string[]})=>{
+      entries.set(key,{value,tags:options?.tags??[],expires:Date.now()+(options?.ttl??86400)*1000});},
+    expireTag:async(tag:string|string[])=>{
+      const tags=Array.isArray(tag)?tag:[tag];
+      for(const [key,e] of entries)if(e.tags.some(t=>tags.includes(t)))entries.delete(key);},
+  };
+  return {entries,cache};
+});
+vi.mock("@vercel/functions",()=>({getCache:()=>shared.cache}));
+import {trustedToastOrigin,ToastApiError,createToastClient,toastNextPageQuery,reconcileSavedToastConnections} from "./client";
 import {encryptToken} from "../security/tokenCrypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
@@ -10,7 +24,7 @@ beforeEach(()=>{
   vi.stubEnv("TOKEN_ENCRYPTION_KEY",key);
   vi.stubEnv("TOAST_ALLOWED_API_HOSTS","ws-api.toasttab.com,"+new URL(sandbox).hostname);
 });
-afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
+afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();shared.entries.clear();});
 it("rejects redirects to outside Toast, embedded credentials, non-HTTPS and unapproved Toast hosts",()=>{
   for(const input of ["https://evil.com","http://ws-api.toasttab.com","https://a@ws-api.toasttab.com",
     "https://ws-api.toasttab.com/secret","https://unapproved.toasttab.com"])
@@ -39,21 +53,39 @@ describe("Toast ordersBulk Link continuation",()=>{
     expect(()=>toastNextPageQuery(header,sandbox,current)).toThrow(ToastApiError);
   });
 });
-function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefined){
+const verifiedLocations=["00000000-0000-4000-8000-000000000002","00000000-0000-4000-8000-000000000012"];
+function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefined,businessId="00000000-0000-4000-8000-000000000001"){
   const row={api_origin:"https://ws-api.toasttab.com",client_id:"test-id",
     client_secret_enc:encryptToken("test-secret"),
     configuration_version:1,scopes_available:{labor:true},
     state:"connected",retry_after:null as string|null,
     bearer_token_enc:null as string|null,bearer_expires_at:null as string|null};
-  let logins=0;let responses=0;let credentialReads=0;
+  const locations=verifiedLocations.map(restaurant_guid=>({restaurant_guid,verified_at:"2026-10-12T00:00:00Z",
+    toast_time_zone:"America/Los_Angeles",closeout_hour:4}));
+  let logins=0;let responses=0;let credentialReads=0;let tableReads=0;let deleted=false;
+  let hold:Promise<void>=Promise.resolve();
+  const selected:string[]=[];
   const thenable=(data:unknown)=>({maybeSingle:async()=>({data,error:null}),
     then:(ok:(v:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(ok)});
+  const credential=()=>{
+    Object.assign(row,onCredentialRead?.(++credentialReads));
+    return deleted||row.state==="disconnected"?null:{...row,scopes_available:{...row.scopes_available}};
+  };
   const db={
     from:(table:string)=>({
-      select:()=>({eq:()=>({neq:()=>{
-        Object.assign(row,onCredentialRead?.(++credentialReads));
-        return thenable({...row});
-      },eq:()=>thenable({verified_at:"2026-10-12T00:00:00Z"})})}),
+      select:(columns:string)=>{
+        tableReads++;
+        selected.push(table+":"+columns);
+        const all=table==="toast_api_credentials"
+          ?(deleted?[]:[{business_id:businessId,...row}]):locations.map(l=>({business_id:businessId,...l}));
+        return {...thenable(all),
+          eq:()=>table==="toast_api_credentials"?{neq:()=>{
+            // The row as it is when the read starts, delivered when the read is let go.
+            const data=credential(),gate=hold;
+            return {maybeSingle:async()=>{await gate;return {data,error:null};}};
+          }}
+            :thenable(locations.map(l=>({...l})))};
+      },
       update:(value:Record<string,unknown>)=>{
         let matches=table==="toast_api_credentials";
         const query={
@@ -86,7 +118,9 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
     if(url.includes("/authentication/")){logins++;return new Response(JSON.stringify({token:{accessToken:"access",expiresIn:3600}}),{status:200});}
     responses++;return new Response(JSON.stringify([{guid:"x"}]),{status:200});
   }));
-  return {db,credentials:row,counts:()=>({logins,responses})};
+  return {db,credentials:row,locations,selected,remove:()=>{deleted=true;},
+    holdReads:()=>{let release!:()=>void;hold=new Promise<void>(resolve=>{release=resolve;});return ()=>{hold=Promise.resolve();release();};},
+    counts:()=>({logins,responses}),tableReads:()=>tableReads};
 }
 describe("Toast token cache and read-only client",()=>{
   const restaurant="00000000-0000-4000-8000-000000000012";
@@ -204,12 +238,17 @@ describe("Toast token cache and read-only client",()=>{
   });
   it("detects rotated credentials and a revoked resource scope without provider traffic",async()=>{
     const {db,credentials,counts}=fakeDB();
+    await reconcileSavedToastConnections(db); // the lifecycle check's first look
     const client=createToastClient(db,"00000000-0000-4000-8000-000000000001");
     const guid="00000000-0000-4000-8000-000000000002";
     const first=await client.assertSourceAccess(guid,"labor");
     credentials.configuration_version++;
+    // Every instance keeps the saved connection until the lifecycle check expires it.
+    expect(await client.assertSourceAccess(guid,"labor")).toBe(first);
+    expect(await reconcileSavedToastConnections(db)).toEqual(["00000000-0000-4000-8000-000000000001"]);
     expect(await client.assertSourceAccess(guid,"labor")).not.toBe(first);
     credentials.scopes_available.labor=false;
+    await reconcileSavedToastConnections(db);
     await expect(client.assertSourceAccess(guid,"labor"))
       .rejects.toMatchObject({category:"missing_permissions",status:403});
     expect(counts()).toEqual({logins:0,responses:0});
@@ -244,5 +283,179 @@ describe("Toast token cache and read-only client",()=>{
     await expect(client.request("/stock/v1/inventory",
       "00000000-0000-4000-8000-000000000002",z.array(z.unknown()),{allowUnverified:true}))
       .rejects.toMatchObject({category:"unavailable",status:204});
+  });
+});
+
+describe("saved Toast connection in the shared Runtime Cache",()=>{
+  const cafe="00000000-0000-4000-8000-000000000001";
+  const guid="00000000-0000-4000-8000-000000000002";
+  const schema=z.array(z.unknown());
+  it("reads Supabase once and serves later reads and checks from the saved connection",async()=>{
+    const {db,counts,tableReads}=fakeDB();
+    const client=createToastClient(db,cafe);
+    await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+    const afterFirst=tableReads();
+    for(let i=0;i<5;i++){
+      const before=await client.assertSourceAccess(guid,"labor");
+      await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+      expect(await client.assertSourceAccess(guid,"labor")).toBe(before);
+    }
+    // A second instance shares the same saved connection.
+    await createToastClient(db,cafe).request("/labor/v1/employees",guid,schema,{pinCredential:true});
+    expect(tableReads()).toBe(afterFirst);
+    expect(counts()).toEqual({logins:1,responses:7});
+    // Only ciphertext is saved: no client secret or bearer token in clear.
+    const stored=JSON.stringify([...shared.entries.values()].map(e=>e.value));
+    expect(stored).not.toContain("test-secret");
+    expect(stored).not.toContain("\"access\"");
+  });
+  it("stops every instance after a disconnect at the next lifecycle check",async()=>{
+    const {db,credentials}=fakeDB();
+    await reconcileSavedToastConnections(db);
+    const one=createToastClient(db,cafe),two=createToastClient(db,cafe);
+    await one.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+    credentials.state="disconnected";
+    expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
+    for(const client of [one,two]){
+      await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"not_configured"});
+      await expect(client.request("/labor/v1/employees",guid,schema,{pinCredential:true}))
+        .rejects.toMatchObject({category:"not_configured"});
+      expect(await client.verifiedLocations()).toMatchObject({configuration:null});
+    }
+  });
+  it("stops reads when a verified location is removed or the credential row is deleted",async()=>{
+    const {db,locations,remove}=fakeDB();
+    await reconcileSavedToastConnections(db);
+    const client=createToastClient(db,cafe);
+    await client.assertSourceAccess(guid);
+    locations.splice(0,1);
+    expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
+    await expect(client.assertSourceAccess(guid)).rejects.toMatchObject({category:"unauthorized_location"});
+    await client.assertSourceAccess(verifiedLocations[1]!);
+    remove();
+    locations.splice(0);
+    expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
+    await expect(client.assertSourceAccess(verifiedLocations[1]!)).rejects.toMatchObject({category:"unauthorized_location"});
+  });
+  it("keeps the saved connection when only the token or a cooldown changes",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      // Its own café: the per-location request spacing remembers times from this moved clock.
+      const own="00000000-0000-4000-8000-000000000061";
+      const {db,credentials,tableReads}=fakeDB(undefined,own);
+      await reconcileSavedToastConnections(db);
+      vi.setSystemTime(Date.now()+60_000);
+      await reconcileSavedToastConnections(db);
+      const client=createToastClient(db,own);
+      await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+      credentials.bearer_token_enc=encryptToken("other-bearer");
+      credentials.bearer_expires_at=new Date(Date.now()+7200_000).toISOString();
+      vi.setSystemTime(Date.now()+60_000);
+      expect(await reconcileSavedToastConnections(db)).toEqual([]);
+      const reads=tableReads();
+      await client.assertSourceAccess(guid,"labor");
+      expect(tableReads()).toBe(reads);
+    } finally { vi.useRealTimers(); }
+  });
+  it("forgets the saved connection everywhere when Toast refuses the client",async()=>{
+    const {db}=fakeDB();
+    const client=createToastClient(db,cafe);
+    await client.assertSourceAccess(guid);
+    expect(shared.entries.size).toBeGreaterThan(0);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null,{status:401}));
+    await expect(client.request("/labor/v1/employees",guid,schema,{pinCredential:true}))
+      .rejects.toMatchObject({category:"authentication"});
+    expect([...shared.entries.keys()].some(key=>key.startsWith("toast-connection-v1:"))).toBe(false);
+  });
+  it("forgets the saved connection everywhere when Toast still refuses a resource after a new token",async()=>{
+    for(const status of [401,403]){
+      shared.entries.clear();
+      const {db}=fakeDB();
+      const client=createToastClient(db,cafe);
+      await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null,{status})).mockResolvedValueOnce(new Response(null,{status}));
+      await expect(client.request("/labor/v1/employees",guid,schema,{pinCredential:true})).rejects.toBeInstanceOf(ToastApiError);
+      expect([...shared.entries.keys()].some(key=>key.startsWith("toast-connection-v1:"))).toBe(false);
+    }
+  });
+  it("expires a changed café in every region, though the check's own region holds no saved copy",async()=>{
+    const {db,credentials,locations,remove}=fakeDB();
+    // The lifecycle check runs in another region: its own entries, the shared global tag expiry.
+    const regional=new Map<string,unknown>();
+    const check={get:async(key:string)=>regional.get(key)??null,
+      set:async(key:string,value:unknown)=>{regional.set(key,value);},expireTag:shared.cache.expireTag};
+    // Without a record of a previous run, every café is expired.
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    const client=createToastClient(db,cafe);
+    await client.assertSourceAccess(guid,"labor");
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([]);
+    credentials.state="disconnected";
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"not_configured"});
+    credentials.state="connected";
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    await client.assertSourceAccess(guid,"labor");
+    // Deleted rows: the café is known only from the previous run.
+    remove();
+    locations.splice(0);
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([cafe]);
+    expect(await reconcileSavedToastConnections(db,check)).toEqual([]);
+    await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"unauthorized_location"});
+  });
+  it("does not let a read that started before a disconnect restore the connection",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      const {db,credentials,holdReads}=fakeDB();
+      await reconcileSavedToastConnections(db);
+      vi.setSystemTime(Date.now()+60_000);
+      await reconcileSavedToastConnections(db);
+      const client=createToastClient(db,cafe);
+      // The read sees the connected row, and is still on its way when the owner disconnects.
+      const release=holdReads();
+      const late=client.assertSourceAccess(guid,"labor");
+      await new Promise(resolve=>setImmediate(resolve));
+      credentials.state="disconnected";
+      vi.setSystemTime(Date.now()+60_000);
+      expect(await reconcileSavedToastConnections(db)).toEqual([cafe]);
+      release();
+      await late; // the read itself answered from the row it saw before the disconnect
+      // The next check, a minute later, expires what that late read saved.
+      vi.setSystemTime(Date.now()+60_000);
+      expect(await reconcileSavedToastConnections(db)).toEqual([]);
+      await expect(client.assertSourceAccess(guid,"labor")).rejects.toMatchObject({category:"not_configured"});
+    } finally { vi.useRealTimers(); }
+  });
+  it("does not save a connection whose Supabase read was slow",async()=>{
+    const {db,tableReads}=fakeDB();
+    const client=createToastClient(db,cafe);
+    const now=performance.now();
+    const clock=vi.spyOn(performance,"now").mockReturnValueOnce(now).mockReturnValue(now+25_000);
+    try { await client.assertSourceAccess(guid,"labor"); } finally { clock.mockRestore(); }
+    const reads=tableReads();
+    await client.assertSourceAccess(guid,"labor");
+    expect(tableReads()).toBe(reads+2);
+  });
+  it("lets the lifecycle check read only the columns that grant access",async()=>{
+    const {db,selected}=fakeDB();
+    await reconcileSavedToastConnections(db);
+    const read=selected.find(entry=>entry.startsWith("toast_api_credentials:"))!;
+    expect(read).toContain("client_secret_enc");
+    expect(read).toContain("configuration_version");
+    for(const column of ["bearer_token_enc","bearer_expires_at","retry_after"])expect(read).not.toContain(column);
+  });
+  it("shares a Toast rate-limit block with every instance without asking Supabase on each read",async()=>{
+    const {db}=fakeDB();
+    const rpc=vi.spyOn(db,"rpc");
+    const client=createToastClient(db,cafe);
+    await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+    expect(rpc.mock.calls.map(([name])=>name)).not.toContain("toast_claim_client_budget");
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify([]),{status:200,
+      headers:{"x-toast-ratelimit-remaining":"1","retry-after":"30"}}));
+    await client.request("/labor/v1/employees",guid,schema,{pinCredential:true});
+    expect(rpc).toHaveBeenCalledWith("toast_claim_client_budget",expect.objectContaining({p_block_until:expect.any(String)}));
+    const calls=vi.mocked(fetch).mock.calls.length;
+    await expect(createToastClient(db,cafe).request("/labor/v1/employees",guid,schema,{pinCredential:true}))
+      .rejects.toMatchObject({category:"rate_limited",status:429});
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
   });
 });

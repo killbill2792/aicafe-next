@@ -2,11 +2,12 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { authorizedFetch } from "../../app/session";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  RequestFailure, readSummary, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  RequestFailure, readSummary, HistoryCache, LiveReconciler, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
+import { endedRequest } from "./managed-conversation-adapter";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
 // Catalog times are recent: an owner question older than 12 hours is scrapped (docs/owner-requests.md).
@@ -95,7 +96,7 @@ it("lists a paused employee's decisions without letting them block actionable on
   expect(decisions.complete).toBe(true);
 });
 
-it("keeps saved decisions visible while disabling answers to unchecked or superseded conversations", () => {
+it("keeps saved decisions visible, and never as complete, while their conversations are unchecked or superseded", () => {
   const state = { catalog: "confirmed" as const, conversations, employees, histories };
   for (const status of [
     { historyGaps: ["c1"], superseded: [] },
@@ -103,11 +104,10 @@ it("keeps saved decisions visible while disabling answers to unchecked or supers
   ]) {
     const decisions = deriveDecisions({ ...state, ...status });
     expect(decisions.actionable.map(displayedCallId)).toContain("a");
-    expect(canAnswerDecision("c1", decisions, state.catalog)).toBe(false);
+    expect(decisions.complete).toBe(false);
   }
   const current = deriveDecisions({ ...state, historyGaps: ["other"], superseded: [] });
-  expect(canAnswerDecision("c1", current, state.catalog)).toBe(true);
-  expect(canAnswerDecision("c1", current, "stale")).toBe(false);
+  expect([...current.unchecked, ...current.reconciling]).not.toContain("c1");
 });
 
 it("never reports that nothing is waiting unless every source was confirmed", () => {
@@ -174,6 +174,19 @@ it("merges one verified catalog change without dropping another employee's decis
   result.previous = "before";
   result.conversations = [];
   await expect(read()).rejects.toThrow("could not be reconciled");
+});
+
+it("is only as recent as the oldest thing it read, so a change between two reads is read again", async () => {
+  // The usage or the team changed after it was read and before the conversations were.
+  const read = (workspace: string, team: string) => readWorkspace((async () => ({ activity: "now", conversations: [], questions: [] })) as never,
+    new HistoryCache(), { workspace: { activity: workspace, business: null }, team: { activity: team, employees: [] } });
+  for (const [workspace, team, held] of [["now", "now", "now"], ["before", "now", "before"], ["now", "before", "before"], ["first", "second", "first"]])
+    expect(await read(workspace, team)).toMatchObject({ revision: held, activity: "now" });
+  // The next check compares that with the café's present activity, and loads once more.
+  const load = vi.fn(async () => {}), current = { revision: "before" };
+  const probe = workspaceProbe(load, () => current, async () => "now", () => {}, () => true);
+  await probe(); await probe();
+  expect(load).toHaveBeenCalledTimes(2);
 });
 
 it("keeps the last confirmed history and routines, and says when they couldn't be read", async () => {
@@ -336,14 +349,6 @@ it("lists native approval requests as waiting for the owner until the session mo
   expect(reconciler.observe(true, waiting)).toBe(true);
 });
 
-it("lets a decision be answered only while its saved copy is confirmed", () => {
-  const pending = { kind: "approval", conversationId: "c1", employeeId: "e1", approval: { id: "a", turnId: "t", tool: null, server: "s", message: "m" } } as const;
-  expect(canAnswer({ unchecked: [], reconciling: [] }, pending)).toBe(true);
-  expect(canAnswer({ unchecked: ["c1"], reconciling: [] }, pending)).toBe(false);
-  expect(canAnswer({ unchecked: [], reconciling: ["c1"] }, pending)).toBe(false);
-  expect(canAnswer({ unchecked: ["c2"], reconciling: ["c3"] }, pending)).toBe(true);
-});
-
 it("retains the existing team when native standing-work initialization is rejected", async () => {
   const api = fixture();
   const request = (async (path: string) => {
@@ -421,13 +426,27 @@ it("scopes owner acknowledgement and React row identity to the native conversati
   expect(remaining.map(pendingKey)).toEqual(pending.slice(1).map(pendingKey));
 });
 
+it("takes an approval off the list once its answer was accepted, as it does a question", () => {
+  const approval = { id: "publication:1", name: "send_email", server: "aicafe", at: recent };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], employees, histories: {},
+    conversations: [{ id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [approval], requests: [decision("a")] } }] as never[] };
+  const pending = deriveDecisions(state).actionable;
+  expect(pending.map(p => p.kind).sort()).toEqual(["approval", "prompt"]);
+  expect(deriveDecisions(state, new Set(pending.filter(p => p.kind === "approval").map(pendingKey))).actionable.map(p => p.kind)).toEqual(["prompt"]);
+});
+
+it("counts the computer's own word as the end of a request, never the tap alone", () => {
+  for (const result of [{ allowed: true }, { released: true }, { stopped: true }, { done: true }, { declined: true }, { forgotten: true }]) expect(endedRequest(result)).toBe(true);
+  for (const result of [{ released: false }, { expired: true }, { lease: "x" }, null, undefined]) expect(endedRequest(result)).toBe(false);
+});
+
 it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {
   const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [decision("new")] } };
   const state = { catalog: "confirmed" as const, historyGaps: ["c1"], superseded: [], conversations: [c] as never[], employees, histories: {} };
   const decisions = deriveDecisions(state);
   expect(decisionSummary(decisions, "confirmed", 1, 0)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
-  expect(canAnswerDecision("c1", decisions, "confirmed")).toBe(true);
-  expect(canAnswerDecision("c1", deriveDecisions({ ...state, superseded: ["c1"] }), "confirmed")).toBe(false);
+  expect(decisions.unchecked).toEqual([]);
+  expect(deriveDecisions({ ...state, superseded: ["c1"] }).reconciling).toEqual(["c1"]);
 });
 
 it("does not resurrect an accepted action when the saved result is newer than the catalog", () => {

@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
+import { DesktopFailure } from "./vercel-desktop";
+import { businessMcpAppCatalog, connectLiveToast, reconcileLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools, ownerPresentationObjective, promptUserTool } from "../application/generative-ui";
@@ -10,6 +11,8 @@ import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
 import { routineFunctions } from "../application/routines";
 import { emailFunctions } from "../application/email";
+import { interrupts } from "../application/mcp-calls";
+import { ownTools } from "../application/conversation-contract";
 
 vi.mock("server-only", () => ({}));
 
@@ -150,11 +153,11 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["edit_widget"]));
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["preview_widget"]));
       const saved: AgentSessionItem[] = [];
-      let historyReads=0;
+      let historyReads=0, toColleague=false;
       const scoped = new Client({name:"scoped-native-presentation",version:"1.0.0"});
       await scoped.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {fetch: async (url, options)=>{
         const request=new Request(url,options);
-        return request.method==="POST"?serveBusinessMcp(request,{...tools,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
+        return request.method==="POST"?serveBusinessMcp(request,{...tools,answersColleague:async()=>toColleague,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
       }}));
       try {
         expect((await scoped.listTools()).tools.map(t=>t.name)).toContain("edit_widget");
@@ -164,6 +167,12 @@ describe("business MCP over the official HTTP transport", () => {
         expect(await scoped.callTool({name:"read_me",arguments:{modules:["spec"]}})).toMatchObject({content:[{type:"text",text:await native.read_me.execute({modules:["spec"]})}]});
         expect(await scoped.callTool({name:"render_chart",arguments:chart})).toMatchObject({content:[{type:"text",text:JSON.stringify(await native.render_chart.execute(chart))}]});
         expect(historyReads).toBe(0);
+        // While a colleague waits for the employee's words, nothing is drawn: the owner is not in that exchange.
+        toColleague=true;
+        for (const [name,args] of [["render_spec",spec],["render_chart",chart],["show_widget",widget]] as const)
+          expect(await scoped.callTool({name,arguments:args})).toMatchObject({content:[{type:"text",text:expect.stringContaining("Reply with message_coworker")}]});
+        expect(await scoped.callTool({name:"read_me",arguments:{modules:["spec"]}})).not.toMatchObject({content:[{text:expect.stringContaining("message_coworker")}]});
+        toColleague=false; historyReads=0;
         const call=async(name:string,args:Record<string,unknown>)=>{
           const output=await scoped.callTool({name,arguments:args});
           saved.push({type:"mcp_call",server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify(output),error:null} as AgentSessionItem);
@@ -284,7 +293,12 @@ it("discovers and reads a café's live Toast resources through grant, token reco
         credentials.bearer_token_enc=encryptToken(activeBearer);
         return Response.json({}, {status:401});
       }
-      if(disconnectOnRead)credentials.state="disconnected";
+      if(disconnectOnRead){
+        // The owner disconnects while this read is with Toast; the lifecycle check runs before it returns.
+        credentials.state="disconnected";
+        disconnectOnRead=false;
+        expect(await reconcileLiveToast()).toEqual([alder]);
+      }
       return Response.json({
         guid:entityId,entityType:"Order",businessDate:20261201,checks:[{paymentStatus:"OPEN"}],
         clientSecret:"must-not-leave-connector",
@@ -294,11 +308,13 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     const business=url.searchParams.get("business_id");
     const restaurant=url.searchParams.get("restaurant_guid");
     if(url.pathname.endsWith("/toast_location_mappings")){
-      const rows=locations.filter(row=>business==="eq."+row.business_id&&(!restaurant||restaurant==="eq."+row.restaurant_guid));
+      // Without a business filter: the lifecycle check reads every café's rows.
+      const rows=locations.filter(row=>(!business||business==="eq."+row.business_id)&&(!restaurant||restaurant==="eq."+row.restaurant_guid));
       return Response.json(rows);
     }
     if(url.pathname.endsWith("/toast_api_credentials"))
-      return Response.json(business==="eq."+alder&&credentials.state!=="disconnected"?[credentials]:[]);
+      return Response.json(!business?[{...credentials,business_id:alder}]
+        :business==="eq."+alder&&url.searchParams.get("state")==="neq.disconnected"&&credentials.state!=="disconnected"?[credentials]:[]);
     const rpc=url.pathname.split("/").at(-1);
     if(rpc==="toast_invalidate_token_if_match"){
       expect((await request.json()).p_expected_ciphertext).toBe(credentials.bearer_token_enc);
@@ -318,6 +334,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
 
   const alderTools=await connectLiveToast(alder);
   const birchTools=await connectLiveToast(birch);
+  // The every-minute lifecycle check has already looked once.
+  await reconcileLiveToast();
   const archiveQuery=vi.fn(async()=>({}));
   const empty=async()=>({});
   const employee={
@@ -708,6 +726,10 @@ it("runs a command on the café computer and reports exit code, duration and out
     const failed = await client.callTool({ name: "shell", arguments: { command: "ls" } });
     expect(failed.isError).toBe(true);
     expect(JSON.stringify(failed.content)).not.toContain("private detail");
+    // Whether a failed command may have run is said with it.
+    expect(failed.structuredContent).toEqual({ begun: true });
+    agent.mockRejectedValueOnce(new DesktopFailure("The café computer is still starting."));
+    expect(await client.callTool({ name: "shell", arguments: { command: "ls" } })).toMatchObject({ isError: true, structuredContent: { begun: false } });
     agent.mockClear();
     expect((await client.callTool({ name: "shell", arguments: { command: "ls", timeout_seconds: 9999 } })).isError).toBe(true);
     expect(agent).not.toHaveBeenCalled();
@@ -736,6 +758,13 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+  // Saying it is done answers the request without giving any page permission to send.
+  control.mockClear();
+  await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "done" } })).rejects.toThrow();
+  expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "done" } })).toEqual({ done: true });
+  expect(control).not.toHaveBeenCalled();
+  expect(submitToolResult).toHaveBeenLastCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function));
 });
 
 // OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it
@@ -767,6 +796,25 @@ it("keeps each of the app's own forms small enough that the model still reads wh
   } finally { await client.close(); }
 });
 
+it("calls work interrupted only for a tool that does not say it only reads", async () => {
+  const unused = async () => ({});
+  const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused, profile: unused,
+    createImage: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
+    toast: { locations: unused, read: unused }, desktop: { agent: unused, owner: unused } } as unknown as EmployeeTools;
+  const client = new Client({ name: "interrupts-test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, options) => {
+      const request = new Request(url, options);
+      return request.method === "POST" ? serveBusinessMcp(request, tools) : new Response(null, { status: 405 });
+    } }));
+  try {
+    const listed = (await client.listTools()).tools;
+    expect(listed.length).toBeGreaterThan(TOAST_LIVE_READ_OPERATIONS.length);
+    expect(listed.filter(tool => interrupts(tool.name) !== (!tool.annotations?.readOnlyHint && !ownTools.has(tool.name))).map(tool => tool.name)).toEqual([]);
+    expect(listed.filter(tool => interrupts(tool.name)).map(tool => tool.name).sort()).toEqual(["computer", "create_image", "shell"]);
+  } finally { await client.close(); }
+});
+
 it("refuses a field a form does not have and names it, instead of saving the rest", async () => {
   const saved: unknown[] = [], save = async (...input: unknown[]) => { saved.push(input); return {}; };
   const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: save, profile: save,
@@ -779,15 +827,23 @@ it("refuses a field a form does not have and names it, instead of saving the res
     } }));
   const id = "00000000-0000-4000-8000-000000000001";
   const note = { subject: "Counter sign", topic: "Sales", lesson: "Sam puts up the sign", source: "Owner", effectiveFrom: "2026-12-24", kind: "decision" };
-  const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", effectiveFrom: "2026-12-24", problem: "No samosas were sold", goal: "Sell at least 1 samosa",
-    doing: "Put up the sign", metric: "Samosas sold", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales" };
+  const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", problem: "No samosas were sold", aim: "Sell",
+    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam" };
   try {
     // An employee who fills in a plan's goal on the form for notes hears that it is not there, so the goal is never lost unsaid.
     for (const [name, input, field] of [
       ["remember_cafe_knowledge", { id, ...note, review: { goal: "Sell at least 1 samosa" } }, "review"],
       ["revise_cafe_knowledge", { id, revision: 1, replacement: { ...note, review: {} } }, "review"],
+      // What stands behind an entry is recorded by the app, never written by the employee.
+      ["remember_cafe_knowledge", { id, ...note, evidence: { basis: [], proof: {} } }, "evidence"],
       ["propose_plan", { ...plan, direction: "at_least", budget: 5 }, "budget"],
       ["propose_plan", plan, "direction"],
+      // A plan has one place for its days: with a second, a plan about tomorrow could not be decided today.
+      ["propose_plan", { ...plan, direction: "at_least", effectiveFrom: "2026-12-24" }, "effectiveFrom"],
+      // Somebody is always named, or said to be from outside, so an approved plan never tells nobody.
+      ["propose_plan", { ...plan, direction: "at_least", who: undefined }, "who"],
+      // The app writes the goal from its pieces: a whole sentence has no field that takes it.
+      ["propose_plan", { ...plan, direction: "at_least", goal: "Sell at least 1 samosa on POS business date 20261224" }, "goal"],
       ["cafe_knowledge", { search: "sign", kind: "playbook" }, "kind"],
       ["universal_reference", { search: "samosa", country: "US" }, "country"],
       ["message_coworker", { employeeId: id, requestId: id, message: "Hello", image: id }, "image"],
@@ -799,7 +855,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
     }
     expect(saved).toEqual([]);
     expect((await client.callTool({ name: "remember_cafe_knowledge", arguments: { id, ...note } })).isError).toBeFalsy();
-    expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least" } })).isError).toBeFalsy();
+    expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least", unit: "cups of decaffeinated coffee sold before 11 AM" } })).isError).toBeFalsy();
     expect(saved).toHaveLength(2);
+    expect(saved[1]).toMatchObject([id, { kind: "decision", review: { aim: "Sell", unit: "cups of decaffeinated coffee sold before 11 AM", target: 1 } }]);
   } finally { await client.close(); }
 });

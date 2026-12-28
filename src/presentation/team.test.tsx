@@ -20,6 +20,8 @@ describe("documents an employee showed the owner", () => {
   it("ignores other tools and other servers", () => {
     expect(presentedDocuments(call("render_chart", { spec: {} }))).toEqual([]);
     expect(presentedDocuments({ ...call("render_spec", {}), server_label: "toast" })).toEqual([]);
+    // One the app refused was never shown.
+    expect(presentedDocuments({ ...call("present", { root: { $type: "Document", props: { title: "Brief", markdown: "Body" } } }), status: "incomplete" })).toEqual([]);
   });
 });
 

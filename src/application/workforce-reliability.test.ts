@@ -119,6 +119,33 @@ it("keeps one standing work session per café day and closes it on the first che
   expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ title: "Ongoing work" }), expect.anything());
 });
 
+it("moves standing work that already ran today to a successor when the owner switched a responsibility after it started", async () => {
+  // Midday in the café's zone: a session made a minute earlier is the same café day whenever CI runs.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T20:00:00Z") });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { workforce, session, store, agents } = fixture();
+  const switched: { card_id: string; active: boolean; title: null; instructions: null; changed_at: string }[] = [];
+  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }),
+    responsibilitySwitches: async () => switched });
+  Object.assign(agents, { turns: async function* () { yield { status: "completed" }; } });
+  const renewed = vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession")
+    .mockRejectedValue(new Error("renewed"));
+  vi.spyOn(workforce as never as { sessionInstructions: () => Promise<string> }, "sessionInstructions").mockResolvedValue("instructions");
+  vi.spyOn(workforce as never as { workRevision: () => string }, "workRevision").mockReturnValue("changed");
+  session.status = "idle";
+  Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 60, metadata: { ...session.metadata, aicafe_work_revision: "before" } });
+  // A changed contract alone keeps the day's session: AI Cafe's own changes wait for the next café day.
+  expect(await workforce.renewStandingWork(session.id, { owner, employeeId: employee.id })).toBe(true);
+  // A switch from before the session started changes nothing either.
+  switched.push({ card_id: "AICAFE:weekly-scorecard", active: true, title: null, instructions: null, changed_at: new Date(Date.now() - 120_000).toISOString() });
+  expect(await workforce.renewStandingWork(session.id, { owner, employeeId: employee.id })).toBe(true);
+  expect(renewed).not.toHaveBeenCalled();
+  // The owner's switch after it started moves today's work to a successor with the new instructions.
+  switched.push({ card_id: "AICAFE:day-off", active: false, title: null, instructions: null, changed_at: new Date(Date.now() - 1_000).toISOString() });
+  await expect(workforce.renewStandingWork(session.id, { owner, employeeId: employee.id })).rejects.toThrow("renewed");
+  expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ title: "Ongoing work", predecessor: session.id }), expect.anything());
+});
+
 it("moves standing work still on OpenAI's retired hosted computer to an environment-free session at the next check, the same day", async () => {
   // Midday in the café's zone: a session made a minute earlier is the same café day whenever CI runs.
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T20:00:00Z") });
@@ -261,6 +288,7 @@ async function refusedCheck() {
   const agents = new ManagedAgents({ beta: { agents: { automations, sessions } } } as never, "fixture", "https://cafe.test/mcp");
   Object.assign(workforce, { agents });
   return { native, create, authorized, current, failed, done, session, check,
+    answerable: async (...unread: string[]) => (await workforce["checksIn"](owner, employee.id, session.id, unread.map(turn_id => ({ turn_id })) as never)).map(({ shown }) => shown.turns),
     repeat: (workedIn = session.id) => workforce["repeatRefusedChecks"](owner, employee.id, workedIn),
     ran: async () => (await workforce["dueReviews"](owner, employee.id, current.work_session_id)).map(({ invocation }) => invocation) };
 }
@@ -280,6 +308,20 @@ it("asks for a plan's check again after the AI service refused it, once the empl
   expect(create.mock.calls[0][0].run_at).toBeGreaterThan(Date.now() / 1000);
   // The second one ran: it is the check now.
   expect(await ran()).toEqual(["second"]);
+});
+
+it("answers a plan's check from every reading since the plan's time, also one learned from before the check arrived", async () => {
+  const { native, done, session, answerable } = await refusedCheck();
+  // On Dec 24, 2026 an employee counted the sales in other work minutes before the check arrived, and then only said so.
+  native.turns[session.id] = [{ id: "told", ...done(70) }, { id: "counted", ...done(10) }, { id: "too-soon", ...done(-10) }];
+  expect(await answerable("told")).toEqual([["counted", "told"]]);
+});
+
+it("does not answer a plan's check from work before the plan's time, or from work that is not being learned from yet", async () => {
+  const { native, done, session, answerable } = await refusedCheck();
+  native.turns[session.id] = [{ id: "later", ...done(90) }, { id: "told", ...done(70) }, { id: "helper", subagent_id: "sub", ...done(60) }, { id: "too-soon", ...done(-10) }];
+  expect(await answerable("too-soon")).toEqual([]);
+  expect(await answerable("told")).toEqual([["told"]]);
 });
 
 it("asks again in the employee's current work, and never on the retired computer", async () => {

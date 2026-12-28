@@ -7,6 +7,8 @@ export type WorkforceConnection = PoolClient;
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
 export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; ageUnknown?: boolean; settledAt?: number; reminders: number;
+  /** For a plan the owner wrote about: the conversation their words went to. */
+  session?: string;
   /** Asked while the team was already waiting on the owner's answer to another question, with nothing from the owner
    * since: never shown or reminded, and no answer reaches it. */
   held?: boolean;
@@ -52,6 +54,8 @@ export type Employee = {
 };
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
+/** One row of responsibility_switches: a library card's state, or an owner's own responsibility. */
+export type ResponsibilitySwitch = { card_id: string; active: boolean; title: string | null; instructions: string | null; changed_at: string };
 /** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
  * `paused` by the admin, this week's `limit` reached, or `open`, `until` a day when it has one. Prices are cents
  * a month. `used` is the percent of the week's limit that is spent. */
@@ -80,8 +84,12 @@ export type KnowledgeReference = { system: string; scope: string; kind: string; 
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
 export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
+/** A completed call that brought something from outside the app, for any connected service, the café computer or the web. */
+export type SourceRead = { call: string; tool: string };
 export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
-  session: string; reads: { call: string; tool: string }[] };
+  session: string; reads: SourceRead[] };
+/** What the app itself saw an entry was saved on: the reads made and the words received in that work. */
+export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team" }[] };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -102,11 +110,17 @@ export type KnowledgeEvidence = {
     /** The revision this was added to by the form about that work. The proposal's own words are unchanged. */
     of?: number };
   /** App-only private proposal metadata. */
-  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];answer?:KnowledgeVersion;recovered?:true};
+  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];recovered?:true};
   daily?:{owner:string;day:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
   invocation?: string;
+  /** App-only: recorded by the app when the entry was saved, never by the employee. */
+  proof?: SavedProof;
+  /** App-only: the status the employee sent, when the app kept the entry as proposed because nothing it saw stood behind it. */
+  sent?: "confirmed";
+  /** App-only: the later result that took this one's place. */
+  replacedBy?: KnowledgeVersion;
   /** App-only: what the employee measured when this decision came due, and the successful reads it names. */
   check?: DecisionCheck;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
@@ -123,7 +137,8 @@ export type CafeKnowledgeInput = Learning & {
   conceptIds?: string[];
   links?: KnowledgeLink[];
   evidence?: KnowledgeEvidence;
-  effectiveFrom: string;
+  /** Left out, it holds from the moment it is saved, and the same words sent again are the same entry whenever they arrive. */
+  effectiveFrom?: string | undefined;
   effectiveUntil?: string;
   kind?: KnowledgeKind;
   status?: KnowledgeStatus;
@@ -139,7 +154,9 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   /** Decisions whose check was delivered in this work, and the turns that started since. */
   checks?: (KnowledgeVersion & { turns: string[] })[];
   /** Proposals saved in this work without a figure to check them by, and the people the form may name, in its order. */
-  plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[] };
+  plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[];
+  /** The employee's proposals the owner had not answered when this work measured a plan. */
+  waiting?: KnowledgeVersion[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -247,8 +264,13 @@ const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,a
  * replacements: owner statements are confirmed, employee contributions are proposals
  * unless they cite evidence for a status, and no role means the whole café. */
 const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
-  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
+  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom ?? null,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null, value.evidence ? JSON.stringify(value.evidence) : null];
+
+/** Whether a stored version is the one being sent again. What the app saw behind it can differ by then, since more was read,
+ * and so can the status it gave the entry for that. The status the employee sent cannot. */
+const sameEvidence = (status: string, sent: string) => `coalesce(evidence->>'sent',status) = coalesce(${sent}::jsonb->>'sent',${status}::text)
+         and coalesce(evidence - '{proof,sent}'::text[],'{"basis":[]}') = coalesce(${sent}::jsonb - '{proof,sent}'::text[],'{"basis":[]}')`;
 
 // Reporting dates are independent of revision validity and recording time.
 // Accept explicit calendar labels, never infer a locale for numeric dates.
@@ -274,6 +296,22 @@ function calendarLabels(text: string) {
     if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return [];
     return [{ literal: match[0], iso, day, month, year }];
   });
+}
+
+/** Which result an entry is, when it is one responsibility's result for one day: a fact that stands, with that responsibility's
+ * ID as its only concept, dated that day, that names the day it reports. What its subject adds, such as an item or a part of the day,
+ * makes it another result. `measured` is what a measurement measured; a period with another date in it is not that day's. */
+function dayResult(row: CafeKnowledge, labels: Readonly<Record<string, string>>) {
+  const [id] = row.concept_ids, day = new Date(row.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1], measure = row.evidence?.measurement;
+  const dates = calendarLabels(row.subject), period = calendarLabels(measure?.period ?? ""), named = [...dates, ...period];
+  if (row.kind !== "fact" || row.status === "contradicted" || row.role || row.effective_until || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || !named.length || named.some(date => date.iso !== day)
+    || Object.keys(row.evidence ?? {}).some(key => !["basis","proof","sent","measurement"].includes(key))) return;
+  // Only case, spacing and, in a title, the marks between its parts are style. A symbol such as $ or % is part of what was measured.
+  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
+  const undated = (text: string, found: typeof dates) => found.reduce((rest, date) => rest.replace(date.literal, " "), text);
+  const about = undated(row.subject, dates).toLowerCase().replace(id.toLowerCase(), " ").replace(labels[id]?.toLowerCase() ?? id.toLowerCase(), " ");
+  return { result: JSON.stringify([id, day, plain(about.replace(/[-–—:;,.()|·]+/g, " "))]), measured: measure && JSON.stringify(
+    [measure.metric, measure.unit, measure.grain, measure.variant ?? "", undated(measure.period, period)].map(plain)) };
 }
 
 /** The words that may widen a search which nothing fully matches. Whatever the search states exactly is a condition,
@@ -491,6 +529,42 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  /** The responsibilities switched on or written for one employee. No row means a library card is off. */
+  async responsibilitySwitches(businessId: string, employeeId: string, connection: Pool | PoolClient = this.pool) {
+    // Before the responsibility_switches migration is applied nothing can be on, so every employee works as before.
+    // A savepoint keeps that missing table from aborting a caller's transaction.
+    const inTransaction = connection !== this.pool;
+    if (inTransaction) await connection.query("savepoint responsibility_switches");
+    try {
+      const { rows } = await connection.query<ResponsibilitySwitch>(
+        `select card_id, active, title, instructions, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at from aicafe_workforce.responsibility_switches
+         where business_id = $1 and employee_id = $2 order by changed_at, card_id`,
+        [businessId, employeeId],
+      );
+      if (inTransaction) await connection.query("release savepoint responsibility_switches");
+      return rows;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "42P01") throw error;
+      if (inTransaction) await connection.query("rollback to savepoint responsibility_switches");
+      return [];
+    }
+  }
+
+  /** Switches one responsibility for an employee of this owner; an owner's own one also keeps its words. */
+  async switchResponsibility(owner: Owner, employeeId: string, change: { cardId: string; active: boolean; title?: string; instructions?: string },
+    connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<ResponsibilitySwitch>(
+      `insert into aicafe_workforce.responsibility_switches as s (business_id, employee_id, card_id, active, title, instructions, changed_by)
+       select e.business_id, e.id, $4, $5, $6, $7, $2 from aicafe_workforce.employees e
+       where e.business_id = $1 and e.authorized_by = $2 and e.id = $3 and e.state <> 'removed'
+       on conflict (business_id, employee_id, card_id) do update
+         set active = excluded.active, title = coalesce(excluded.title, s.title), instructions = coalesce(excluded.instructions, s.instructions),
+             changed_by = excluded.changed_by, changed_at = now()
+       returning card_id, active, title, instructions, to_char(s.changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at`,
+      [owner.businessId, owner.userId, employeeId, change.cardId, change.active, change.title ?? null, change.instructions ?? null],
+    )).rows[0];
+  }
+
   async allEmployeeIds(owner: Owner, connection: WorkforceConnection) {
     const { rows } = await connection.query<{ id: string }>(
       "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 order by created_at, id",
@@ -564,12 +638,12 @@ export class WorkforceStore {
       `select session_id as "conversationId", substr(tool_call_id,10) as "callId", interaction#>>'{payload,key}' as key,
          (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
          coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>>'{payload,dated}' is distinct from 'true' as "ageUnknown", interaction#>'{payload,held}' is not null as held,
-         interaction#>>'{payload,same}' as same, case when tool_call_id like 'question:plan:%' then employee_id end as "employeeId"
+         interaction#>>'{payload,same}' as same, interaction#>>'{payload,session}' as session, case when tool_call_id like 'question:plan:%' then employee_id end as "employeeId"
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and ($4::text is null or session_id = $4)
        and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids, only ?? null]))
-      .rows.map(({ settledAt, held, same, employeeId, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}),
-        ...(same ? { same } : {}), ...(employeeId ? { employeeId } : {}) }));
+      .rows.map(({ settledAt, held, same, session, employeeId, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}),
+        ...(same ? { same } : {}), ...(session ? { session } : {}), ...(employeeId ? { employeeId } : {}) }));
   }
 
   /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
@@ -709,15 +783,16 @@ export class WorkforceStore {
 
   /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
   async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, key: string, now: number,
-    connection: WorkforceConnection) {
+    connection: WorkforceConnection, session?: string) {
     await this.lockOwnerQuestions(owner, connection);
     await connection.query(
       `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
        values($1,$2,$3,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$7::bigint,'payload',
-         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)))
+         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)||$8::jsonb))
        on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update
-       set interaction=jsonb_set(widget_interactions.interaction,'{payload,settledAt}',to_jsonb($7::bigint)),updated_at=now()`,
-      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
+       set interaction=jsonb_set(widget_interactions.interaction,'{payload}',
+         (widget_interactions.interaction->'payload')||jsonb_build_object('settledAt',$7::bigint)||$8::jsonb),updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now, JSON.stringify(session ? { session } : {})]);
   }
 
   /** The sessions in which an employee's question to the owner is still open, newest question first. */
@@ -1439,6 +1514,11 @@ export class WorkforceStore {
 
   /** With `meaning` (see WorkforceService.searchMeaning) entries matching every word come first, then the closest in
    * meaning. Without it, entries sharing some words are used when none matches every word. */
+  /** Decisions that were withdrawn: their latest version says so. The lists above and below leave them out. */
+  async withdrawnDecisions(businessId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ id: string }>(`select id from (select distinct on (id) id, kind, retired from aicafe_workforce.cafe_knowledge
+      where business_id=$1 order by id, revision desc) latest where retired and kind='decision'`, [businessId])).rows.map(row => row.id);
+  }
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
     reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>, meaning?: number[]) {
     const { terms, period, words } = knowledgeSearch(query.search, opening);
@@ -1590,9 +1670,9 @@ export class WorkforceStore {
       return JSON.stringify([[...new Set(relationships)].sort(), [...new Set(concepts)].sort()]);
     };
     const requested = scope(value.links ?? [], value.conceptIds ?? []);
-    const subject = normalize(value.subject), topic = normalize(value.topic);
-    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(Date.parse(value.effectiveFrom))
-      || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
+    const subject = normalize(value.subject), topic = normalize(value.topic), since = Date.parse(value.effectiveFrom ?? "");
+    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(since)
+      || since > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
     const business = employee.business_id;
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic,requested])]);
     const now = new Date();
@@ -1601,7 +1681,7 @@ export class WorkforceStore {
     const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic
       && !r.role && scope(r.links, r.concept_ids) === requested);
     const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
-      && new Date(r.effective_from).getTime() >= Date.parse(value.effectiveFrom));
+      && new Date(r.effective_from).getTime() >= since);
     if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };
     const collection = "Pending evidence collection: ";
     for (const r of records) {
@@ -1651,7 +1731,7 @@ export class WorkforceStore {
     const inserted = await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links,kind,status,role,evidence)
-       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16::jsonb)
+       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,coalesce($10::timestamptz,transaction_timestamp()),$11,$12::jsonb,$13,$14,$15,$16::jsonb)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`, args);
     if (inserted.rows[0]) return inserted.rows[0];
     // Exact retry only; a changed or retired identity must never be resurrected.
@@ -1659,8 +1739,8 @@ export class WorkforceStore {
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
-         and effective_from=$10::timestamptz and effective_until is not distinct from $11::timestamptz
-         and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and evidence is not distinct from $16::jsonb
+         and ($10::timestamptz is null or effective_from=$10::timestamptz) and effective_until is not distinct from $11::timestamptz
+         and links=$12::jsonb and kind=$13 and role is not distinct from $15 and ${sameEvidence("$14", "$16")}
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
@@ -1671,7 +1751,7 @@ export class WorkforceStore {
     value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const version = value
-      ? "$6,$7,$8,$9,$10::text[],$11::timestamptz,$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
+      ? "$6,$7,$8,$9,$10::text[],coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
       : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,evidence";
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
     const args = [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])];
@@ -1699,12 +1779,42 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=$5::int+1 and not retired
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
-       and effective_from=$11::timestamptz and effective_until is not distinct from $12::timestamptz
-       and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and evidence=$17::jsonb
+       and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
+       and links=$13::jsonb and kind=$14 and role is not distinct from $16 and ${sameEvidence("$15", "$17")}
        and not exists (select from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
   }
 
+
+  /** A day's result that rests on a read takes the place of the employees' earlier ones for the same day, whoever wrote them,
+   * so the next reader finds one. The earlier ones stay as history and name what replaced them. Left as they are: what the
+   * owner wrote, a confirmed result when this one is not confirmed, a measurement of something else or one this entry does not measure at all, a complete measurement when this
+   * one is not, and an entry something else still rests on. */
+  async replaceDayResult(employee: Employee, record: CafeKnowledge, labels: Readonly<Record<string, string>>, connection: WorkforceConnection) {
+    const result = record.evidence?.proof?.reads.length ? dayResult(record, labels) : undefined;
+    // With more than one location, two results for one day can both be right.
+    if (!result || ((await this.cafeProfile(employee.business_id, connection))?.locations.length ?? 0) > 1) return;
+    const found = await this.cafeKnowledge(employee.business_id, {}, connection), rows = Array.isArray(found) ? found : found.knowledge;
+    const used = new Set(rows.flatMap(row => row.evidence?.basis.map(ref => ref.id) ?? []));
+    const whole = record.evidence!.measurement?.coverage === "complete", saved = new Date(record.recorded_at).getTime();
+    const earlier = rows.filter(row => {
+      if (row.id === record.id || row.author !== "employee" || row.retired || used.has(row.id) || new Date(row.recorded_at).getTime() > saved) return false;
+      const other = dayResult(row, labels);
+      return other?.result === result.result && (!other.measured || other.measured === result.measured)
+        && (record.status === "confirmed" || row.status !== "confirmed") && (whole || row.evidence?.measurement?.coverage !== "complete");
+    });
+    if (!earlier.length) return;
+    await connection.query(
+      `insert into aicafe_workforce.cafe_knowledge
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links,kind,status,role,evidence)
+       select business_id,id,revision+1,contributor_id,contributor_kind,$2,'employee',subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,
+         coalesce(evidence,'{"basis":[]}') || jsonb_build_object('replacedBy',$5::jsonb)
+       from aicafe_workforce.cafe_knowledge k join unnest($3::uuid[],$4::integer[]) as old(old_id,old_revision) on k.id=old_id and k.revision=old_revision
+       where business_id=$1 and not retired and author='employee'
+         and not exists (select from aicafe_workforce.cafe_knowledge newer where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)
+       on conflict (business_id,id,revision) do nothing`,
+      [employee.business_id, employee.id, earlier.map(row => row.id), earlier.map(row => row.revision), JSON.stringify({ id: record.id, revision: record.revision })]);
+  }
 
   /** A staff member's café and the owner their messages are delegated to (supabase/migrations/20261214000000_staff_screen.sql). */
   async staffDelegate(userId: string, connection: Pool | PoolClient = this.pool) {

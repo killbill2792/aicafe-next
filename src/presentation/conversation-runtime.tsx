@@ -82,7 +82,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, ope
     disabled: !employee || employee.state !== "active",
     localId,
     start,
-    onRoutineDecision: () => { void data.refreshCatalog(); },
+    onAnswer: (request, history, sending) => { if (id && employee) data.answeredInChat({ id, employee }, history, request, sending); },
     documentTool: () => {
       const tool = aui.modelContext().getModelContext().tools?.update_document_draft;
       if (!tool || tool.type !== "frontend" || !tool.parameters) return;

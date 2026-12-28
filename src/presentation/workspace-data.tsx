@@ -7,7 +7,7 @@ import {
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
+import { answersComputer, conversationEndpoint, endedRequest, keepSending, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -209,6 +209,15 @@ type State = {
   histories: Record<string, HistoryEntry>;
 };
 
+/** One answered card: whether it has left the screen, was saved, is taking long, or came back and why. */
+export type CardAnswer = { to?: string | undefined; left?: boolean; saved?: number; late?: boolean; returned?: string;
+  /** The saved plans the card asked about: their own cards wait too, until the records say what the answer made of them. */
+  plans?: { id: string; revision: number }[] };
+/** How long an answer is on its way before the owner is told that it still is. */
+export const lateAfter = 8000;
+/** The saved plans a waiting item asks about. */
+export const plansAskedIn = (item: PendingItem) => item.kind === "prompt" ? promptQuestions(item.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal ?? [])) : [];
+
 export class RequestFailure extends Error {
   constructor(public readonly status: number, message: string, public readonly retryAfter?: string | null) {
     super(message);
@@ -237,6 +246,9 @@ function decisionEvidence(conversation: ConversationSummary, saved: Conversation
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
 
+/** What an answer was given to, as either page that takes one knows it. */
+type AnsweredItem = { conversationId: string } & ({ kind: "prompt"; call: { call_id: string; turn_id: string; arguments?: unknown } } | { kind: "approval"; approval: ConversationApproval });
+
 /** Derives the decisions waiting for the owner, and whether that answer is complete. */
 export function deriveDecisions(
   state: Pick<State, "catalog" | "historyGaps" | "superseded" | "conversations" | "employees" | "histories"> & { questions?: readonly OwnerQuestionRecord[] },
@@ -249,7 +261,7 @@ export function deriveDecisions(
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
+    .filter(p => !acknowledged.has(pendingKey(p)));
   const { asked, reminded, settled, held, discovered, same } = questionFollowUpState(open, state.questions ?? []);
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
@@ -290,12 +302,6 @@ export function reconciledAcknowledgements(
   return next.size === current.size ? current : next;
 }
 
-/** A decision can be answered only while its saved copy is confirmed: a copy that is behind (unreadable on the latest
- * refresh, or older than known native activity) may show a question the session has since settled. */
-export function canAnswer(decisions: Pick<Decisions, "unchecked" | "reconciling">, pending: PendingItem) {
-  return !decisions.unchecked.includes(pending.conversationId) && !decisions.reconciling.includes(pending.conversationId);
-}
-
 /** What may honestly be said about waiting decisions. Nothing is called clear, and no team is called
  * empty, unless every source was confirmed on the latest refresh. */
 export type DecisionSummary =
@@ -314,11 +320,6 @@ export type Coverage = "complete" | "refreshing" | "incomplete";
 export function decisionCoverage(decisions: Decisions, catalog: Certainty): Coverage {
   if (decisions.complete) return "complete";
   return !failed(catalog) && decisions.unchecked.length === 0 ? "refreshing" : "incomplete";
-}
-
-export function canAnswerDecision(conversationId: string, decisions: Decisions, catalog: Certainty) {
-  return catalog === "confirmed" && !decisions.unchecked.includes(conversationId)
-    && !decisions.reconciling.includes(conversationId);
 }
 
 /** `plans` are the proposals waiting for a yes: undefined while they are read, null when they could not be. */
@@ -532,6 +533,7 @@ export async function readHistories(request: Request, histories: HistoryCache, c
   return gaps;
 }
 
+type Team = { activity?: string; employees: EmployeeSummary[] };
 type Catalog = Pick<State, "conversations" | "questions" | "activity">;
 type ConfirmedCatalog = Pick<Catalog, "conversations" | "questions"> & { revision: string };
 
@@ -573,13 +575,13 @@ export const readSummary = (request: Request, previous: WorkspaceSummary = { bus
 export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
-  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number; previous?: ConfirmedCatalog },
+  base?: { workspace: WorkspaceSummary; team: Team; started?: number; previous?: ConfirmedCatalog },
   onRoutines?: (snapshot: Pick<State, "routines" | "routineGaps">) => void,
 ) {
   const started = base?.started ?? histories.begin();
   const [workspace, team] = await Promise.all([
     base?.workspace ?? readSummary(request),
-    base?.team ?? request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+    base?.team ?? request<Team>(endpoints.employees),
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
   const routineGaps: string[] = [];
@@ -605,9 +607,13 @@ export async function readWorkspace(
   const superseded = histories.superseded().filter((id) => listed.has(id));
   // A catalog read that began before the owner's latest change is not current; the follow-up read is.
   const current = histories.reconcileCatalog(started);
+  // The team and the café were read before the conversations. What is held is only as recent as its oldest part: a change
+  // in between, such as this week's usage or a paused team, is then read by the next check instead of taken as seen.
+  // `activity` stays the newest version known, which an open conversation is told of.
+  const revision = [workspace.activity, team.activity].find(older => older && older !== catalog.activity) ?? catalog.activity;
   return {
     business: workspace.business, meeting: workspace.meeting, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
-    activity: catalog.activity, questions: catalog.questions ?? [],
+    activity: catalog.activity, revision, questions: catalog.questions ?? [],
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
 }
@@ -695,9 +701,10 @@ function useWorkspaceState(account: Account) {
   const [employeeStatePending, setEmployeeStatePending] = useState<Record<string, "active" | "paused" | undefined>>({});
   const [seen, setSeen] = useState<Record<string, number>>(() => readLocal("aicafe:seen", {}));
 
-  const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> => {
-    const { json: body, ...rest } = init ?? {};
-    const response = await fetchAuthorized(path, {
+  const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown; answer?: boolean }): Promise<T> => {
+    // An answer of the owner's is sent until the app has it.
+    const { json: body, answer, ...rest } = init ?? {};
+    const response = await (answer ? keepSending(fetchAuthorized) : fetchAuthorized)(path, {
       ...rest,
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
     });
@@ -734,12 +741,12 @@ function useWorkspaceState(account: Account) {
   const summary = useRef<WorkspaceSummary | undefined>(undefined);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
-    let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
+    let confirmedTeam: Team | undefined, newest: string | undefined;
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
         readSummary(request, summary.current, startup.current.attempted ? undefined : { headers: { "X-AICafe-Opening": "1" } }),
-        request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+        request<Team>(endpoints.employees),
       ]);
       summary.current = workspace;
       let team = confirmedTeam = initialTeam;
@@ -755,7 +762,7 @@ function useWorkspaceState(account: Account) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
           startup.current.failure = await initializeWorkspace(request);
-          team = confirmedTeam = await request<{ employees: EmployeeSummary[] }>(endpoints.employees);
+          team = confirmedTeam = await request<Team>(endpoints.employees);
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
@@ -769,8 +776,9 @@ function useWorkspaceState(account: Account) {
         setState(s => s.catalog === "unavailable" && !s.failure && !histories.current.catalogSuperseded()
           ? { ...s, ...snapshot } : s);
       });
-      checked.current = read.catalog === "confirmed" && read.activity && !read.routineGaps.length && !read.historyGaps.length
-        ? { revision: read.activity, conversations: read.conversations, questions: read.questions } : undefined;
+      checked.current = read.catalog === "confirmed" && read.revision && !read.routineGaps.length && !read.historyGaps.length
+        ? { revision: read.revision, conversations: read.conversations, questions: read.questions } : undefined;
+      newest = read.activity;
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
@@ -782,7 +790,7 @@ function useWorkspaceState(account: Account) {
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
       // because the independent conversation catalog failed.
-      const team = confirmedTeam ?? await request<{ employees: EmployeeSummary[] }>(endpoints.employees).catch(() => null);
+      const team = confirmedTeam ?? await request<Team>(endpoints.employees).catch(() => null);
       // Keep the last confirmed copy, but never present it as current.
       setState((s) => ({
         ...s, loaded: true, catalog: s.catalog === "unavailable" ? "unavailable" : "stale",
@@ -793,7 +801,7 @@ function useWorkspaceState(account: Account) {
     } finally {
       // The catalog can capture a newer revision than the probe. Only wake
       // again for that newer baseline or if we lost confirmed coverage.
-      notify(checked.current?.revision);
+      notify(checked.current && newest);
     }
   }, [request, notify]);
   // One refresh runs at a time, so an older response can never replace newer state.
@@ -965,7 +973,7 @@ function useWorkspaceState(account: Account) {
     histories.current.invalidateCatalog();
     setState((s) => ({ ...s, catalog: s.catalog === "confirmed" ? "refreshing" : s.catalog,
       superseded: histories.current.superseded().filter((cid) => s.conversations.some((c) => c.id === cid)) }));
-    void load();
+    return load();
   }, [load]);
 
   /** After the owner changes something, the catalog is refreshing until a read that began afterwards. */
@@ -993,24 +1001,77 @@ function useWorkspaceState(account: Account) {
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
+  // What the owner answered on a card, by the card's key. It is kept here because an answer goes on being sent while they
+  // look at another page, where the same card must not ask again.
+  const [answers, setAnswers] = useState<ReadonlyMap<string, CardAnswer>>(new Map());
+  /** When the last answer was saved: what was read before then can still ask what it answered. */
+  const [answeredAt, setAnsweredAt] = useState(0);
+  const markAnswer = useCallback((key: string, change: Partial<CardAnswer> | null, start = false) => {
+    if (change?.saved) setAnsweredAt(change.saved);
+    setAnswers(current => {
+      const known = current.get(key);
+      if (!known && !(start && change)) return current;
+      const next = new Map(current);
+      if (change) next.set(key, start ? change : { ...known, ...change });
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  /** The provider accepted an answer, wherever it was given: the item stops waiting on every page at once, and saved
+   * history confirms it on the next read. */
+  const acknowledge = useCallback((item: AnsweredItem, employeeId: string | undefined) => {
+    const { conversationId } = item;
+    setAcknowledged(current => new Set(current).add(item.kind === "prompt" ? nativePromptKey(conversationId, item.call.turn_id, item.call.call_id) : pendingKey({ ...item, employeeId: "" })));
+    if (item.kind !== "prompt" || !employeeId || item.call.arguments === undefined) return;
+    const key = questionKey(employeeId, item.call.arguments), at = Date.now();
+    const same = state.questions.find(q => q.conversationId === conversationId && q.callId === item.call.call_id)?.same;
+    setAnswered(current => ({ ...current, [key]: at, ...(same ? { [same]: at } : {}) }));
+  }, [state.questions]);
+
+  // The server checks every answer against the live session, so one can be given while the lists here are still being read.
+  // Refused, the lists are read first: a decision that no longer waits is gone, any other comes back as it stands now.
   /** Answers a `prompt_user` call outside its conversation (Home), as the call's native tool result. */
   const respond = useCallback(async (conversationId: string, call: { call_id: string; turn_id: string; arguments?: unknown }, output: unknown) => {
-    if (histories.current.catalogSuperseded() || histories.current.superseded().includes(conversationId)
-      || !canAnswerDecision(conversationId, decisions, state.catalog)) {
-      throw new Error("Refresh this decision before answering.");
-    }
     const response = await postNativeToolResult(fetchAuthorized, conversationEndpoint(conversationId), call.call_id, call, output);
-    if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
-    // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
-    setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
-    const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;
-    if (employeeId && call.arguments !== undefined) {
-      const key = questionKey(employeeId, call.arguments), at = Date.now();
-      const same = state.questions.find(q => q.conversationId === conversationId && q.callId === call.call_id)?.same;
-      setAnswered(current => ({ ...current, [key]: at, ...(same ? { [same]: at } : {}) }));
+    if (!response.ok) {
+      await invalidate(conversationId);
+      throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
     }
-    invalidate(conversationId);
-  }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations, state.questions]);
+    acknowledge({ kind: "prompt", conversationId, call }, state.conversations.find(c => c.id === conversationId)?.employee.id);
+    void invalidate(conversationId);
+  }, [invalidate, fetchAuthorized, state.conversations, acknowledge]);
+
+  /** Answers a waiting approval outside its conversation, and says what came of it. */
+  const decide = useCallback(async (conversationId: string, approval: ConversationApproval, response: { approved?: boolean; reason?: string; text?: string }) => {
+    const result = await postApproval(fetchAuthorized, conversationEndpoint(conversationId), approval.id, response)
+      .catch(async (error: unknown) => { await invalidate(conversationId); throw error; });
+    acknowledge({ kind: "approval", conversationId, approval }, undefined);
+    void invalidate(conversationId);
+    return result;
+  }, [invalidate, fetchAuthorized, acknowledge]);
+  /** The café computer as one conversation's waiting request sees it. A choice that ends the request takes it off the list. */
+  const computer = useCallback(async (conversationId: string, approval: ConversationApproval, action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
+    const result = await postComputer(fetchAuthorized, conversationEndpoint(conversationId), action, callId, signal)
+      .catch(async (error: unknown) => { if (answersComputer(action)) await invalidate(conversationId); throw error; });
+    if (endedRequest(result)) {
+      acknowledge({ kind: "approval", conversationId, approval }, undefined);
+      void invalidate(conversationId);
+    }
+    return result;
+  }, [fetchAuthorized, invalidate, acknowledge]);
+  /** An answer the owner gives in the open conversation. Its own stream shows the conversation what came of it; every other
+   * page treats it as one given there: gone once tapped, and back only when it was refused. */
+  const answeredInChat = useCallback((chat: { id: string; employee: EmployeeSummary }, history: ConversationHistory, request: string, sending: Promise<boolean>) => {
+    const item = pendingItems(chat.id, chat.employee.id, history).find(p => (p.kind === "prompt" ? "prompt:" + p.call.call_id : p.approval.id) === request);
+    const key = item && pendingKey(item);
+    if (key) markAnswer(key, { to: chat.employee.name, left: true, plans: plansAskedIn(item) }, true);
+    const late = setTimeout(() => { if (key) markAnswer(key, { late: true }); }, lateAfter);
+    sending.then(ended => {
+      if (key) markAnswer(key, ended ? { saved: Date.now() } : null);
+      if (item && ended) acknowledge(item, chat.employee.id);
+      if (request.startsWith("routine:")) void changed();
+    }, (error: unknown) => { if (key) markAnswer(key, { returned: error instanceof Error ? error.message : String(error) }); }).finally(() => clearTimeout(late));
+  }, [markAnswer, acknowledge, changed]);
 
   const remind = useCallback(async (calls: ReminderClaim[]) => {
     const response = await fetchAuthorized(conversationEndpoint("question-reminders"), {
@@ -1124,7 +1185,7 @@ function useWorkspaceState(account: Account) {
     ? state.recordedQuestions?.filter(q => state.employees.some(e => e.id === q.employeeId && e.state === "active")) ?? [] : [];
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, decide, computer, answeredInChat, answers, answeredAt, markAnswer, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

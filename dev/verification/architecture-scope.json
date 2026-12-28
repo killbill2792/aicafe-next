@@ -207,6 +207,11 @@
       "reason": "Official Playwright owner journeys against the real application and disposable services."
     },
     {
+      "path": "dev/verification/responsibility-library.cjs",
+      "role": "test",
+      "reason": "End-to-end check of the Responsibilities library on the disposable owner-app fixture: every card off, on reaches only its employee, off restores the exact instructions; never imported by the product."
+    },
+    {
       "path": "dev/verification/package-lock.json",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."

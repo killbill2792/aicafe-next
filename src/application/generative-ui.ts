@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ownerQuestions, promptUserName } from "./conversation-contract";
+import { colleagueReads, ownerQuestions, promptUserName } from "./conversation-contract";
 import { toJSONSchema } from "assistant-stream";
 import { defaultGenerativeUILibrary, type GenerativeUILibrary } from "@assistant-ui/generative-ui/react";
 
@@ -18,11 +18,29 @@ export const documentComponent = {
 };
 
 // Owner-defined outcome, not a replacement for upstream format rules or tool guidance.
-export const ownerPresentationObjective = "The owner wants every result they ask for, even a single figure such as yesterday’s sales, shown as a native generative card, not a sentence: the figure with its label, scope and any uncertainty readable at a glance. This takes precedence over the default of answering short results in text.";
+export const ownerPresentationObjective = "The owner is busy and scans rather than reads. In the chat, show each answer about their café as a visual in everyday words: the answer first, then the key numbers, the problem and what to do. Show only what needs their attention and say nothing twice. Whatever they will reuse or come back to goes in a document that opens from the chat, with only its first steps shown beside it.";
+
+/** The employee's answer in its own voice: the owner's page draws the employee beside it (`rich.tsx`). */
+export const verdictComponent = {
+  description: "Your answer to the owner, said by you: the app shows your face beside it. One per answer, first.",
+  properties: z.object({
+    status: z.enum(["good", "unsure", "problem"]).describe("good: nothing is wrong or missing. unsure: the answer holds, but something is missing or not certain. problem: something is wrong."),
+    says: z.string().describe("The answer itself in everyday spoken words, eight at most."),
+    about: z.string().optional().describe("What it covers or compares with, in a few words."),
+    figure: z.string().optional().describe("The one figure that answers the question, as the owner reads it, such as $1,200."),
+    figureNote: z.string().optional().describe("Two words at most when the figure is not final, such as so far or at most."),
+    catch: z.object({
+      title: z.string().describe("What is wrong or missing, in a few words."),
+      detail: z.string().describe("One short sentence on what it changes."),
+    }).optional().describe("Only with unsure or problem."),
+  }),
+};
+export type VerdictProps = z.infer<typeof verdictComponent.properties>;
 
 export const employeeComponentSchemas = {
   ...defaultGenerativeUILibrary,
   Document: { ...documentComponent, render: () => null },
+  Verdict: { ...verdictComponent, render: () => null },
 } satisfies GenerativeUILibrary;
 
 /** Employees compose cards with Generative Frame spec mode (`render_spec`) over this vocabulary. The earlier
@@ -47,21 +65,63 @@ import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { buildWidgetInstructions, createWidgetTools } from "generative-frame/tools";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { createSpecTools, specGuidanceModule, SPEC_TOOL_RESULTS_RULE } from "generative-frame/spec/tools";
+import { createSpecTools, specGuidanceModule } from "generative-frame/spec/tools";
+import { formatSpecIssues, resolveSpec, type ResolvedElement, type Spec, type SpecIssue } from "generative-frame/spec";
 import { chartTool, diagrammaticGuidance } from "./diagrammatic";
 export { checkedChart, chartTool } from "./diagrammatic";
 // The upstream catalog owns its lazy schema cache. Reuse that immutable
 // vocabulary across requests; each toolkit still gets its own native state.
 const { catalog } = toSpecCatalog(employeeComponentSchemas);
-const specOptions = { customRules: [SPEC_TOOL_RESULTS_RULE] };
+/** How an answer is built from the library's own parts. The library's rule that a card can point at earlier tool results
+ * is left out: the owner's page never receives what other providers returned, so such a figure would show blank or bare. */
+export const answerCardRule = "Send a new card whole, in `spec`; `patches` only change one already shown. Open with a `Verdict`; it replaces a `Header`, and nothing below repeats what it says. Put the other key figures in a `Row` under it, outside cards. Show how numbers move over time, compare or add up to a whole as a `Chart` whose `data` is written out as `label` and `value` (or `render_chart` for shares of a whole). Keep a `Table` of the exact amounts closed behind an outline `Button`: give the table `\"visible\": { \"$state\": \"/open\" }` and the button `\"on\": { \"press\": { \"action\": \"setState\", \"params\": { \"path\": \"/open\", \"value\": { \"$calc\": \"!${/open}\" } } } }`. End with an `info` `Alert` titled Next step, whose description says what the owner does and then what you will do. Write money with its currency sign, and set `trend` and `upIsGood` so a change that hurts the business reads as bad. The message after it is one short line that repeats none of this.";
+const specOptions = { customRules: [answerCardRule] };
 const specModule = specGuidanceModule(catalog, specOptions);
+
+/** What the library cannot see in a card it accepts: it checks what is written, not what a formula or a reference fills in.
+ * A value that fails the library's own schema once filled in is its error. Anything else is its warning: the card is shown
+ * as it is, and the employee is told what the owner cannot read from it. */
+function shownIssues(spec: Spec): SpecIssue[] {
+  const issues = new Map<string, SpecIssue>();
+  const say = (id: string, path: string, message: string, severity: SpecIssue["severity"] = "warning") => issues.set(id + path, {
+    code: "invalid-props", severity, elementId: id, path: "/elements/" + id.replaceAll("~", "~0").replaceAll("/", "~1") + "/props" + path, message });
+  // Closed parts are checked too: the owner can open them.
+  const open = { ...spec, elements: Object.fromEntries(Object.entries(spec.elements).map(([id, { visible: _hidden, ...element }]) => [id, element])) };
+  const look = (element: ResolvedElement | null) => {
+    if (!element) return;
+    const { id, type, props } = element, component = Object.hasOwn(employeeComponentSchemas, type)
+      ? employeeComponentSchemas[type as keyof typeof employeeComponentSchemas] : undefined;
+    const read = component?.properties.safeParse(props);
+    for (const { path, message } of read && !read.success ? read.error.issues : [])
+      say(id, "/" + path.join("/"), `${type} "${id}" shows nothing or the wrong thing at ${path.join("/") || "its props"} once its values are filled in: ${message}. Write the value itself.`, "error");
+    const { data, series, trend, upIsGood } = props as { data?: unknown[]; series?: { data?: unknown[] }[]; trend?: string; upIsGood?: boolean };
+    if (type === "Chart" && !(series?.length ? series.every(line => line?.data?.length) : data?.length))
+      say(id, "/data", `Chart "${id}" has no points. Write them out in \`data\` as \`label\` and \`value\`.`);
+    if (type === "Fact" && (trend === "up" || trend === "down") && upIsGood === undefined)
+      say(id, "/upIsGood", `Fact "${id}" says it went ${trend}, and is shown without good or bad. Say whether up is good for the café with \`upIsGood\`.`);
+    [...element.children, ...Object.values(element.slots).flat()].forEach(look);
+  };
+  look(resolveSpec(open));
+  return [...issues.values()];
+}
+function answerSpecTools(specs: SpecStates) {
+  const { render_spec } = createSpecTools(catalog, { ...specOptions, specs });
+  return { render_spec: { ...render_spec, async execute(input: Parameters<typeof render_spec.execute>[0]) {
+    const shown = await render_spec.execute(input), spec = specs.get(input.title)?.spec;
+    const wrong = shown.ok && spec ? shownIssues(spec) : [];
+    if (!wrong.length) return shown;
+    const issues = [...shown.issues, ...wrong];
+    return { ...shown, ok: !issues.some(issue => issue.severity === "error"), issues, feedback: formatSpecIssues(issues) };
+  } } };
+}
+type SpecStates = NonNullable<NonNullable<Parameters<typeof createSpecTools>[1]>["specs"]>;
 // Accept native spec state, including its version; never seed a widget registry from a lossy code-only list.
 // Saved native calls remain the source of truth until an authoritative spec snapshot exists.
-export function createPresentationTools(specs: NonNullable<NonNullable<Parameters<typeof createSpecTools>[1]>["specs"]> = new Map()) {
+export function createPresentationTools(specs: SpecStates = new Map()) {
   return createWidgetTools({
     guidance: { cdnOrigins: [], connectOrigins: [], fontOrigins: [], fontStyleOrigins: [], allowEval: false },
     modules: [specModule, diagrammaticGuidance],
-    extraTools: { ...createSpecTools(catalog, { ...specOptions, specs }), render_chart: chartTool },
+    extraTools: { ...answerSpecTools(specs), render_chart: chartTool },
   });
 }
 
@@ -140,6 +200,7 @@ export async function restorePresentationTools(items: AsyncIterable<AgentSession
       ? envelope.data.structuredContent ?? JSON.parse(envelope.data.content.filter(part => part.type === "text").map(part => part.text).join(""))
       : raw;
     if (!saved || typeof saved !== "object" || !("ok" in saved) || typeof saved.ok !== "boolean") throw new Error("Unrecognized native presentation result");
+    if ("error" in saved && saved.error === colleagueReads.error) continue; // never reached the card tools
     const tool = tools[item.name];
     const input = typeof item.arguments === "string" ? JSON.parse(item.arguments) : item.arguments;
     // Restore only native state. Shared measurements have their own committed
@@ -148,7 +209,8 @@ export async function restorePresentationTools(items: AsyncIterable<AgentSession
       ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== "cafeMeasurements")) : input;
     const args = z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]).parse(native);
     const replayed = await tool.execute(args as never);
-    if (replayed.ok !== saved.ok || ("version" in saved && (!("version" in replayed) || replayed.version !== saved.version)))
+    // A card is kept in its next version whether or not it passed, and what passes can change with the vocabulary.
+    if ((item.name !== "render_spec" && replayed.ok !== saved.ok) || ("version" in saved && (!("version" in replayed) || replayed.version !== saved.version)))
       throw new Error("Native presentation history does not reconcile");
   }
   return tools;

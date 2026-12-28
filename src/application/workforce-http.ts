@@ -1,5 +1,5 @@
 import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
-import { goalWords, nextWords } from "./plan-words";
+import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
@@ -145,8 +145,9 @@ export async function workforceRequest(request: Request, path: string[]) {
       return json({account,original,binding});
     }
     if (!id) {
+      const activity = request.method === "GET" ? await workforce.workspaceActivity(owner) : undefined;
       if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({
-        employees: (await workforce.store.employees(owner, connection, true)).map(employeeSummary),
+        activity, employees: (await workforce.store.employees(owner, connection, true)).map(employeeSummary),
       }));
       if (request.method === "POST") {
         const { id, ...requestProfile } = await input(request, create);
@@ -171,23 +172,19 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (id === "cafe-knowledge" && !child && !rest.length) {
       const actor = { id: owner.userId, kind: "owner" as const };
-      if(operation==="resume" && request.method==="POST"){
-        const version=z.object({id:uuid,revision:z.int().positive()}).strict();
-        const {ref,answer}=await input(request,z.object({ref:version,answer:version}).strict());
-        return json(await workforce.resumeSource(owner,ref,answer));
-      }
       if(operation==="report" && request.method==="POST"){
         const saved=await workforce.saveReport(owner,await input(request,reportInput));
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
       }
       if (operation === "decision" && request.method === "POST") {
-        const { id,revision,action,note,goal } = await input(request,z.object({
+        const { id,revision,action,note,goal,reported } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
           goal:z.object({target:z.number(),direction:z.enum(["at_least","at_most"]),
             period:z.object({from:z.iso.date(),through:z.iso.date()}).strict()}).strict().optional(),
-          action:z.enum(["accept","decline","retry","observed","unimplemented"]), note:text.optional(),
+          action:z.enum(["reply","accept","decline","retry","observed","unimplemented"]), note:text.optional(),
+          reported:z.number().int().positive().optional(),
         }).strict());
-        const saved = await workforce.planAction(owner,{id,revision},action,note,goal);
+        const saved = await workforce.planAction(owner,{id,revision},action,note,goal,waitUntil,reported);
         if (action === "accept" || action === "decline") waitUntil(answerDecidedPlan(workforce,owner,saved));
         return json({id:saved.id,revision:saved.revision});
       }
@@ -221,7 +218,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const people = records.some(row=>row.evidence?.review?.who) ? await workforce.people(owner,connection) : [];
           // An open question can name a plan that has no measure yet: it is shown with that question, not in the list.
           const named = params.getAll("plan").filter(id=>z.uuid().safeParse(id).success);
-          const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named,asOf:new Date().toISOString()},connection) : [];
+          const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named},connection) : [];
           for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
             if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
               plans.push({id:row.id,revision:row.revision,employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
@@ -279,18 +276,21 @@ export async function workforceRequest(request: Request, path: string[]) {
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
             const person = whoActs(review.who,people);
-            const {adoption,happened} = planAdoption(decision,records,await workforce.staffAnswer(owner,decision,people,connection));
-            const measure = {...review,period:period ?? review.period};
+            const staff = await workforce.staffAnswer(owner,decision,people,connection), amount = evidence && result?.evidence?.measurement?.amount;
+            const {adoption,happened} = planAdoption(decision,records,staff);
+            const measure = {...withoutOwnDays(review),period:period ?? review.period};
             (pending ? plans : entries).push({
+              ...(typeof amount === "number" ? {figure:cardFigure(amount,measure,review.target)} : pending && review.direction ? {figure:cardFigure(review.target,measure,review.direction)} : {}),
+              ...(staff ? {thread:{name:staff.name,...(staff.words ? {said:staff.words} : {})}} : {}),
               ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),
-              ...(pending ? {goal:{target:review.target,unit:review.unit},...(review.of ? {of:review.of} : {})} : {}),
+              ...(pending ? {goal:{target:review.target,unit:measure.unit},...(review.of ? {of:review.of} : {})} : {}),
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,
               needsSource:!!changed || evidence?.result==="inconclusive", ask:!changed && evidence?.result==="unknown" && actions.includes("observed"),
               ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
               ...(choice?.note ? {note:choice.note} : {}), ...(choice?.accepted && happened ? {happened} : {}), ...(evidence ? {result:evidence.comparison} : {}),
               ...(!evidence && !(choice && !choice.accepted) ? {next:nextWords(dueAt*1000,timeZone,pending ? {name:person?.name ?? "",kind:person?.kind} : undefined)} : {}),
-              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption,
+              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption, ...(implementation ? {reported:implementation.revision} : {}),
             });
           }
           const reports=records.flatMap(row=>row.evidence?.report && row.author_id===owner.userId ?
@@ -299,11 +299,12 @@ export async function workforceRequest(request: Request, path: string[]) {
             [{day:row.evidence.daily.day,summary:row.lesson,stale:!!row.basis_changed,basis:row.evidence.basis}]:[]);
           const handoffs=records.flatMap(row=>{
             const h=row.evidence?.handoff;
-            if(!h || h.owner!==owner.userId || h.answer || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
+            if(!h || h.owner!==owner.userId || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
             const calls=interruptedCalls(h);
             return calls.length ? [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:calls.join(", ")}] : [];
           });
-          return json({handoffs,daily,plans,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
+          return json({handoffs,daily,plans,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
@@ -428,6 +429,19 @@ export async function workforceRequest(request: Request, path: string[]) {
       const result = await schedules(request, workforce, owner, employee, child);
       if (request.method !== "GET" && result.ok) await workforce.signalActivity(owner);
       return result;
+    }
+    if (operation === "responsibilities") {
+      if (request.method === "GET" && !child) return json(await workforce.responsibilityLibrary(owner, id));
+      const change = request.method === "PATCH" && child
+        ? { cardId: child, ...await input(request, z.object({ active: z.boolean() })) }
+        : request.method === "POST" && !child
+          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600) }))
+          : undefined;
+      if (change) {
+        const saved = await workforce.switchResponsibility(owner, id, change);
+        await workforce.signalActivity(owner);
+        return json(saved, request.method === "POST" ? 201 : 200);
+      }
     }
     if (operation === "lessons") {
       if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id), missed: await workforce.missedLearning(owner, id) });

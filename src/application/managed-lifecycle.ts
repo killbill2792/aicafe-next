@@ -3,6 +3,7 @@ import type { Owner } from "../business/workforce-store";
 import { z } from "zod";
 import { bearer, failure, noCache } from "./http";
 import { AccessError, configuredWorkforce, type Workforce } from "./workforce";
+import { reconcileLiveToast } from "../integration/business-mcp";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
@@ -93,6 +94,11 @@ export async function managedLifecycleRequest(request: Request, source: string, 
       if (!secret) throw new AccessError(503, "Lifecycle delivery is being configured.");
       if (!timingSafeEqual(digest(bearer(request)), digest(secret))) throw new AccessError(401, "Cron authorization rejected.");
       const { workforce } = configuredWorkforce();
+      // A Toast connection is saved for 30 minutes on every instance. A disconnect, rotation or
+      // location change in Supabase expires it within a minute (Runtime Cache tag expiry).
+      const toastSettled = await reconcileLiveToast()
+        .then(expired => { if (expired.length) console.info("aicafe.toast.connection_expired", { cafes: expired.length }); return true; })
+        .catch(() => { console.warn("aicafe.toast.connection_check_unavailable"); return false; });
       const claims = await workforce.store.claimMembershipRevocations();
       const outcomes = await Promise.allSettled(claims.map(async (claim) => {
         // This claim came from the private native queue, not an HTTP body.
@@ -109,7 +115,7 @@ export async function managedLifecycleRequest(request: Request, source: string, 
       // Only the canonical production deployment may upgrade cafés, and it upgrades every one.
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || await workforce.reconcileStandingRevisions();
-      settled = spendSettled && accessSettled && sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      settled = toastSettled && spendSettled && accessSettled && sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
       if (settled && schedule && process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF === "main") {
         schedule(async () => {
           try {

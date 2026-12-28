@@ -6,69 +6,18 @@ import { LockKeyhole, Monitor } from "lucide-react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationEmployee } from "./conversation-runtime";
 import { openOwnerRequests, sourceInterrupted } from "../application/conversation-contract";
-import { workspaceEndpoints, type EmployeeSummary } from "../application/workspace-contract";
+import { type EmployeeSummary } from "../application/workspace-contract";
 import { useNav } from "./ui";
-import { useWorkspace } from "./workspace-data";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 // A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
 type Viewer = { url: string; token: string; scope: "watch" | "control"; expiresAt: number };
 export type View = { private?: boolean; locked?: boolean; expired?: boolean; starting?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
 type Item = ManagedConversation["history"]["items"][number];
+/** What the viewer needs of a conversation: its computer, and whether it is connected. */
+export type ComputerAccess = Pick<ManagedConversation, "desktop" | "connected"> & {
+  history?: Pick<ManagedConversation["history"], "ownerBrowser" | "status">; takeOver?: () => void };
 type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: string; call_id?: string; arguments?: unknown; output?: unknown };
-
-// The owner chooses exactly what becomes team knowledge. Do not prefill
-// the address, clipboard, browser text, a screen capture or an agent claim.
-export function ShareSource({handoff,refresh}:{handoff?:{id:string;revision:number};refresh?:()=>void}={}) {
-  const {request}=useWorkspace();
-  const [busy,setBusy]=useState(false);
-  const [saved,setSaved]=useState<{id:string;revision:number}>();
-  const [error,setError]=useState(false);
-  const attempt=useRef<{id:string;body:string} | undefined>(undefined);
-  if(saved)return <div role="status">Shared with your team · Revision {saved.revision}
-    {handoff && <button className="btn" disabled={busy} onClick={async()=>{
-      setBusy(true);
-      try {
-        await request(workspaceEndpoints.resumeSource,{method:"POST",json:{ref:{id:handoff.id,revision:handoff.revision},answer:saved}});
-        refresh?.();
-      } catch {setError(true);setBusy(false);}
-    }}>Resume with this fact</button>}
-    {error && <p role="alert">Delivery unconfirmed. Check the original conversation before retrying.</p>}
-  </div>;
-  return <details className="work-report">
-    <summary>Share a verified fact with the team</summary>
-    <form onSubmit={async event=>{
-      event.preventDefault();
-      if(busy)return;
-      const form=event.currentTarget;
-      const fields=new FormData(form);
-      const subject=String(fields.get("subject")).trim(),lesson=String(fields.get("lesson")).trim();
-      const source=String(fields.get("source")).trim(),effectiveFrom=String(fields.get("date"));
-      if(!subject || !lesson || !source || !effectiveFrom){setError(true);return;}
-      const value={subject,topic:subject,lesson,source,effectiveFrom};
-      const body=JSON.stringify(value);
-      if(attempt.current?.body!==body)attempt.current={id:crypto.randomUUID(),body};
-      const id=attempt.current.id;
-      setBusy(true);
-      setError(false);
-      try{
-        const result=await request<{id:string;revision:number}>(workspaceEndpoints.knowledge,{method:"POST",json:{id,...value}});
-        if(result.id!==id || !result.revision)throw Error();
-        form.reset();
-        setSaved({id:result.id,revision:result.revision});
-      }catch{setError(true);}
-      finally{setBusy(false);}
-    }}>
-      <p>Everyone at this café can use this fact. Leave out names, private messages and sign-in details.</p>
-      <label>Subject<input name="subject" required disabled={busy}/></label>
-      <label>Verified fact<input name="lesson" required disabled={busy}/></label>
-      <label>Source reference<input name="source" required disabled={busy}/></label>
-      <label>Effective date<input name="date" type="date" required disabled={busy}/></label>
-      <button className="btn primary" disabled={busy}>Share with team</button>
-      {error && <p role="alert">Saving wasn’t confirmed. Check the fields and retry.</p>}
-    </form>
-  </details>;
-}
 
 const useManaged = () => useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
 const ownTool = (item: Item) => item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe"
@@ -89,6 +38,8 @@ export const site = (value: unknown) => { const match = /Chrome shows (\S+?)\.(?
 export const checkInEvery = 10_000;
 /** How soon a computer that is still starting is checked again. */
 export const startingCheck = 3_000;
+/** How long a request's card shows the live screen before it asks whether to go on. */
+export const cardShows = 10 * 60_000;
 /** When to check the café computer again. The screen holding control checks in, and a screen that sees control on another
  * screen keeps checking, so it shows the computer again once control comes back. Otherwise a viewer pass is renewed
  * shortly before it runs out. Nothing more for a computer that is off. Every check keeps the computer on for another
@@ -121,49 +72,16 @@ export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
   </p>;
 };
 
-/** A request for the owner's help on the café computer: one line with its choices. Take control opens the Computer
- * panel, where the owner works on the live computer; Allow and Decline answer here. */
-export function DesktopHandoff({ callId, reason }: { callId: string; reason?: string }) {
-  const managed = useManaged();
-  const employee = useConversationEmployee();
-  const id = useAuiState(s => s.threadListItem.remoteId);
-  const { openPanel } = useNav();
-  const [busy, setBusy] = useState<string>();
-  const [error, setError] = useState("");
-  const current = useRef(managed);
-  current.current = managed;
-  if (!managed || !employee) return null;
-  if (!managed.connected || employee.state !== "active") return <p role="status">Computer access paused.</p>;
-  async function answer(type: "allow" | "decline") {
-    if (busy) return;
-    setBusy(type); setError("");
-    try { await current.current!.desktop({ type }, callId); }
-    catch { setError("Your choice could not be confirmed. Check the request before trying again."); }
-    finally { setBusy(undefined); }
-  }
-  return <div className="desktop-request">
-    {reason && <p>{reason}</p>}
-    <div className="btnrow">
-      <button type="button" className="btn primary" disabled={!!busy || !id}
-        onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id, take: Date.now() }); }}>Take control</button>
-      <button type="button" className="btn" disabled={!!busy} onClick={() => void answer("allow")}>{busy === "allow" ? "Allowing…" : "Allow"}</button>
-      <button type="button" className="btn" disabled={!!busy} onClick={() => void answer("decline")}>{busy === "decline" ? "Declining…" : "Decline"}</button>
-    </div>
-    {error && <p role="alert">{error}</p>}
-  </div>;
-}
-
-/** What the conversation offers after its messages when it waits on nothing: help after a failed tool, sharing a
- * verified fact, and, in Work, a way to the employee's chat. The café computer itself is in the Computer panel. */
+/** What the conversation offers after its messages when it waits on nothing: help after a failed tool and, in Work, a way
+ * to the employee's chat. The café computer itself is in the Computer panel. */
 export function SourceHelp({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
   const { history } = managed;
   const nav = useNav();
   if (history.status !== "idle" || !managed.connected || employee?.state !== "active") return null;
   const failed = sourceInterrupted(history) && !openOwnerRequests(history).length;
-  if (!failed && history.kind !== "conversation" && history.kind !== "work") return null;
+  if (!failed && history.kind !== "work") return null;
   return <div className="source-help">
-    {failed && <span>A tool failed. Check any pending action before trying again. You can share a source or a verified figure here.</span>}
-    {history.kind === "conversation" && <ShareSource />}
+    {failed && <span>{employee.name} couldn’t reach some of the information. If you have it, write it here.</span>}
     {history.kind === "work" && <button type="button" className="chip-btn"
       onClick={() => nav.go({ name: "home", employee: employee.id })}>Check with {employee.name} in chat</button>}
   </div>;
@@ -178,11 +96,14 @@ export function takeoverAction(view: View, restart?: string): { type: "take" | "
 }
 
 /** The café computer, live, in the Computer panel: watch while the employee works, Take control, give it back,
- * turn it off, and answer a waiting request (callId). take asks for control as soon as the panel opens. */
-export function BrowserControl({ managed, employee, callId, reason, url, restart: start, take }: {
-  managed: ManagedConversation; employee: string; callId?: string; reason?: string; url?: string;
-  restart?: string; take?: number;
+ * turn it off, and answer a waiting request (callId). take asks for control as soon as the panel opens.
+ * In a request's card it is the screen alone, for ten minutes at a time: a card left open never keeps the computer on. onSeen says what the computer is like now. */
+export function BrowserControl({ managed, employee, callId, reason, url, restart: start, take, card, onSeen }: {
+  managed: ComputerAccess; employee: string; callId?: string | undefined; reason?: string | undefined; url?: string | undefined;
+  restart?: string | undefined; take?: number | undefined; card?: boolean; onSeen?: (view: View | undefined) => void;
 }) {
+  const [paused, setPaused] = useState(false);
+  const shownSince = useRef(Date.now());
   const [lease, setLease] = useState<string>();
   const [view, setView] = useState<View>();
   // The action under way, for its label ("Turning off…"): the computer can take most of a minute to answer.
@@ -196,7 +117,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
 
   // Authorize through the app for a short viewer pass, and renew it before it runs out.
   useEffect(() => {
-    if (busy) return;
+    if (busy || paused) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>, unseen = false;
     const next = () => {
@@ -214,7 +135,8 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         const holding = !!lease && now.private === true;
         if (lease && !holding) setLease(undefined);
         const wait = nextCheck(now, holding);
-        if (wait !== undefined) timer = setTimeout(next, wait);
+        if (card && Date.now() - shownSince.current > cardShows) setPaused(true);
+        else if (wait !== undefined) timer = setTimeout(next, wait);
       } catch {
         if (controller.signal.aborted) return;
         setError("The connection to the café computer was lost.");
@@ -226,7 +148,8 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
     document.addEventListener("visibilitychange", seen);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); };
   // Every Take control press in chat checks again, so one after a lost connection is not left waiting for a state.
-  }, [busy, lease, callId, version, take]);
+  }, [busy, lease, callId, version, take, paused, card]);
+  useEffect(() => { onSeen?.(view); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function act(type: string, data?: Record<string, unknown>) {
     if (busy) return;
@@ -238,7 +161,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         setView(undefined);
         setLease(result.lease);
       }
-      if (result.allowed || result.released || result.stopped || result.declined || result.forgotten) {
+      if (result.allowed || result.done || result.released || result.stopped || result.declined || result.forgotten) {
         setView(result.stopped ? { expired: true } : undefined);
         setLease(undefined);
       }
@@ -263,8 +186,24 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
   const restart = callId && view?.expired ? view.restart ?? start : undefined;
   const src = viewer && "/api/desktop-viewer#" + new URLSearchParams({ token: viewer.token, scope: viewer.scope, relay: viewer.url, transport: "ws" });
 
+  const notes = <>
+    {google && <p>This is a Google sign-in. Connecting Google in Connections gives the café's employees Gmail, Calendar and Drive without using the computer. <a href="/#connections">Connect Google instead</a></p>}
+    {held && <p>The page tried to send data to {held}. It was held until you allow it or send it yourself.</p>}
+    {error && <p role="alert">{error}</p>}
+  </>;
+  if (card) return <div className="live-browser aui-kit" aria-label="Café computer">
+    <ComputerUse className="max-w-none" url={employee + "'s computer"} steps={[]} activeIndex={-1}>
+      {src && !paused ? <iframe key={viewer.token} className="desktop-viewer" src={src} title="Café computer, live" allow="fullscreen" />
+        : <div className="computer-empty" role="status">{paused ? <button type="button" className="btn" onClick={() => { shownSince.current = Date.now(); setPaused(false); }}>Show the screen</button>
+          : error ? <button type="button" className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>
+          : view?.starting ? "Starting the café computer…" : view?.expired ? "The café computer is off. Taking over starts it again."
+          : view?.locked ? "You're in control on another screen." : "Connecting to the café computer…"}</div>}
+    </ComputerUse>
+    {notes}
+  </div>;
+
   const label = (type: string, idle: string) => busy === type ? ({ take: "Taking control…", reopen: "Starting…", start: "Starting…",
-    release: "Giving control back…", stop: "Turning off…", allow: "Allowing…", decline: "Declining…", forget: "Erasing…" } as Record<string, string>)[type] ?? idle : idle;
+    release: "Giving control back…", stop: "Turning off…", allow: "Allowing…", done: "Saving…", decline: "Declining…", forget: "Erasing…" } as Record<string, string>)[type] ?? idle : idle;
   return <div className="live-browser aui-kit" aria-label="Café computer" aria-busy={!!busy}>
     <div className="browser-heading" role="status">
       {control ? <LockKeyhole size={17}/> : <Monitor size={17}/>}
@@ -278,9 +217,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         : <div className="computer-empty" role="status">{error ? "Not connected." : view?.starting ? "Starting the café computer…" : view?.expired ? restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
           : "The café computer is off. Its sign-ins and files are kept." : view?.locked ? "Take control here to continue on this screen." : "Connecting to the café computer…"}</div>}
     </ComputerUse>
-    {google && <p>This is a Google sign-in. Connecting Google in Connections gives the café's employees Gmail, Calendar and Drive without using the computer. <a href="/#connections">Connect Google instead</a></p>}
-    {held && <p>The page tried to send data to {held}. It was held until you allow it or send it yourself.</p>}
-    {error && <p role="alert">{error}</p>}
+    {notes}
     {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in. Only sign-ins carry over, so submit anything you typed first.</p>}
     <div className="btnrow">
       {error && <button className="btn" disabled={!!busy} onClick={() => {
@@ -288,7 +225,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         // A control pass serves one connection, so a screen holding control reclaims it for a fresh pass.
         if (lease) void act("take"); else setVersion(v => v + 1);
       }}>Reconnect</button>}
-      {!callId && !lease && view?.expired && managed.history.ownerBrowser && managed.history.status === "idle" && <form className="browser-entry" onSubmit={event => {
+      {!callId && !lease && view?.expired && managed.history?.ownerBrowser && managed.history.status === "idle" && <form className="browser-entry" onSubmit={event => {
         event.preventDefault();
         const address = new FormData(event.currentTarget).get("site");
         if (typeof address === "string") void act("start", { url: address });
@@ -302,7 +239,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         <button className="btn primary" disabled={!!busy} onClick={() => void act("release")}>{label("release", "Give control back to " + employee)}</button>
         <button className="btn" disabled={!!busy} onClick={() => void act("stop")}>{label("stop", "Turn off computer")}</button>
       </>}
-      {callId && !lease && <button className="btn primary" disabled={!!busy} onClick={() => void act("allow")}>{label("allow", held ? "Allow sending" : "Allow")}</button>}
+      {callId && !lease && <button className="btn primary" disabled={!!busy} onClick={() => void act(held ? "allow" : "done")}>{held ? label("allow", "Allow sending") : label("done", "I’m done")}</button>}
       {callId && !lease && <button className="btn" disabled={!!busy} onClick={() => void act("decline")}>{label("decline", "Decline")}</button>}
       {lease && <button className="btn" disabled={!!busy} onClick={() => {
         if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");

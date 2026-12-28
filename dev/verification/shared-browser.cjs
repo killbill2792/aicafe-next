@@ -307,16 +307,6 @@ async function run() {
     const fact = { id: randomUUID(), subject: "synthetic:oatcartons", topic: "Supplier case",
       lesson: "12 cartons for 48 dollars", source: "Verified test invoice INV-5419", effectiveFrom: "2026-01-01" };
     assert(!(await client.callTool({ name: "remember_cafe_knowledge", arguments: fact })).isError);
-    // No employee knowledge write for the owner's separate observation.
-    // Keep the private browser and its authentication out of the shared record.
-    await page.getByText("Share a verified fact with the team",{exact:true}).click();
-    const form=page.locator(".work-report[open]");
-    await form.getByLabel("Subject").fill("Oatcartons invoice verification");
-    await form.getByLabel("Verified fact").fill("Owner checked the carton count.");
-    await form.getByLabel("Source reference").fill("Invoice INV-5419");
-    await form.getByLabel("Effective date").fill("2026-01-01");
-    await form.getByRole("button",{name:"Share with team"}).click();
-    await page.getByText("Shared with your team · Revision 1",{exact:true}).waitFor();
     const fresh = await fetch(app.url + "/api/workforce/" + ids.Olivia + "/conversations", {
       method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" },
       body: JSON.stringify({ requestId: randomUUID(), title: "Supplier check", input: "Check the oatcartons case price." }),
@@ -324,7 +314,6 @@ async function run() {
     assert(fresh.ok, String(fresh.status));
     const next = sessions.get((await fresh.json()).id);
     assert(next && next.id !== session.id);
-    assert(next.instructions.includes("Owner checked the carton count."));
     assert(next.instructions.includes(fact.source) && next.instructions.includes(fact.lesson));
     assert(!/dummy-123|signed=yes|shop\.example|data:image/.test(next.instructions));
     console.log("PASS fresh employee session reuses the redacted invoice.");

@@ -1,19 +1,21 @@
 export { addCalendarDays, clockTime, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
-export { toastReadToolName };
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { computerTool, computerAction, desktopError, sharedImage, shellAction, shellLimit, shellTool, uploadsFolder, downloadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
+import { computerTool, computerAction, desktopFailed, sharedImage, shellAction, shellLimit, shellTool, uploadsFolder, downloadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
+import { colleagueReads } from "../application/conversation-contract";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
-
+export { toastReadToolName };
+/** What an employee can read from Toast, by tool name. */
+export const toastReads = ["toast_locations", ...TOAST_LIVE_READ_OPERATIONS.map(operation => toastReadToolName(operation.endpoint))];
 
 export type ToastLiveInput = {
   restaurantId: string;
@@ -47,9 +49,18 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
   return configuredToastLiveRead(businessId);
 }
 
+/** Toast connections are saved for 30 minutes in the shared Runtime Cache. Returns the cafés
+ * whose saved connection no longer matched Supabase and was expired on every instance. */
+export async function reconcileLiveToast(): Promise<string[]> {
+  const { reconcileToastConnections } = await import("./pos/toast/live-read.server");
+  return reconcileToastConnections();
+}
+
 export type EmployeeTools = {
   /** Only present for a verified native session binding. */
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
+  /** A colleague, not the owner, reads what this turn says. */
+  answersColleague?: () => Promise<boolean>;
   toast?: ToastLiveTools;
   desktop?: DesktopTools;
   knowledge?: CafeKnowledgeTools;
@@ -102,21 +113,22 @@ export const cafeKnowledgeInput = z.strictObject({
 });
 const versionRef = z.object({ id: z.uuid().toLowerCase(), revision: z.number().int().positive() });
 const label = z.string().trim().min(1);
+/** What an employee is asked for: the two ends of the goal, never the whole sentence. The app writes it (`goalOf`). */
+export const goalPieces = { aim: "The goal's words before at least or at most, such as: Sell, or: Keep the wait to",
+  unit: "The goal's words after the number, such as: samosas before noon, minutes, % of reviews, or: $ on milk. The app adds the date or the time of the check" };
 /** A plan the owner is asked about. It has a form of its own: a tool whose inputs are too long reaches the employee
  * without any of their descriptions (see the size test in business-mcp.test.ts). */
 const planReview = z.object({
+  method: label.describe("How you will get the figure: its source, dates and cutoffs. For your own check; the owner does not see it"),
   problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
-  goal: label.describe("The goal as one everyday sentence that says at least or at most and the target. Its time is shown after it from period or due, such as: Sell at least 20 samosas"),
-  doing: label.describe("What that person does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter. How it is checked goes in method"),
-  who: label.optional().describe("Name of whoever does what doing says: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
-  material: label.max(40).optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
+  doing: label.describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
+  who: label.describe("Name of the one person here who does that: a staff member, the owner or an employee, who may be you. For someone who is not here: outside"),
+  material: label.optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
   image: z.uuid().toLowerCase().optional().describe("imageId of that piece once create_image has made it. The owner and whoever does this are shown the picture"),
-  metric: label.describe("What is counted, in everyday words, such as Samosas sold"),
-  unit: label.describe("The thing counted, such as samosas or $"),
-  direction: z.enum(["at_least","at_most"]), target: z.number(),
+  aim: label.describe(goalPieces.aim), direction: z.enum(["at_least","at_most"]), target: z.number(),
+  unit: label.describe(goalPieces.unit),
   period: z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional().describe("The days that count. They are checked the morning after the last one"),
   due: z.number().int().positive().optional().describe("Unix seconds of the check, only when there is no period"),
-  method: label.describe("How you will get the figure. For your own check; the owner does not see it"),
 });
 const metric = { metric: label, unit: label };
 const contribution = cafeKnowledgeInput.extend({
@@ -128,14 +140,13 @@ const contribution = cafeKnowledgeInput.extend({
   outcome: z.strictObject({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
-const plan = cafeKnowledgeInput.omit({ lesson: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
-export type Contribution = z.infer<typeof contribution> & { review?: z.infer<typeof planReview> };
-/** A saved plan reads as what the owner is asked, wherever its text is shown or searched. */
+const plan = cafeKnowledgeInput.omit({ lesson: true, effectiveFrom: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
+/** What an employee saves: an entry with its own text and time, or a plan's pieces: the app writes its text and notes when it was saved. */
+export type Contribution = z.infer<typeof contribution> & { review?: undefined } | Omit<z.infer<typeof contribution>, "lesson" | "effectiveFrom"> & { review: z.infer<typeof planReview> };
 const planned = (input: z.infer<typeof plan>): Contribution => {
   const review = planReview.parse(Object.fromEntries(Object.entries(input).filter(([key]) => key in planReview.shape)));
-  const { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis } = input;
-  const lesson = [review.problem, review.doing, review.goal].map(said => said.replace(/[.\s]*$/, ".")).join(" ");
-  return { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis, lesson, kind: "decision", review };
+  const { subject, topic, source, conceptIds, links, effectiveUntil, basis } = input;
+  return { subject, topic, source, conceptIds, links, effectiveUntil, basis, kind: "decision", review };
 };
 const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
 export const cafeKnowledgeQuery = z.strictObject({
@@ -302,7 +313,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         }
         return { content: [{ type: "text" as const, text: (kind === "close" ? "The computer is off." : "Done." + page(result.url)) + heldText(result.held) + downloadText(result) }] };
       } catch (error) {
-        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+        return desktopFailed(error);
       }
     });
     server.registerTool(shellTool, {
@@ -329,7 +340,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
             ...(result.timedOut === true ? { timedOut: true } : {}),
             ...(typeof result.savedOutput === "string" ? { savedOutput: result.savedOutput, outputBytes: result.outputBytes } : {}) } };
       } catch (error) {
-        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+        return desktopFailed(error);
       }
     });
   }
@@ -430,13 +441,17 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),
       annotations: { readOnlyHint: true },
     }, async args => {
+      // Cards are the owner's; a colleague receives the message alone, so a card would answer nobody.
+      const reader = tool.name === "read_me" ? undefined : tools.answersColleague?.();
       // The MCP SDK validates the schema specific to this upstream executor.
       if (tools.presentationHistory && (tool.name === "show_widget" || tool.name === "edit_widget" || tool.name === "render_spec")) {
         return result(async () => {
-          const restored = await restorePresentationTools(await tools.presentationHistory!());
+          const [toColleague, restored] = await Promise.all([reader, tools.presentationHistory!().then(restorePresentationTools)]);
+          if (toColleague) return colleagueReads;
           return restored[tool.name as "show_widget" | "edit_widget" | "render_spec"].execute(args as never);
         });
       }
+      if (await reader) return result(async () => colleagueReads);
       const output = await tool.execute(args as never);
       return { content: [{ type: "text" as const, text: typeof output === "string" ? output : JSON.stringify(output) }] };
     });

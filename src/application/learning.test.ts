@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, namedProof, proofSoFar, recordTopic, repeatedEntries, savedEntries, withProof, workRecord, type LearningAnswer } from "./learning";
+import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
 import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
 
@@ -87,9 +88,48 @@ describe("the record of work that ended", () => {
   });
 });
 
+describe("what stands behind a save", () => {
+  const newestFirst = async function* (items: AgentSessionItem[]) { yield* [...items].reverse(); };
+  const sofar = async (...items: AgentSessionItem[]) => {
+    const { reads: read, messages } = await proofSoFar(newestFirst(items), "work");
+    return [read.map(({ tool }) => tool), messages.map(({ from }) => from)];
+  };
+
+  it("records what the work read and was told, whichever service or person it came from", async () => {
+    const web = item({ type: "web_search_call", turn_id: "now" });
+    const failed = item({ type: "mcp_call", turn_id: "now", name: "square_orders", arguments: "{}", output: { isError: true, content: [{ type: "text", text: "No access" }] } });
+    const open = item({ type: "mcp_call", turn_id: "now", name: "remember_cafe_knowledge", arguments: "{}", status: "in_progress" });
+    // The earlier turn's read and question are not what this save rests on. Nor are the app's own tools, a card or a failed read.
+    expect(await sofar(says("before", "user", "And yesterday?"), reads("before", "toast_orders", "9"), says("now", "user", "How did we do?"),
+      reads("now", "toast_orders", "12"), reads("now", "square_orders", "3"), reads("now", "search_threads", "Quote"), reads("now", "computer", "Sheet"), web, failed,
+      reads("now", "cafe_knowledge", "[]"), reads("now", "render_spec", "{}"), reads("now", "notes.search", "[]"), open))
+      .toEqual([["toast_orders", "square_orders", "search_threads", "computer", "web_search_call"], ["owner"]]);
+    // A colleague's or staff member's words are told apart from the owner's. A routine starts without words.
+    expect(await sofar(says("peer", "user", colleaguePrefix + "{\"message\":\"18 cups\"}"))).toEqual([[], ["team"]]);
+    expect(await sofar(says("old", "user", "Thanks"), says("old", "assistant", "Done."), says("run", "assistant", "Nothing needed."))).toEqual([[], []]);
+    // The answer to an earlier question is saved in the turn it starts. An unanswered message before a routine is not the routine's.
+    const answered = item({ type: "function_call_output", turn_id: "next", call_id: "q", output: JSON.stringify({ answers: { one: { question: "Closed Mondays?", chosen: ["Yes"], text: null } } }) });
+    expect(await sofar(says("asked", "user", "Set up"), answered, reads("next", "calendar", "Free"))).toEqual([["calendar"], ["owner"]]);
+    expect(await sofar(says("stopped", "user", "Are we closed on Mondays?"), reads("routine", "calendar", "Free"))).toEqual([["calendar"], []]);
+    expect(await sofar(says("start", "user", standingHandover))).toEqual([[], []]);
+  });
+
+  it("keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs", () => {
+    const words = says("t", "user", "Round up to full cases."), read = reads("t", "inventory", "3 gallons");
+    const work = workRecord([words, read, says("t", "assistant", "Noted.")]);
+    expect(namedProof(["read-1", "owner-1", "reply-1", "read-9", "owner-1"], work, "work")).toEqual({ session: "work", reads: [{ call: read.id, tool: "inventory" }], messages: [{ item: words.id, from: "owner" }] });
+    const row = (value: object) => ({ id: "a", author: "employee", subject: "Milk", ...value }) as never as Parameters<typeof withProof>[0];
+    const proof = { session: "work", reads: [{ call: "c1", tool: "inventory" }, { call: "c2", tool: "inventory" }], messages: [{ item: "m", from: "owner" as const }] };
+    expect(withProof(row({ evidence: { basis: [], proof } }))).toEqual({ id: "a", author: "employee", subject: "Milk", proof: { read: ["inventory"], told_by: ["owner"] } });
+    expect(withProof(row({ evidence: { basis: [{ id: "b", revision: 1 }], proof: { ...proof, reads: [], messages: [] } } }))).toMatchObject({ evidence: { basis: [{ id: "b" }] }, proof: { rests_on: expect.any(String) } });
+    expect(withProof(row({}))).toMatchObject({ proof: "none recorded" });
+    expect(withProof(row({ author: "owner" }))).not.toHaveProperty("proof");
+  });
+});
+
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, menu: [],
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, menu: [],
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -145,11 +185,11 @@ describe("the form about it", () => {
     const call = (id: string, more = {}) => item({ type: "mcp_call", turn_id: "work", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id }), output: "{}", ...more });
     expect([...savedEntries([call("AB"), call("cd", { output: { isError: true } }), call("ef", { status: "in_progress" }), call("gh")])]).toEqual([["ab", "work"]]);
     const plan = { id: "p", subject: "Pairing", lesson: "Offer samosa with chai" } as never;
-    const shown = learningInput(record, [], [], [], { rows: [plan], people: [{ name: "The owner", role: "Owner" }, { name: "Pat", role: "Staff member" }], today: "2026-01-05" });
+    const shown = learningInput(record, [], [], [], { rows: [plan], waiting: [], people: [{ name: "The owner", role: "Owner" }, { name: "Pat", role: "Staff member" }], today: "2026-01-05" });
     expect(shown).toContain('no measure yet, on 2026-01-05:\n[{"id":"plan-1","title":"Pairing","proposal":"Offer samosa with chai"}]');
     expect(shown).toContain('{"id":"person-2","name":"Pat","role":"Staff member"}');
     const form = learningForm(record, [], [], [], 1, 2);
-    const measure = { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", goal: "Sell at least 40 samosas", how: "Count them in the sales by item." };
+    const measure = { aim: "Sell", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", how: "Count them in the sales by item." };
     const plans = (value: object) => form.safeParse(answer({ plans: { "plan-1": { measure, who: "person-2", problem: "", material: "", doing: "Offer samosa with chai", ...value } } as never })).success;
     expect(plans({})).toBe(true);
     // Not measurable, and nobody in particular.
@@ -159,15 +199,44 @@ describe("the form about it", () => {
     expect(form.safeParse(answer({})).success).toBe(false);
   });
 
-  it("hands the owner only work that a connected source interrupted, never a refusal by the app's own tools", () => {
+  it("asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now", () => {
+    const review = { metric: "samosas sold", unit: "samosas", method: "Count them.", target: 40, direction: "at_least", employeeId: "e", due: 1, period: { from: "2026-01-06", through: "2026-01-07" }, who: { id: "o", name: "The owner" } };
+    const row = { id: "w", subject: "Tray", lesson: "9 were left. Move the tray. Sell at least 40 samosas.", evidence: { basis: [], review } } as never;
+    const shown = learningInput(record, [], [], [], { rows: [], waiting: [row], people: [{ name: "The owner", role: "Owner" }], today: "2026-01-05" });
+    expect(shown).toContain('not answered yet, on 2026-01-05:\n[{"id":"waiting-1","title":"Tray","plan":"9 were left. Move the tray. Sell at least 40 samosas.","period":{"from":"2026-01-06","through":"2026-01-07"},"method":"Count them.","who":"The owner"}]');
+    expect(shown).toContain('"id":"person-1"');
+    expect(shown).not.toContain("no measure yet");
+    const form = learningForm(record, [], [], [], 0, 1, [], 1);
+    const given = (waiting: object) => form.safeParse(answer({ waiting } as never)).success;
+    const measure = { aim: "Sell", unit: "samosas", direction: "at_least", target: 44, from: "2026-01-06", through: "2026-01-07", how: "Count them." };
+    expect(given({ "waiting-1": { why: "", now: "keep", changed: null } })).toBe(true);
+    expect(given({ "waiting-1": { why: "It sold 44.", now: "change", changed: { measure, problem: "9 were left", doing: "Keep the tray", material: "", who: "person-1" } } })).toBe(true);
+    expect(given({ "waiting-1": { why: "It sold 44.", now: "change", changed: { measure: null, problem: "", doing: "", material: "", who: null } } })).toBe(false);
+    expect(given({})).toBe(false);
+  });
+
+  it("hands the owner only work that may be half done, never a refusal, a failed look-up or a card that was not drawn", () => {
     const failed = (name: string) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name, arguments: "{}", status: "failed", error: "refused" });
     const calls = new McpCalls(identity => identity);
-    for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge"]) calls.accept(failed(name));
+    for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge", "render_spec", "render_chart", "toast_locations", "toast_orders_v2_ordersbulk", "search_threads", "INSTAGRAM_GET_USER_INFO"]) calls.accept(failed(name));
+    expect(calls.failures.size).toBe(0);
+    // On the café computer only a step that may have been done counts, until that same step works.
+    const computer = (args: object, output: object) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name: "computer", arguments: JSON.stringify(args), status: "completed", output: JSON.stringify(output) });
+    const lost = desktopFailed(new Error("timed out")), worked = { content: [{ type: "text", text: "Done." }] };
+    for (const action of ["screenshot", "scroll", "close"]) calls.accept(computer({ action }, lost));
+    calls.accept(computer({ action: "open", url: "https://example.test" }, desktopFailed(new DesktopFailure("The café computer is still starting."))));
+    expect(calls.failures.size).toBe(0);
+    calls.accept(computer({ action: "click", x: 1, y: 2 }, lost));
+    // Another step that worked says nothing about the one that was lost.
+    calls.accept(computer({ action: "click", x: 5, y: 6 }, worked));
+    calls.accept(computer({ action: "scroll", x: 5, y: 6 }, worked));
+    expect([...calls.failures.values()]).toMatchObject([{ name: "computer" }]);
+    calls.accept(computer({ action: "click", x: 1, y: 2 }, worked));
     expect(calls.failures.size).toBe(0);
     calls.accept(failed("sales_summary"));
     expect([...calls.failures.values()]).toMatchObject([{ name: "sales_summary" }]);
     // A record saved before this rule held shows nothing either.
-    expect(interruptedCalls({ source: "remember_cafe_knowledge, sales_summary", calls: [["a", "remember_cafe_knowledge"], ["b", "sales_summary"]] })).toEqual(["sales_summary"]);
+    expect(interruptedCalls({ source: "remember_cafe_knowledge, render_spec, sales_summary", calls: [["a", "remember_cafe_knowledge"], ["c", "render_spec"], ["b", "sales_summary"]] })).toEqual(["sales_summary"]);
   });
 
   it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {
@@ -224,7 +293,7 @@ describe("what a café sells, in words every café shares", () => {
 
   it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
     const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
-    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
+    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
     expect([given(["savory-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
     const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
     const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savory-snack"] }), rule = entry("deliveries");
