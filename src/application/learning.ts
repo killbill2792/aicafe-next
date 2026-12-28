@@ -78,19 +78,17 @@ function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {
 }
 
 /** What the work under way has read and been told so far, for what is saved in it. It says what came before the save, not
- * which read gave a figure. Items are newest first, and the work is the current turn with the words that started it. */
+ * which read gave a figure. Items are newest first, and the work is the current turn: the provider keeps an
+ * answer to an earlier question in the turn that answer starts. */
 export async function proofSoFar(newestFirst: AsyncIterable<AgentSessionItem>, session: string): Promise<SavedProof> {
   const proof: SavedProof = { session, reads: [], messages: [] };
   let turn: string | undefined;
   for await (const item of newestFirst) {
-    const of = ("turn_id" in item && item.turn_id) || undefined, from = wordsFrom(item);
+    const of = "turn_id" in item && item.turn_id;
+    if (!of) continue;
     turn ??= of;
-    // An answer can be saved under the turn that asked, right before the turn it started.
-    if (of !== turn || !of) {
-      if (from && item.id && !proof.messages.length) proof.messages.push({ item: item.id, from });
-      if (from || of) break;
-      continue;
-    }
+    if (of !== turn) break;
+    const from = wordsFrom(item);
     if (from && item.id) proof.messages.push({ item: item.id, from });
     const read = sourceRead(item);
     if (read) proof.reads.push(read);
@@ -103,11 +101,11 @@ const rests = (proof: SavedProof | undefined): proof is SavedProof => !!proof &&
 export const proofOnly = (proof: SavedProof | undefined): KnowledgeEvidence | undefined => rests(proof) ? { basis: [], proof } : undefined;
 /** An entry whose evidence is no more than what it was saved on, so its title and text are all there is to it. */
 export const plainEntry = ({ evidence }: Pick<CafeKnowledge, "evidence">) =>
-  !evidence || (!evidence.basis.length && Object.keys(evidence).every(key => key === "basis" || key === "proof"));
+  !evidence || (!evidence.basis.length && Object.keys(evidence).every(key => key === "basis" || key === "proof" || key === "sent"));
 /** Saved knowledge as an employee reads it: what the app saw behind an entry, in words in place of its call IDs. */
 export function withProof<K extends CafeKnowledge>(row: K) {
   if (!row.evidence?.proof && row.author === "owner") return row;
-  const { evidence, ...entry } = row, saved: KnowledgeEvidence = evidence ?? { basis: [] }, { proof, ...others } = saved;
+  const { evidence, ...entry } = row, saved: KnowledgeEvidence = evidence ?? { basis: [] }, { proof, sent: _sent, ...others } = saved;
   const seen = rests(proof) ? { ...(proof.reads.length ? { read: [...new Set(proof.reads.map(read => read.tool))] } : {}),
     ...(proof.messages.length ? { told_by: [...new Set(proof.messages.map(message => message.from))] } : {}) } : undefined;
   return { ...entry, ...(evidence && !plainEntry(row) ? { evidence: others } : {}),

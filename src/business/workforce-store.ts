@@ -117,6 +117,8 @@ export type KnowledgeEvidence = {
   invocation?: string;
   /** App-only: recorded by the app when the entry was saved, never by the employee. */
   proof?: SavedProof;
+  /** App-only: the status the employee sent, when the app kept the entry as proposed because nothing it saw stood behind it. */
+  sent?: "confirmed";
   /** App-only: the later result that took this one's place. */
   replacedBy?: KnowledgeVersion;
   /** App-only: what the employee measured when this decision came due, and the successful reads it names. */
@@ -265,8 +267,10 @@ const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
   value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom ?? null,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null, value.evidence ? JSON.stringify(value.evidence) : null];
 
-/** Whether a stored version is the one being sent again. What the app saw behind it can differ by then: more was read since. */
-const sameEvidence = (sent: string) => `coalesce(evidence - 'proof','{"basis":[]}') = coalesce(${sent}::jsonb - 'proof','{"basis":[]}')`;
+/** Whether a stored version is the one being sent again. What the app saw behind it can differ by then, since more was read,
+ * and so can the status it gave the entry for that. The status the employee sent cannot. */
+const sameEvidence = (status: string, sent: string) => `coalesce(evidence->>'sent',status) = coalesce(${sent}::jsonb->>'sent',${status}::text)
+         and coalesce(evidence - '{proof,sent}'::text[],'{"basis":[]}') = coalesce(${sent}::jsonb - '{proof,sent}'::text[],'{"basis":[]}')`;
 
 // Reporting dates are independent of revision validity and recording time.
 // Accept explicit calendar labels, never infer a locale for numeric dates.
@@ -295,16 +299,18 @@ function calendarLabels(text: string) {
 }
 
 /** Which result an entry is, when it is one responsibility's result for one day: a fact with that responsibility's ID as its
- * only concept, dated that day, as employees save them. What its subject adds, such as an item or a part of the day, makes
- * it another result. */
+ * only concept, dated that day, that names the day it reports. What its subject adds, such as an item or a part of the day,
+ * makes it another result. `measured` is what a measurement measured; a period with another date in it is not that day's. */
 function dayResult(row: CafeKnowledge, labels: Readonly<Record<string, string>>) {
-  const [id] = row.concept_ids, day = new Date(row.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1];
-  const dates = calendarLabels(row.subject);
-  if (row.kind !== "fact" || row.role || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || dates.some(date => date.iso !== day)
-    || Object.keys(row.evidence ?? {}).some(key => !["basis","proof","measurement"].includes(key))) return;
-  const about = dates.reduce((text, date) => text.replace(date.literal, " "), row.subject).toLowerCase().replace(id.toLowerCase(), " ")
-    .replace(labels[id]?.toLowerCase() ?? id.toLowerCase(), " ").match(/[\p{L}\p{N}]+/gu) ?? [];
-  return JSON.stringify([id, day, ...about]);
+  const [id] = row.concept_ids, day = new Date(row.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1], measure = row.evidence?.measurement;
+  const dates = calendarLabels(row.subject), period = calendarLabels(measure?.period ?? ""), named = [...dates, ...period];
+  if (row.kind !== "fact" || row.role || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || !named.length || named.some(date => date.iso !== day)
+    || Object.keys(row.evidence ?? {}).some(key => !["basis","proof","sent","measurement"].includes(key))) return;
+  const plain = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+  const undated = (text: string, found: typeof dates) => found.reduce((rest, date) => rest.replace(date.literal, " "), text);
+  const about = undated(row.subject, dates).toLowerCase().replace(id.toLowerCase(), " ").replace(labels[id]?.toLowerCase() ?? id.toLowerCase(), " ");
+  return { result: JSON.stringify([id, day, plain(about)]), measured: measure && JSON.stringify(
+    [measure.metric, measure.unit, measure.grain, measure.variant ?? "", undated(measure.period, period)].map(plain)) };
 }
 
 /** The words that may widen a search which nothing fully matches. Whatever the search states exactly is a condition,
@@ -1733,7 +1739,7 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
          and ($10::timestamptz is null or effective_from=$10::timestamptz) and effective_until is not distinct from $11::timestamptz
-         and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and ${sameEvidence("$16")}
+         and links=$12::jsonb and kind=$13 and role is not distinct from $15 and ${sameEvidence("$14", "$16")}
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
@@ -1773,7 +1779,7 @@ export class WorkforceStore {
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
        and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
-       and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and ${sameEvidence("$17")}
+       and links=$13::jsonb and kind=$14 and role is not distinct from $16 and ${sameEvidence("$15", "$17")}
        and not exists (select from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
   }
@@ -1781,7 +1787,8 @@ export class WorkforceStore {
 
   /** A day's result that rests on a read takes the place of the employees' earlier ones for the same day, whoever wrote them,
    * so the next reader finds one. The earlier ones stay as history and name what replaced them. Left as they are: what the
-   * owner wrote, a complete measurement when this one is not, and an entry something else still rests on. */
+   * owner wrote, a measurement of something else or one this entry does not measure at all, a complete measurement when this
+   * one is not, and an entry something else still rests on. */
   async replaceDayResult(employee: Employee, record: CafeKnowledge, labels: Readonly<Record<string, string>>, connection: WorkforceConnection) {
     const result = record.evidence?.proof?.reads.length ? dayResult(record, labels) : undefined;
     // With more than one location, two results for one day can both be right.
@@ -1789,9 +1796,12 @@ export class WorkforceStore {
     const found = await this.cafeKnowledge(employee.business_id, {}, connection), rows = Array.isArray(found) ? found : found.knowledge;
     const used = new Set(rows.flatMap(row => row.evidence?.basis.map(ref => ref.id) ?? []));
     const whole = record.evidence!.measurement?.coverage === "complete", saved = new Date(record.recorded_at).getTime();
-    const earlier = rows.filter(row => row.id !== record.id && row.author === "employee" && !row.retired && !used.has(row.id)
-      && new Date(row.recorded_at).getTime() <= saved && dayResult(row, labels) === result
-      && (whole || row.evidence?.measurement?.coverage !== "complete"));
+    const earlier = rows.filter(row => {
+      if (row.id === record.id || row.author !== "employee" || row.retired || used.has(row.id) || new Date(row.recorded_at).getTime() > saved) return false;
+      const other = dayResult(row, labels);
+      return other?.result === result.result && (!other.measured || other.measured === result.measured)
+        && (whole || row.evidence?.measurement?.coverage !== "complete");
+    });
     if (!earlier.length) return;
     await connection.query(
       `insert into aicafe_workforce.cafe_knowledge

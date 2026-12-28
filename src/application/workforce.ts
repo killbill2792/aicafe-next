@@ -6047,9 +6047,12 @@ export class Workforce {
     // Whatever the source, the app records what this work read and was told, and the employee cannot write or change it. An
     // entry with nothing behind it is kept, but not as confirmed. When the work could not be read, its status is left alone.
     const proof = await soFar?.(), proven = proofOnly(proof);
-    if (value.status === "confirmed" && proof && !proven && !basis.length) value.status = "proposed";
-    if (!measurement && !basis.length && !review && !outcome) return proven ? {...value,evidence:proven} : value;
-    const evidence: KnowledgeEvidence = {...proven,basis:[...basis]};
+    // Arithmetic over other entries is not a verified fact. A figure from what this work read is as good as its reads.
+    const unproven = measurement ? !proven?.proof?.reads.length : proof && !proven && !basis.length;
+    const held = !review && !outcome && value.status === "confirmed" && unproven ? {sent:"confirmed" as const} : undefined;
+    if (held) value.status = "proposed";
+    if (!measurement && !basis.length && !review && !outcome) return proven || held ? {...value,evidence:{...held,...proven,basis:[]}} : value;
+    const evidence: KnowledgeEvidence = {...held,...proven,basis:[...basis]};
     if (review) {
       const {aim:_aim,who,due,period,...measure} = review;
       if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
@@ -6066,8 +6069,6 @@ export class Workforce {
     }
     if (measurement) {
       evidence.measurement = measurement;
-      // Arithmetic over other entries is not a verified fact. A figure from what this work read is as good as its reads.
-      if (value.status === "confirmed" && !proven?.proof?.reads.length) value.status = "proposed";
     }
     if (review || outcome) value.status = "proposed";
     return {...value,evidence};

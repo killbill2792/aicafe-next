@@ -37663,7 +37663,7 @@
           "result": "Kept for lessons and menu items, whose named sources are now saved. Not used for everyday saves: proof added afterwards would be a second revision, and every plan that rests on the first one would read as changed."
         }
       ],
-      "ownership": "Application decides what counts as a read and as someone's words (sourceRead, proofSoFar and namedProof in learning.ts) and is the only writer. Business stores it in the existing evidence column (evidence.proof, evidence.replacedBy) and replaces one responsibility's result for one day inside the save's own transaction. OpenAI keeps the items.",
+      "ownership": "Application decides what counts as a read and as someone's words (sourceRead, proofSoFar and namedProof in learning.ts) and is the only writer. Business stores it in the existing evidence column (evidence.proof, evidence.sent, evidence.replacedBy) and replaces one responsibility's result for one day inside the save's own transaction. OpenAI keeps the items.",
       "capabilities": [
         "managed-sessions-and-history",
         "business-auth-data-storage-sync"
@@ -37673,18 +37673,18 @@
       "evidence": [
         {
           "path": "src/application/learning.test.ts",
-          "observation": "One turn with reads from two tills, a mailbox, the café computer and the web records all five. The earlier turn, a failed read, the app's own tools and cards do not count. A colleague's words are told apart from the owner's. An answer saved under the turn that asked is found."
+          "observation": "One turn with reads from two tills, a mailbox, the café computer and the web records all five. The earlier turn, a failed read, the app's own tools and cards do not count. A colleague's words are told apart from the owner's. An answer to an earlier question counts in the turn it starts, and a message left unanswered before a routine does not count for the routine."
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL with a stand-in provider: saves from two tills, a mailbox and the owner's words, nothing behind it, work that could not be read, an exact retry after more was read, a colleague's view, and a day's result replaced by a later one that rests on a read, but not across items, days, partial coverage or an entry something rests on."
+          "observation": "Real PostgreSQL with a stand-in provider: saves from two tills, a mailbox and the owner's words, nothing behind it, work that could not be read, an exact retry after more was read, a colleague's view, and a day's result replaced by a later one that rests on a read, but not across items, days, metrics, periods, partial coverage or an entry something rests on."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "8d6e52bbecc831c15a2c2a0566a4eb74ae0d31404f89699196e090095bee2121",
-          "after": "cd42f33abc571eca1f3cbb3e2b1d208ba69fddc8411e37dfb072a39b577688d3",
+          "after": "fe4320d936d4d808569b72ff0415221fa0f7c0c99376e8fcdd30f371ac7dae4d",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -37716,7 +37716,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "8d6e52bbecc831c15a2c2a0566a4eb74ae0d31404f89699196e090095bee2121",
-          "after": "cd42f33abc571eca1f3cbb3e2b1d208ba69fddc8411e37dfb072a39b577688d3",
+          "after": "fe4320d936d4d808569b72ff0415221fa0f7c0c99376e8fcdd30f371ac7dae4d",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -37732,7 +37732,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "ac035505e7fb8576305adfd25f17888f53718d42224180fb2f191417746d9fcf",
-          "after": "38ced7f56f1ec7fdef7e436ed363b7909bac4fc29214095bfcfb81bb10dc34aa",
+          "after": "197e388f701a57fc7617a90b4b85be7ed3f45acec2f80f32e1d5484e66983e0c",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -37740,7 +37740,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": "732e4facdad1745d5b2b8ad80b253a8ac5b8e1dce792292e097df7ed5bf673a3",
-          "after": "b077fa4c90f4ae1ae85ee058023fcea5719638275b27cb305110f1310ffc3010",
+          "after": "06c0b362a081112ff194dd66ed73723cb27c069f77f25794697f83e1a8507f56",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -37748,7 +37748,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "bc63c27fa95380de81a10e3f8626abe9de309692d59bda4b9d38f222c3ad14f0",
-          "after": "53bf195d07595ba3fab030852c474b1bbc1d621d36daedd9ea37311d4aa48927",
+          "after": "c61b330863d285842e263e82c7ba88eb5dd20bf58cb54a15c31488922de5be9d",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -37756,7 +37756,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "1a0011e898f2e68da081b68d8640a1ef9376bdcbbf21d85c32300e53b992e200",
-          "after": "2d28bf4798fb6128ee82e14e7bd6cbb260f594f5bfad05e6a4a42c568475e749",
+          "after": "5f7330e2871fa9964227a4e6b43d08994022c115729067966a592ed0a7349ef6",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -37764,7 +37764,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "bf32d50a71a3303a5bad495bdfef6277320c9a74ab07b9c549529a53d4bc7569",
-          "after": "d6d19268e9f38bb11cbfecf891ab69132ba26b8d1922e0ef1b1ade704a0769d0",
+          "after": "10120e45052fef1b436ad989f043473f01e5f6126bcfc8229957d2b9f4a6a5c2",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -37804,7 +37804,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "5f9451ca6be17ad93cd3d892da43593f506b3a528c9c3ccd0b9c384eb3571254",
-          "after": "5e73fe100f825ef9f781b6db38b3e61d9392382578341bec4b2f085cdb8502d5",
+          "after": "5546c064d335acf1112edd82e527147a4c8e66d5cc628fc9edeffdabc4f58f32",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -37812,7 +37812,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "08f87de31653cfa0ed90e0ae4498fc70aff37a40a6914fbbc17092d795fbd808",
-          "after": "cb231979870a3ee7c1203ebc6a1079ed25622fba7bd414e8eaf6a65877f5f922",
+          "after": "9d0771632f89a6d8c6f2c0e6f896684546dae4dfc8ff35f56144a91d3efead93",
           "locations": [
             "src/business/workforce-store.ts"
           ]

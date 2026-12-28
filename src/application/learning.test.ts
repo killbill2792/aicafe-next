@@ -107,9 +107,10 @@ describe("what stands behind a save", () => {
     // A colleague's or staff member's words are told apart from the owner's. A routine starts without words.
     expect(await sofar(says("peer", "user", colleaguePrefix + "{\"message\":\"18 cups\"}"))).toEqual([[], ["team"]]);
     expect(await sofar(says("old", "user", "Thanks"), says("old", "assistant", "Done."), says("run", "assistant", "Nothing needed."))).toEqual([[], []]);
-    // The answer to a question can be saved under the turn that asked it.
-    const answered = item({ type: "function_call_output", turn_id: "asked", call_id: "q", output: JSON.stringify({ answers: { one: { question: "Closed Mondays?", chosen: ["Yes"], text: null } } }) });
+    // The answer to an earlier question is saved in the turn it starts. An unanswered message before a routine is not the routine's.
+    const answered = item({ type: "function_call_output", turn_id: "next", call_id: "q", output: JSON.stringify({ answers: { one: { question: "Closed Mondays?", chosen: ["Yes"], text: null } } }) });
     expect(await sofar(says("asked", "user", "Set up"), answered, reads("next", "calendar", "Free"))).toEqual([["calendar"], ["owner"]]);
+    expect(await sofar(says("stopped", "user", "Are we closed on Mondays?"), reads("routine", "calendar", "Free"))).toEqual([["calendar"], []]);
     expect(await sofar(says("start", "user", standingHandover))).toEqual([[], []]);
   });
 

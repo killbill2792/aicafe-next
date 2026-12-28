@@ -5571,6 +5571,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       now(0, entry("run", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Working" }] }));
       expect(await knowledge[0].remember(guess, fact({ subject: "A guess", measurement }))).toMatchObject({ status: "proposed", proof: "none recorded" });
       expect(await knowledge[1].discover({ subject: "A guess" })).toMatchObject([{ status: "proposed", proof: "none recorded" }]);
+      // Sent again once something was read, it is the same entry. Sent with another status, it is not.
+      now(0, read("run", "toast_orders_v2_ordersbulk"));
+      expect(await knowledge[0].remember(guess, fact({ subject: "A guess", measurement }))).toMatchObject({ revision: 1, status: "proposed", proof: "none recorded" });
+      await expect(knowledge[0].remember(guess, fact({ subject: "A guess", measurement, status: "proposed" }))).rejects.toThrow("already belongs");
+      expect(await knowledge[0].revise(guess, 1, fact({ subject: "A guess", measurement }))).toMatchObject({ revision: 2, status: "confirmed" });
+      now(0, entry("later", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Working" }] }));
+      expect(await knowledge[0].revise(guess, 1, fact({ subject: "A guess", measurement }))).toMatchObject({ revision: 2, status: "confirmed" });
       unread = true;
       expect(await knowledge[0].remember(unknown, fact({ subject: "Unread work" }))).toMatchObject({ status: "confirmed", proof: "none recorded" });
       unread = false;
@@ -5589,9 +5596,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await knowledge[1].remember(later, daily("Daily sales — January 5, 2026", { lesson: "Net sales 210" }));
       for (const id of [early, plain]) expect(await saved(id)).toMatchObject({ revision: 2, retired: true, author_id: people[1], evidence: { replacedBy: { id: later, revision: 1 } } });
       for (const id of [item, other, later]) expect(await saved(id)).toMatchObject({ revision: 1, retired: false });
+      // Two measurements for one day are one result only when they measure the same thing over the same time.
+      const eleventh = { ...measurement, period: "2026-01-11" }, on = { effectiveFrom: "2026-01-11" };
+      const [net, gross, morning, undated, rough, again] = Array.from({ length: 6 }, () => randomUUID());
+      await knowledge[1].remember(net, daily("Daily sales 2026-01-11", { ...on, measurement: eleventh }));
+      await knowledge[1].remember(gross, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, metric: "Gross sales" } }));
+      await knowledge[1].remember(morning, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, period: "2026-01-11 until noon" } }));
+      await knowledge[1].remember(rough, daily("Daily sales 2026-01-11", { ...on, lesson: "About 200" }));
+      // A title and a start date alone do not say which day was measured.
+      await knowledge[1].remember(undated, daily("Daily sales", on));
+      for (const id of [net, gross, morning, rough, undated]) expect(await saved(id)).toMatchObject({ retired: false });
+      await knowledge[1].remember(again, daily("Daily sales — January 11, 2026", { ...on, measurement: { ...eleventh, amount: 215, period: "January 11, 2026" } }));
+      for (const id of [net, rough]) expect(await saved(id)).toMatchObject({ retired: true, evidence: { replacedBy: { id: again } } });
+      for (const id of [gross, morning, undated, again]) expect(await saved(id)).toMatchObject({ retired: false });
       // A complete measurement stays when a later figure covers only part of the day, and so does a result a plan rests on.
-      await knowledge[1].remember(complete, daily("Daily sales 2026-01-07", { effectiveFrom: "2026-01-07", measurement }));
-      await knowledge[1].remember(partial, daily("Daily sales 2026-01-07", { effectiveFrom: "2026-01-07", measurement: { ...measurement, coverage: "partial" } }));
+      await knowledge[1].remember(complete, daily("Daily sales 2026-01-07", { effectiveFrom: "2026-01-07", measurement: { ...measurement, period: "2026-01-07" } }));
+      await knowledge[1].remember(partial, daily("Daily sales 2026-01-07", { effectiveFrom: "2026-01-07", measurement: { ...measurement, period: "2026-01-07", coverage: "partial" } }));
       expect(await saved(complete)).toMatchObject({ retired: false });
       await knowledge[1].remember(basis, daily("Daily sales 2026-01-08", { effectiveFrom: "2026-01-08" }));
       await knowledge[1].remember(cited, fact({ subject: "Trial", kind: "decision", basis: [{ id: basis, revision: 1 }] }));
