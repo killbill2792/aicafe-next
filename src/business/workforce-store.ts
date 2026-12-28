@@ -84,8 +84,12 @@ export type KnowledgeReference = { system: string; scope: string; kind: string; 
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
 export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
+/** A completed call that brought something from outside the app, for any connected service, the café computer or the web. */
+export type SourceRead = { call: string; tool: string };
 export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
-  session: string; reads: { call: string; tool: string }[] };
+  session: string; reads: SourceRead[] };
+/** What the app itself saw an entry was saved on: the reads made and the words received in that work. */
+export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team" }[] };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -111,6 +115,10 @@ export type KnowledgeEvidence = {
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
   invocation?: string;
+  /** App-only: recorded by the app when the entry was saved, never by the employee. */
+  proof?: SavedProof;
+  /** App-only: the later result that took this one's place. */
+  replacedBy?: KnowledgeVersion;
   /** App-only: what the employee measured when this decision came due, and the successful reads it names. */
   check?: DecisionCheck;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
@@ -257,6 +265,9 @@ const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
   value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom ?? null,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null, value.evidence ? JSON.stringify(value.evidence) : null];
 
+/** Whether a stored version is the one being sent again. What the app saw behind it can differ by then: more was read since. */
+const sameEvidence = (sent: string) => `coalesce(evidence - 'proof','{"basis":[]}') = coalesce(${sent}::jsonb - 'proof','{"basis":[]}')`;
+
 // Reporting dates are independent of revision validity and recording time.
 // Accept explicit calendar labels, never infer a locale for numeric dates.
 const months = Array.from({ length: 12 }, (_, i) => {
@@ -281,6 +292,19 @@ function calendarLabels(text: string) {
     if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return [];
     return [{ literal: match[0], iso, day, month, year }];
   });
+}
+
+/** Which result an entry is, when it is one responsibility's result for one day: a fact with that responsibility's ID as its
+ * only concept, dated that day, as employees save them. What its subject adds, such as an item or a part of the day, makes
+ * it another result. */
+function dayResult(row: CafeKnowledge, labels: Readonly<Record<string, string>>) {
+  const [id] = row.concept_ids, day = new Date(row.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1];
+  const dates = calendarLabels(row.subject);
+  if (row.kind !== "fact" || row.role || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || dates.some(date => date.iso !== day)
+    || Object.keys(row.evidence ?? {}).some(key => !["basis","proof","measurement"].includes(key))) return;
+  const about = dates.reduce((text, date) => text.replace(date.literal, " "), row.subject).toLowerCase().replace(id.toLowerCase(), " ")
+    .replace(labels[id]?.toLowerCase() ?? id.toLowerCase(), " ").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return JSON.stringify([id, day, ...about]);
 }
 
 /** The words that may widen a search which nothing fully matches. Whatever the search states exactly is a condition,
@@ -1709,7 +1733,7 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
          and ($10::timestamptz is null or effective_from=$10::timestamptz) and effective_until is not distinct from $11::timestamptz
-         and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and evidence is not distinct from $16::jsonb
+         and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and ${sameEvidence("$16")}
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
@@ -1749,11 +1773,37 @@ export class WorkforceStore {
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
        and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
-       and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and evidence=$17::jsonb
+       and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and ${sameEvidence("$17")}
        and not exists (select from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
   }
 
+
+  /** A day's result that rests on a read takes the place of the employees' earlier ones for the same day, whoever wrote them,
+   * so the next reader finds one. The earlier ones stay as history and name what replaced them. Left as they are: what the
+   * owner wrote, a complete measurement when this one is not, and an entry something else still rests on. */
+  async replaceDayResult(employee: Employee, record: CafeKnowledge, labels: Readonly<Record<string, string>>, connection: WorkforceConnection) {
+    const result = record.evidence?.proof?.reads.length ? dayResult(record, labels) : undefined;
+    // With more than one location, two results for one day can both be right.
+    if (!result || ((await this.cafeProfile(employee.business_id, connection))?.locations.length ?? 0) > 1) return;
+    const found = await this.cafeKnowledge(employee.business_id, {}, connection), rows = Array.isArray(found) ? found : found.knowledge;
+    const used = new Set(rows.flatMap(row => row.evidence?.basis.map(ref => ref.id) ?? []));
+    const whole = record.evidence!.measurement?.coverage === "complete", saved = new Date(record.recorded_at).getTime();
+    const earlier = rows.filter(row => row.id !== record.id && row.author === "employee" && !row.retired && !used.has(row.id)
+      && new Date(row.recorded_at).getTime() <= saved && dayResult(row, labels) === result
+      && (whole || row.evidence?.measurement?.coverage !== "complete"));
+    if (!earlier.length) return;
+    await connection.query(
+      `insert into aicafe_workforce.cafe_knowledge
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links,kind,status,role,evidence)
+       select business_id,id,revision+1,contributor_id,contributor_kind,$2,'employee',subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,
+         coalesce(evidence,'{"basis":[]}') || jsonb_build_object('replacedBy',$5::jsonb)
+       from aicafe_workforce.cafe_knowledge k join unnest($3::uuid[],$4::integer[]) as old(old_id,old_revision) on k.id=old_id and k.revision=old_revision
+       where business_id=$1 and not retired and author='employee'
+         and not exists (select from aicafe_workforce.cafe_knowledge newer where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)
+       on conflict (business_id,id,revision) do nothing`,
+      [employee.business_id, employee.id, earlier.map(row => row.id), earlier.map(row => row.revision), JSON.stringify({ id: record.id, revision: record.revision })]);
+  }
 
   /** A staff member's café and the owner their messages are delegated to (supabase/migrations/20261214000000_staff_screen.sql). */
   async staffDelegate(userId: string, connection: Pool | PoolClient = this.pool) {

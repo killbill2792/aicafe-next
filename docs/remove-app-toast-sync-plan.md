@@ -48,7 +48,7 @@ café. These findings are about what the code does, not about usage.
   branches in `decision-review.ts` and `follow-up.ts`.
 - What the user can see go with it: the Work "closed figures" list and its Compare action, the Toast-quantity stock,
   supply and margin forms in `follow-up.ts`, and the learned-review loop (`repeatedReviews`) that only ever ran on
-  Toast evidence (no production row carried it). No vendor-neutral replacement is built here. Reviews now compare the
+  Toast evidence (no production row carried it). No vendor-neutral replacement is built here (added on 2026-12-28 for every source: phase 7 of the [intelligence layer plan](intelligence-layer-plan.md)). Reviews now compare the
   owner's reported measurement for the same metric, unit and period.
 - `application/observed-results.ts` becomes `application/mcp-calls.ts`: only the generic MCP failure/recovery tracker
   that feeds the owner "Source check" handoff is kept. It reads no provider data.
