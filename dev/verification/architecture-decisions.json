@@ -37920,17 +37920,33 @@
           ]
         },
         {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "aeb2a1988ff367ac3de938cf2e93c5731681c373addbcee1232a0bd1e89e614b",
+          "after": "dbfbf5b0e34465df70fa9c77a1f42604b61ff1dc1d6dd63304ba88d255934406",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
           "before": "c61b330863d285842e263e82c7ba88eb5dd20bf58cb54a15c31488922de5be9d",
-          "after": "7d69575cfffe9ec47e07a74c9462dfaa430a5308186703170ba0464d7ecd7e35",
+          "after": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
           "locations": [
             "src/application/workforce.ts"
           ]
         },
         {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "ad0be296bd51c183b8adc0ff4e2d57b83386fb3ddac4e2cfafddcdd9b8e586fc",
+          "after": "ab362ebfec3a7baeb8a1b0ebf2cdf30be09d9c0c4b8f2e05effb5c80d8f3695c",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "a8cc10254e87e241ed6ad110ac1a4590fea20becf894866370fd13c2b9d36c01",
-          "after": "ccb46d3e6df47912d15162f3a5f2c29293d5bf6eb1730910f4b06c2ff6578bc7",
+          "after": "c75988d89b6591bf7acfa5a3fb96c995ab109ee6fca5b5cc6f1c38392ea423d2",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -37938,7 +37954,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "452d4409fde753ba1d5215c608a7fbbc51bf520eeb72c7186b82263300e72485",
-          "after": "5e110d0584c9a85ca36a26c7a684c6cf2738b457f224b7ec915b285e1d77d719",
+          "after": "973872786b03e4e5598cace861ba383f1427529a89e6eac353a3b1b4d885720c",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -37968,9 +37984,17 @@
           ]
         },
         {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "650042ab77361213a8f452ef58af24dc87c1de343328ec796767e811bb94701a",
+          "after": "60b2bfb003812788072a3e4904008c56c87d93626eb716930231c5aec98bcf76",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "88b2354de5fcde69767cea336ba4549d21cfc4a271062ab9e06220bc718621b9",
-          "after": "eae6c4312fee08bc66c251645f8c71df2e3736e9ce4c8a034ff94355942135e3",
+          "after": "9d9326b5ff5bccf47ed1a0687e625bc8d6a721caa516b09fda84be62d28af617",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -37978,7 +38002,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "9d0771632f89a6d8c6f2c0e6f896684546dae4dfc8ff35f56144a91d3efead93",
-          "after": "05da41617cef25b4660d64d518021030b42419a998ec5cf7d882252900a03975",
+          "after": "518d2536fa73bf8e27ff41e10b787e19fd34c25a0965e528318044fb4085faf7",
           "locations": [
             "src/business/workforce-store.ts"
           ]

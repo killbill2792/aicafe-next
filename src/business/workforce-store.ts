@@ -1784,7 +1784,7 @@ export class WorkforceStore {
     // replacement is still the latest revision from the original contributor.
     return (await connection.query<CafeKnowledge>(
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
-       where business_id=$1 and id=$2 and revision=$5::int+1 and not retired
+       where business_id=$1 and id=$2 and (revision=$5::int+1 or ${onlyProof("k", "($5::int+1)")}) and not retired
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
        and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz

@@ -38,7 +38,7 @@ export type ReviewEntry = {
   goal?: {target:number; unit:string};
   /** Who carries it out. */
   who?: {name:string; kind?:"employee"|"owner"|"staff"};
-  /** The revision an open question may still name: the app has since added only the measure. */
+  /** The revision an open question may still name: the app has since added only the measure or what stood behind it. */
   of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];

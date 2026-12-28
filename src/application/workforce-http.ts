@@ -221,7 +221,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named},connection) : [];
           for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
             if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
-              plans.push({id:row.id,revision:row.revision,employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
+              plans.push({id:row.id,revision:row.revision,...(row.evidence?.proof?.of ? {of:row.evidence.proof.of} : {}),employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
                 doing:row.lesson,next:"Set a goal for it, check it and tell you how it went",due:"",state:"Needs your yes",actions:[],deliveries:[],adoption:"unknown"});
           }
           for (const decision of records) {

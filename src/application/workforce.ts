@@ -3493,7 +3493,7 @@ export class Workforce {
       const { row, zone } = await this.withEmployeeRead(owner, employee.id, async (current, connection) =>
         ({ row: (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), zone: await this.zoneOf(owner, connection) }));
       const review = row?.evidence?.review;
-      if (!row || !review || row.revision !== plan.revision) continue;
+      if (!row || !review || !sameVersion(row, plan)) continue;
       try {
         let value: CafeKnowledgeInput | undefined;
         if (now === "change") {
@@ -3642,7 +3642,7 @@ export class Workforce {
       // The entries still as they were shown, under today's access rules.
       const found = form.shared.length ? await this.store.cafeKnowledge(owner.businessId, { ids: form.shared.map(entry => entry.id), asOf: latestRevision }, connection, employee) : [];
       const rows = Array.isArray(found) ? found : found.knowledge;
-      const same = form.shared.map(entry => rows.find(row => row.id === entry.id && row.revision === entry.revision));
+      const same = form.shared.map(entry => rows.find(row => sameVersion(row, entry)));
       const replaced = new Set<number>();
       for (const [i, lesson] of answer.team.entries()) {
         // What the team already knows is not written down again, whoever wrote it.
