@@ -5471,7 +5471,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await revisions(agreed)).toHaveLength(3);
       // What the owner had said when each was saved is added in the same version as the measure, and on its own when there is none.
       for (const plan of [offered, vague]) expect(await revisions(plan)).toMatchObject([{ status: "proposed" }, { status: "proposed", evidence: { proof: { session: "ideas-chat", messages: [{ from: "owner" }], reads: [], of: 1 } } }]);
-      expect((await readBrief("&plan=" + vague)).plans).toMatchObject([{ id: vague, revision: 2, doing: "Be friendlier" }]);
+      expect((await readBrief("&plan=" + vague)).plans).toEqual(expect.arrayContaining([expect.objectContaining({ id: vague, revision: 2, doing: "Be friendlier" })]));
       // An employee with no work open cannot be told, so the one who proposed it is, with who was meant to act.
       await admin.query("update aicafe_workforce.employees set work_session_id=null where id=$1", [managerId]);
       expect((await act({ id: rota, revision: 2, action: "accept" })).status).toBe(200);

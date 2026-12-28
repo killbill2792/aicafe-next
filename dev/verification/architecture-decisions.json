@@ -37930,7 +37930,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "a8cc10254e87e241ed6ad110ac1a4590fea20becf894866370fd13c2b9d36c01",
-          "after": "6f8bfe1ba59cc13ea22c3f89a7f0ef980d32134fadfa91814f0c88316f39d9f9",
+          "after": "ccb46d3e6df47912d15162f3a5f2c29293d5bf6eb1730910f4b06c2ff6578bc7",
           "locations": [
             "src/business/business-records.test.ts"
           ]
