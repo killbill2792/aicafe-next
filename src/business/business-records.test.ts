@@ -5598,14 +5598,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       for (const id of [item, other, later]) expect(await saved(id)).toMatchObject({ revision: 1, retired: false });
       // Two measurements for one day are one result only when they measure the same thing over the same time.
       const eleventh = { ...measurement, period: "2026-01-11" }, on = { effectiveFrom: "2026-01-11" };
-      const [net, gross, morning, undated, rough, again] = Array.from({ length: 6 }, () => randomUUID());
+      const [net, gross, morning, share, undated, rough, again] = Array.from({ length: 7 }, () => randomUUID());
       await knowledge[1].remember(net, daily("Daily sales 2026-01-11", { ...on, measurement: eleventh }));
       await knowledge[1].remember(gross, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, metric: "Gross sales" } }));
       await knowledge[1].remember(morning, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, period: "2026-01-11 until noon" } }));
+      for (const [id, unit] of [[randomUUID(), "$"], [share, "%"]]) await knowledge[1].remember(id, daily("Daily sales 2026-01-11", { ...on, measurement: { ...eleventh, metric: "Change", unit } }));
+      expect((await admin.query("select 1 from aicafe_workforce.cafe_knowledge where business_id=$1 and retired and evidence->'measurement'->>'unit'='$'", [businessId])).rowCount).toBe(0);
       await knowledge[1].remember(rough, daily("Daily sales 2026-01-11", { ...on, lesson: "About 200" }));
       // A title and a start date alone do not say which day was measured.
       await knowledge[1].remember(undated, daily("Daily sales", on));
-      for (const id of [net, gross, morning, rough, undated]) expect(await saved(id)).toMatchObject({ retired: false });
+      for (const id of [net, gross, morning, share, rough, undated]) expect(await saved(id)).toMatchObject({ retired: false });
       // Nor does one the employee found wrong, or is not sure of, take the place of a confirmed one.
       for (const status of ["contradicted", "proposed"] as const) await knowledge[1].remember(randomUUID(), daily("Daily sales 2026-01-11", { ...on, status, measurement: eleventh }));
       expect(await saved(net)).toMatchObject({ retired: false });

@@ -306,10 +306,11 @@ function dayResult(row: CafeKnowledge, labels: Readonly<Record<string, string>>)
   const dates = calendarLabels(row.subject), period = calendarLabels(measure?.period ?? ""), named = [...dates, ...period];
   if (row.kind !== "fact" || row.status === "contradicted" || row.role || row.effective_until || row.concept_ids.length !== 1 || !id.startsWith("AICAFE:") || !day || !named.length || named.some(date => date.iso !== day)
     || Object.keys(row.evidence ?? {}).some(key => !["basis","proof","sent","measurement"].includes(key))) return;
-  const plain = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+  // Only case, spacing and, in a title, the marks between its parts are style. A symbol such as $ or % is part of what was measured.
+  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
   const undated = (text: string, found: typeof dates) => found.reduce((rest, date) => rest.replace(date.literal, " "), text);
   const about = undated(row.subject, dates).toLowerCase().replace(id.toLowerCase(), " ").replace(labels[id]?.toLowerCase() ?? id.toLowerCase(), " ");
-  return { result: JSON.stringify([id, day, plain(about)]), measured: measure && JSON.stringify(
+  return { result: JSON.stringify([id, day, plain(about.replace(/[-–—:;,.()|·]+/g, " "))]), measured: measure && JSON.stringify(
     [measure.metric, measure.unit, measure.grain, measure.variant ?? "", undated(measure.period, period)].map(plain)) };
 }
 
