@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { colleagueReads } from "../application/conversation-contract";
+import { colleagueReads, planPrefix, planReply } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import { keepSending, postNativeToolResult } from "./managed-conversation-adapter";
 import {
@@ -267,6 +267,23 @@ it("round-trips composer quotes, images and text files through native input", ()
     attachments: [{ type: "image", content: [{ image: "data:image/png;base64,AA" }] }, { type: "document", name: "stock & counts.csv" }],
     metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday." } } },
   });
+});
+
+it("shows the owner their own words about a plan, not what the app wrote around them for the employee", () => {
+  const plan = "Sundays are slow.\nOffer half-price samosas on Sunday.", decision = { id: "p1", revision: 2 };
+  const shown = (text: string) => {
+    const [message] = toAssistantMessages({ ...initial, kind: "work", items: [{ id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text }] }] });
+    return [message.content, message.metadata?.custom?.quote];
+  };
+  // The shapes saved conversations already hold.
+  expect(shown(planReply + plan + "\n" + JSON.stringify({ decision, ownerWords: "try Tuesday\nnot \"Sunday\"" })))
+    .toEqual([[{ type: "text", text: "try Tuesday\nnot \"Sunday\"" }], { text: plan, messageId: "" }]);
+  const approved = (more: object) => planPrefix + plan + "\n" + JSON.stringify({ decision, measure: { metric: "samosas" }, ...more, appDoes: [] });
+  expect(shown(approved({ ownerNote: "Small ones only" }))).toEqual([[{ type: "text", text: "Small ones only" }], { text: plan, messageId: "" }]);
+  expect(shown(approved({}))).toEqual([[{ type: "text", text: "Approved" }], { text: plan, messageId: "" }]);
+  // Anything else stays as it was written, whatever it starts with.
+  for (const text of ["try Tuesday", planReply + "Can it be smaller?", planPrefix + plan, planReply + plan + "\n{}", 'Why does it say {"decision":1}?'])
+    expect(shown(text)).toEqual([[{ type: "text", text }], undefined]);
 });
 
 it("reads standard SSE frames across chunk boundaries", async () => {

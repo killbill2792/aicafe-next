@@ -1,12 +1,12 @@
 {
-  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again",
+  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again. What the owner writes on a plan shows in the chat as their own words, and what only the database itself runs is closed to everyone outside",
   "base": "9e1e21d2d6f615e7fc75d5770bb04d80cf47026d",
   "prior": "01be2595ecc373584c32e60b66c6c27da676f27d",
-  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job.",
-  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost.",
-  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed. A café that has connected nothing is still told what it can connect and who does it. A plan's check keeps its rule, and what is left of a refused job is never done twice.",
-  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card. The profile no longer offers to connect a service whose check failed.",
-  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none.",
+  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job. The chat drew the whole message the app sends an employee about a plan, though only part of it is the owner's. Nine trigger functions and one view of the older app kept the access Supabase gives to everything new.",
+  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost. An owner who wrote two words on a plan saw them inside a line of code. Supabase's security check of December 29 had one critical entry and nine functions open without signing in.",
+  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed. A café that has connected nothing is still told what it can connect and who does it. A plan's check keeps its rule, and what is left of a refused job is never done twice. An employee still receives the whole message about a plan. Triggers still fire, and who may read which table does not change.",
+  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card. The profile no longer offers to connect a service whose check failed. The older app's view of staged clock times is no longer open to signed-in people, since no app reads it.",
+  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none. Supabase's security check after the migration, which should have no critical entry.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -27,14 +27,12 @@
       ]
     },
     "connector": {
-      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean. A read from any connected service is named under the answer, and one that failed is not. A service whose check failed says so, and only one known not to be connected points to the owner.",
+      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean. A read from any connected service is named under the answer, and one that failed is not. A service whose check failed says so, and only one known not to be connected points to the owner. The database's own functions cannot be called from outside, and its triggers still fire.",
       "negative": "src/application/workforce-reliability.test.ts::says a service could not be reached instead of offering to connect it, and points to the owner only for one known not to be connected",
       "positive": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client tells a fault in AI Cafe's own database from an answer by Toast",
       "postgres": [
-        "src/application/learning.test.ts::names where an answer's reads came from, for every connected service, and nothing for a step that brought nothing",
-        "src/integration/business-mcp.test.ts::keeps each of the app's own forms small enough that the model still reads what its fields mean",
-        "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization closes what only the database itself runs to everyone outside, and its triggers still fire"
       ]
     },
     "owner": {
@@ -48,12 +46,7 @@
     "routines": {
       "expected": "What comes back stays under Regular work and Routines. A follow-up scheduled once is a chore that opens where it can be paused or removed. An employee's own one-time job that the AI service refused runs again after its next finished work, once, and only when its run left nothing behind.",
       "negative": "src/application/workforce-reliability.test.ts::never repeats an own job that may have done something, that somebody stopped, or that was set again",
-      "positive": "src/application/workforce-reliability.test.ts::runs an employee's own one-time job again when the AI service refused it, once, in the next day's work",
-      "postgres": [
-        "src/application/workforce-reliability.test.ts::still finds a refused job after days in which the service refused all work",
-        "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
-        "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved"
-      ]
+      "positive": "src/application/workforce-reliability.test.ts::runs an employee's own one-time job again when the AI service refused it, once, in the next day's work"
     },
     "existing-records": {
       "expected": "Decisions saved before this that were never offered do not become cards. Those changed in the last week are listed as chores. An answer saved with a source card opens without its box and keeps its version when it is changed.",
@@ -63,12 +56,16 @@
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
-    "conversation": {
-      "expected": "A question in a chat that names a saved idea still shows it, and the idea still gets its goal when that work ends. An answer has one line with what its own turn read, never while it is being written.",
+    "unmapped": {
+      "expected": "The design guide lists the source line among the parts of an answer. A quote of the owner's own still shows as before.",
       "negative": "src/presentation/managed-conversation-adapter.test.ts::names under an answer what its own turn read, and nothing under one that read nothing",
-      "positive": "src/presentation/tool-labels.test.ts::says where an answer comes from in one line, once for each service and never by an internal name",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::round-trips composer quotes, images and text files through native input"
+    },
+    "conversation": {
+      "expected": "A question in a chat that names a saved idea still shows it, and the idea still gets its goal when that work ends. An answer has one line with what its own turn read, never while it is being written. What the owner wrote on a plan shows as their words over the plan they are about, also in conversations saved before.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows the owner their own words about a plan, not what the app wrote around them for the employee",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::names under an answer what its own turn read, and nothing under one that read nothing",
       "postgres": [
-        "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
@@ -80,10 +77,7 @@
     "recovery": {
       "expected": "A one-time job that the AI service refused is found again after days without any finished work. One that may have acted, was stopped, was set again or is more than a week late is not repeated.",
       "negative": "src/application/workforce-reliability.test.ts::never repeats an own job that may have done something, that somebody stopped, or that was set again",
-      "positive": "src/application/workforce-reliability.test.ts::still finds a refused job after days in which the service refused all work",
-      "postgres": [
-        "src/application/workforce-reliability.test.ts::runs an employee's own one-time job again when the AI service refused it, once, in the next day's work"
-      ]
+      "positive": "src/application/workforce-reliability.test.ts::still finds a refused job after days in which the service refused all work"
     },
     "coworker": {
       "unaffected": "Colleague messages are sent, held and answered as before. No message is read to decide what is a chore."

@@ -38068,7 +38068,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "392c78029627bc9b1dbb5ad3c4afd33f664e5039f85f2e77e65f59bc11fc1d69",
+          "after": "ab150d51bd162aa39b6dfab44eb214a8493fc97b765d2e3dabbf5d2993f9c408",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38084,7 +38084,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "02ba55e238bbde016e17b0f4e26ae3114a5772bf675616acab3d75551b9981d4",
+          "after": "0b2d62a0d380afd4347273a71d39059b1fcd03e8cbaa8fab7a3421de6e19014c",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38092,7 +38092,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
-          "after": "7ab07566188925157bb1821e5098dcbee07848857dc9ebab3affb8f96bb8174f",
+          "after": "16db914a0a86e413601a5e444636e1ff108afeb0042ecff4a89b3b38729d803e",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -38156,7 +38156,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "c75988d89b6591bf7acfa5a3fb96c995ab109ee6fca5b5cc6f1c38392ea423d2",
-          "after": "d93a2b885d291b96045aa464855cc54ef1d4c8797791ac684301b89ce91c8c18",
+          "after": "5c19d4d04c84c1f313a93ba8a5abab23f216933d42883ba2767d83dead604247",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -38212,7 +38212,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "a2cb5ac9d41847dcd0874da70f2d2a7074fd180374970ff1539eb370549ee3d0",
-          "after": "bcf57993108f410699be3139fcb349612ac43aeb3bcdbdcc41f1330cfb21816c",
+          "after": "30de9ce7e56ff9a4332826dd0a0e68ae536e4313931f58235d40a489249e3354",
           "locations": [
             "src/presentation/managed-conversation-adapter.test.ts"
           ]
@@ -38341,7 +38341,7 @@
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
           "before": "0bd898b8b4c0378629920ef5c3a961fef9091c08d6ea2dae3595a5e193061bb0",
-          "after": "d132af36ff1652aec448fbf83a51bc447fda6f9d8a8ee8d6b2dc513ad5ebc312",
+          "after": "b6aeb2aeaaa79147fdb64d249cf4bfc4d56891dd6ac53f4c294595c402680337",
           "locations": [
             "src/presentation/assistant-ui/elements/coworker-card.tsx",
             "src/presentation/assistant-ui/elements/thread.aui.tsx",
@@ -38504,6 +38504,10 @@
           "observation": "The line belongs to the last answer of the turn that read, also when a helper read it, and not to one still being written, stopped or without an answer."
         },
         {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The same reading of saved items shows the owner their own words on a plan, over the plan as a quote, and not the message the app wrote around them for the employee. Assistant UI's own quote is used."
+        },
+        {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "In the running app an answer ends in one line of plain text, and a source card saved earlier has no box."
         }
@@ -38520,7 +38524,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "067514edcaa43de60a87930848205a7403774f3942ad814fe18a5b7b0362fd5d",
-          "after": "b71a255ca453330edd0b56da703c4dd9f0ad9c9109aac32561149b0091eacf5b",
+          "after": "7e23398c61985fa857121ecb449f4abf7cc8b24bf148bfeeaac1aebb74450623",
           "locations": [
             "src/application/conversation-contract.ts"
           ]
@@ -38576,7 +38580,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "18ec25e04cbfcccbe0ab530e73b9dab1c05a49f1c3b4c2dc585ccfa652e97d1b",
-          "after": "d3cd70b4a9b3ecae198eb3133972052058c1d6c4ddfc3abf8d6d6324021570c5",
+          "after": "4f26afab63c757874215a956191d43eab5811dfddb5434cc3d269d0fde76ff3e",
           "locations": [
             "src/presentation/managed-conversation-adapter.ts"
           ]
@@ -38600,7 +38604,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "d55b821ba3144ff8a92a227dc2cf27ebc62e2d25b65c6fe22a20904a9dbc891b",
-          "after": "41694e67ced4ecdf6ef482eabadc1bc1ee16b0b6b25ab4afab1b7949ae21b2cc",
+          "after": "395f58fcb4bd098971abc2a46d0de0a5b7834990af67620c26efdbd0bb752f74",
           "locations": [
             "src/application/conversation-contract.ts"
           ]
@@ -38712,7 +38716,7 @@
       "capabilities": [
         "managed-scheduling-and-recovery"
       ],
-      "replacementImpact": "Extended, not duplicated: the same trigger, lock, authority, receipt and lookup as for a plan's check. A replaced job keeps its marks, so its employee can still stop it. After finished work the app makes about five more provider reads for the employee. No scheduler, table, tool or instruction to employees.",
+      "replacementImpact": "Extended, not duplicated: the same trigger, lock, authority, receipt and lookup as for a plan's check. A replaced job keeps its marks, so its employee can still stop it. After finished work the app makes about five more provider reads, only for an employee with a job beside the daily one. No scheduler, table, tool or instruction to employees.",
       "authorization": "Owner requests in the project chat, Dec 29, 2026: a run that was not successful because the usage limit was reached should run again, and their yes to add it.",
       "evidence": [
         {
@@ -38747,6 +38751,63 @@
           "after": "98cec5952af8d738a5b175b61d3c3596797f0aec14feb71168f8ee7ecdef852d",
           "locations": [
             "src/ai/managed-agents.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "close-internal-database-doors-20261229",
+      "title": "What only the database itself or the server uses is closed to everyone outside",
+      "owner": "business",
+      "necessity": "Supabase's security check of December 29 lists one view of the older app that reads clock times and wages with its creator's rights, nine trigger functions anyone could call, and three functions without a fixed search path. Supabase gives these rights to everything new in the public schema.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL grants, security_invoker views and a function's own search_path",
+          "reference": "https://www.postgresql.org/docs/current/sql-createview.html",
+          "result": "Used, with nothing added. The right to run a trigger function is checked when the trigger is created and not when it fires."
+        },
+        {
+          "name": "Supabase database advisors",
+          "reference": "https://supabase.com/docs/guides/database/database-advisors",
+          "result": "Used to find these and to check again after the migration. Its remaining entry, is_member, is kept on purpose: 77 access rules call it as the person asking."
+        },
+        {
+          "name": "Dropping what no trigger uses",
+          "reference": "https://www.postgresql.org/docs/current/sql-dropfunction.html",
+          "result": "Not done. Four of the nine have no trigger left. Closing them is enough and can be undone with one grant."
+        }
+      ],
+      "ownership": "One migration changes rights only. No data, table, rule about who may read what, or application code changes.",
+      "capabilities": [
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "A signed-in person can no longer read toast_staged_labor_evidence, which no application code in either repository reads. The server keeps its own access.",
+      "authorization": "Owner request in the project chat, Dec 29, 2026, for the database cleanup. Applying it to the live database waits for the merge and the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL, in the shape of the live objects: after the migration, applied twice, visitors and signed-in people can neither call the trigger function nor read the view, the server can read it, membership is as before, and a signed-in person's insert still fires the trigger."
+        },
+        {
+          "path": "supabase/migrations/20270102000000_close_internal_database_doors.sql",
+          "observation": "Names each object and passes over one that is not there."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20270102000000_close_internal_database_doors.sql",
+          "before": null,
+          "after": "e9305f477488759440f434d687bfdf3f3d830748c7fc8ece0a2b339bcbe354cf",
+          "locations": [
+            "supabase/migrations/20270102000000_close_internal_database_doors.sql"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20270102000000_close_internal_database_doors.sql",
+          "before": null,
+          "after": "e9305f477488759440f434d687bfdf3f3d830748c7fc8ece0a2b339bcbe354cf",
+          "locations": [
+            "supabase/migrations/20270102000000_close_internal_database_doors.sql"
           ]
         }
       ]

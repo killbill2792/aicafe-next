@@ -287,3 +287,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** When a case is left out because acting on it could do harm, say what happens to it instead, and look for what would make it safe.
 
 **The repair.** The same path repeats an employee's own one-time job, with a test that leaves no other explanation: nothing was running when it was delivered, every run that started in the minutes after it was refused, and none of them left a call or a word. That is the shape measured for #189 (delivery at 69 seconds, refused run at 70, no saved items). When that isn't clear, the job isn't repeated, and its page still says only that it was delivered.
+
+### 2026-12-29 · What the app sends an employee is not what the owner said
+
+**What went wrong.** An owner wrote two words on a plan's card. In the chat they saw the app's whole message to the employee: a sentence for the employee, the plan, and their words inside a line of code. An approval with a note looked the same.
+
+**Why.** The app sends these as one input so that the employee has the plan beside the words, and the chat draws an input as it is. Files, quotes and colleagues' messages had each been given their own way to be read back. These two had not.
+
+**The rule.** Whoever adds an input that the app writes also says how the owner reads it, in the same place that defines it.
+
+**The repair.** `planMessage`, beside the two sentences it reads, gives the owner's own words over the plan they are about. What the employee receives is unchanged, so conversations saved before read properly too.

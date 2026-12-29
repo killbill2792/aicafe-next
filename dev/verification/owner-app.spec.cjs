@@ -1756,6 +1756,9 @@ test("an answer opens with the employee's words, whose face moves once and only 
     costs: { type: "Fact", props: { label: "Costs", value: "$35,530", delta: "+8%", trend: "up", upIsGood: false } },
     rent: { type: "Fact", props: { label: "Rent", value: "$2,870", delta: "+2%", trend: "up" } },
     next: { type: "Alert", props: { variant: "info", title: "Next step", description: "Ask for the water bill." } } } });
+  // What the app sends an employee when the owner writes on a plan, as saved conversations hold it.
+  const aboutPlan = "The owner wrote about this plan. Their words are not a yes or a no to it: Offer a pastry with each drink on Monday.\n"
+    + JSON.stringify({ decision: { id: "8b0c7c1e-3a53-4f4e-9c53-0d6f3c1f9a10", revision: 1 }, ownerWords: "try Tuesday" });
   await page.route("**/api/managed-conversations/*/events", async route => {
     const response = await route.fetch({ url: route.request().url().replace(/\/events$/, "") });
     const history = await response.json();
@@ -1764,7 +1767,7 @@ test("an answer opens with the employee's words, whose face moves once and only 
     for (const [turn, says] of [["earlier", "October was close"], ["newest", "You made a profit"]]) {
       const input = { title: turn, spec: spec(says, turn === "earlier") };
       const read = (id, server_label, name, source) => ({ id: turn + id, turn_id: turn, type: "mcp_call", status: "completed", server_label, name, failed: false, source });
-      history.items.push({ id: turn + "-ask", turn_id: turn, type: "message", role: "user", status: "completed", content: [{ type: "input_text", text: "Did we make money?" }] },
+      history.items.push({ id: turn + "-ask", turn_id: turn, type: "message", role: "user", status: "completed", content: [{ type: "input_text", text: turn === "newest" ? "Did we make money?" : aboutPlan }] },
         ...(turn === "newest" ? [read("-till", "aicafe", "toast_locations", "toast"), read("-mail", "google_gmail", "search_threads", "google_gmail")] : []),
         { id: turn + "-card", turn_id: turn, type: "mcp_call", status: "completed", server_label: "aicafe", name: "render_spec", arguments: input,
           output: { ok: true, title: turn, version: 1, elementCount: 7, issues: [], feedback: "" } });
@@ -1784,6 +1787,12 @@ test("an answer opens with the employee's words, whose face moves once and only 
   const older = page.locator(".verdict", { hasText: "October was close" });
   // Out of the owner's sight, the newest answer waits. The older one says nothing at all.
   await older.scrollIntoViewIfNeeded();
+  // The owner reads their own words over the plan they are about, and nothing the app wrote around them.
+  const said = page.locator('[data-slot="aui_user-message-root"]:visible', { hasText: "try Tuesday" });
+  await expect(said.locator(".aui-user-message-content")).toHaveText("try Tuesday");
+  await expect(said.locator(".msg-quote")).toHaveText("Offer a pastry with each drink on Monday.");
+  await expect(said).not.toContainText(/ownerWords|not a yes or a no/);
+  await capture(page, "own-words-on-plan", testInfo);
   // Its source card is still there, without a box.
   const cited = page.locator('[data-aui="citation"]:visible');
   await expect(cited).toContainText("Orders guide");

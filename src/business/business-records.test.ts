@@ -356,6 +356,56 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
+  it("closes what only the database itself runs to everyone outside, and its triggers still fire", async () => {
+    const close = readFileSync(new URL("../../supabase/migrations/20270102000000_close_internal_database_doors.sql", import.meta.url), "utf8");
+    await admin.query("begin");
+    try {
+      // Where the older app never was, there is nothing to close.
+      await admin.query(close);
+      // In the shape the live café has them: open to every role, and used by a trigger on a table people write to.
+      await admin.query(`
+        create table public.cleanup_pages (id integer); create table public.cleanup_archive (id integer);
+        create function public.toast_archive_page_trigger() returns trigger security definer set search_path=public language plpgsql as
+          $$ begin insert into public.cleanup_archive values (new.id); return new; end $$;
+        create trigger archive after insert on public.cleanup_pages for each row execute function public.toast_archive_page_trigger();
+        create function public.toast_committed_sales_orders(uuid,date) returns table(body jsonb) stable language sql as $$ select '{}'::jsonb $$;
+        create table public.cleanup_labor (id integer);
+        create view public.toast_staged_labor_evidence with (security_barrier=true) as select id from public.cleanup_labor;
+        grant execute on function public.toast_archive_page_trigger() to anon,authenticated,service_role;
+        grant execute on function public.toast_committed_sales_orders(uuid,date) to authenticated,service_role;
+        grant select on public.toast_staged_labor_evidence to authenticated,service_role;
+        grant select on public.cleanup_labor to service_role;
+        grant usage on schema public to authenticated,service_role;
+        grant insert on public.cleanup_pages to authenticated;
+      `);
+      const open = async () => (await admin.query(`select
+        has_function_privilege('anon','public.toast_archive_page_trigger()','execute') as visitor,
+        has_function_privilege('authenticated','public.toast_archive_page_trigger()','execute') as signed_in,
+        has_table_privilege('authenticated','public.toast_staged_labor_evidence','select') as labor,
+        has_table_privilege('service_role','public.toast_staged_labor_evidence','select') as server,
+        has_function_privilege('authenticated','public.toast_committed_sales_orders(uuid,date)','execute') as sales,
+        has_function_privilege('anon','public.is_member(uuid)','execute') as membership,
+        (select reloptions from pg_class where oid='public.toast_staged_labor_evidence'::regclass) as view,
+        (select proconfig from pg_proc where oid='public.toast_committed_sales_orders(uuid,date)'::regprocedure) as path`)).rows[0];
+      expect(await open()).toMatchObject({ visitor: true, signed_in: true, labor: true, server: true, sales: true, path: null });
+      const { membership } = await open();
+      // Applied twice, it says the same.
+      for (let again = 0; again < 2; again++) {
+        await admin.query(close);
+        expect(await open()).toEqual({ visitor: false, signed_in: false, labor: false, server: true, sales: true, membership,
+          view: ["security_barrier=true", "security_invoker=true"], path: ['search_path=""'] });
+      }
+      // The person who writes the row may not run the function. The trigger runs it.
+      await admin.query("set local role authenticated");
+      await admin.query("insert into public.cleanup_pages values (7)");
+      await admin.query("set local role service_role");
+      expect((await admin.query("select * from public.toast_staged_labor_evidence")).rows).toEqual([]);
+      await admin.query("reset role");
+      expect((await admin.query("select id from public.cleanup_archive")).rows).toEqual([{ id: 7 }]);
+      expect((await admin.query("select * from public.toast_committed_sales_orders(gen_random_uuid(),current_date)")).rows).toEqual([{ body: {} }]);
+    } finally { await admin.query("rollback"); }
+  });
+
   it("binds replay to the first admitted payload and refuses missing or expired retry receipts", async () => {
     expect(await store.admitInput("unseen", "owner-session-content", true)).toBe(false);
     expect(await store.admitInput("same", "owner-session-content", false)).toBe(true);

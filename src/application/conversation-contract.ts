@@ -592,6 +592,14 @@ export const standingInputs: readonly string[] = [standingHandover, standingStar
 export const planPrefix = "The owner approved this plan: ";
 /** Gives the owner's words about a plan to the employee whose plan it is, before it is decided or once it was checked. */
 export const planReply = "The owner wrote about this plan. Their words are not a yes or a no to it: ";
+/** What the owner sees of an input the app sent for them about a plan: their own words, over the plan they are about. The
+ * rest of it is for the employee. */
+export function planMessage(text: string) {
+  const prefix = [planReply, planPrefix].find(start => text.startsWith(start)), end = text.lastIndexOf("\n");
+  if (!prefix || end < prefix.length) return;
+  const sent = fields(text.slice(end + 1)), words = prefix === planReply ? sent.ownerWords : sent.decision && (sent.ownerNote ?? "Approved");
+  return typeof words === "string" && words ? { text: words, quote: text.slice(prefix.length, end) } : undefined;
+}
 /** Whether the app itself wrote an input in standing work. */
 export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix) || text.startsWith(planReply);
 
