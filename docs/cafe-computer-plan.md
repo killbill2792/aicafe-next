@@ -95,13 +95,13 @@ The owner's request of Dec 29: a card to type the login on, a choice to save it 
 **What keeps the password in**:
 
 - It is typed only into a field of the page itself, never of a frame, while that page is at the exact address (scheme, host and port) the login belongs to. A look-alike, another part of the same website, a redirect and an insecure page get nothing. When a website signs people in on another one, the card names that one and the owner presses again.
-- While it is typed, no request that holds it leaves for another address, whatever runs in the page: a form, a script, a picture, a beacon or a socket. The plain, URL, form, JSON and base64 forms are looked for.
+- From when it is typed, nothing leaves the website for another address, whatever runs in the page: a form, a script, a picture, a beacon or a socket. It does not matter what the request says, because a page can hide the password in it in any way it likes (Codex, `a7d597f`). Only an address the page had already asked for before is let through, since it can say nothing new. This ends once the website itself has sent the browser on to another one, whose page never had the password. The usual ways of writing it are still looked for, only to tell the owner that it was sent and to keep it out of the answer.
 - An employee names the website. It does not choose the page a saved login is typed on: that is the page the owner saved it with.
 - A saved login is used by the app once for a request. One the website refused waits for the owner. One used in the last ten minutes did not help the employee who asks again, so the owner is asked.
 - What comes back is one word for how it went and the page without its query. A browser's own errors, which can repeat what was typed, end inside the worker.
 - It is locked together with its café, owner and website, so a row that is moved opens for nobody.
 
-**Limits**: a code, a passkey, single sign-on and a check for people are done on the screen. Google keeps its connection. A website whose own server passes the login on, or whose page hides it in a way of its own before sending it elsewhere, is outside what the browser can see. A website that sends its form to a second address of its own is stopped, and the owner signs in on the screen.
+**Limits**: a code, a passkey, single sign-on and a check for people are done on the screen. Google keeps its connection. A website whose own server passes the login on is outside what the browser can see. A website whose page sends the sign-in to a second address of its own, goes on to one by itself, or needs a check of another company for the sign-in is stopped there, and the owner finishes on the screen.
 
 ### 5. Sends: the employee asks; Chrome's hold is a safety net (revised after Codex reviews; owner decision Dec 20)
 

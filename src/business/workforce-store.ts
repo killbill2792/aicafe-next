@@ -2056,13 +2056,13 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, site])).rows;
   }
 
-  /** Saves a login that was just used, or new words for one that is kept (`id`). */
-  async saveSiteLogin(owner: Owner, login: { id: string; site: string; page: string; loginEnc: string }, call: string, connection: WorkforceConnection) {
+  /** Saves a login that was just used, with how that went: one that still needs a code has not signed anyone in. */
+  async saveSiteLogin(owner: Owner, login: { id: string; site: string; page: string; loginEnc: string }, call: string, outcome: string, connection: WorkforceConnection) {
     await this.sendScope(owner.businessId, connection);
     await connection.query(
-      `insert into aicafe_workforce.site_logins (id,business_id,owner_id,site,page,login_enc,tried_call,tried_at,outcome) values ($1,$2,$3,$4,$5,$6,$7,now(),'signed_in')
-       on conflict (business_id,owner_id,site) do update set page=excluded.page,login_enc=excluded.login_enc,tried_call=excluded.tried_call,tried_at=now(),outcome='signed_in'`,
-      [login.id, owner.businessId, owner.userId, login.site, login.page, login.loginEnc, call]);
+      `insert into aicafe_workforce.site_logins (id,business_id,owner_id,site,page,login_enc,tried_call,tried_at,outcome) values ($1,$2,$3,$4,$5,$6,$7,now(),$8)
+       on conflict (business_id,owner_id,site) do update set page=excluded.page,login_enc=excluded.login_enc,tried_call=excluded.tried_call,tried_at=now(),outcome=excluded.outcome`,
+      [login.id, owner.businessId, owner.userId, login.site, login.page, login.loginEnc, call, outcome]);
   }
 
   async replaceSiteLogin(owner: Owner, id: string, loginEnc: string, connection: WorkforceConnection) {

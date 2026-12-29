@@ -3963,6 +3963,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await delivered()).toBe(true);
     expect(computer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: "https://portal.example/", site: "https://id.example" }), "sign-in-session");
 
+    // Saved while the website still wants a code: the login is kept, and nobody is told that the owner is signed in.
+    ask("needs a code", "https://codes.example/login");
+    computer.mockResolvedValueOnce({ signIn: "more" });
+    const told = answers.length;
+    expect(await press({ type: "signin", save: true, ...login })).toEqual({ signIn: "more", saved: true });
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect([answers.length, computer.mock.calls.length]).toEqual([told, 0]);
+    expect(await press({ type: "login" })).toMatchObject({ username: login.username, outcome: "more" });
+    await admin.query("delete from aicafe_workforce.site_logins where site = 'https://codes.example'");
+
     // An error's own words can hold what was typed. Neither the owner's screen nor the employee gets them.
     ask("ninth");
     computer.mockRejectedValueOnce(new Error("page.fill " + login.password));

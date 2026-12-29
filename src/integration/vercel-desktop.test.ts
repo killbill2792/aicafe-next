@@ -70,7 +70,7 @@ function signInChrome({ right = loginOf.password, opens = true, gate = Promise.r
     goto: vi.fn(async (to: string) => { await gate; if (!opens) throw Error("could not open " + JSON.stringify(loginOf)); at = to; }),
     locator: (what: string) => ({ elementHandles: async () => inside || !what.startsWith("input") ? [] : fields, count: async () => 0 }),
     getByRole: () => ({ first: () => ({ elementHandle: async () => null }) }) };
-  return { typed, page, context: { pages: () => [page], route: vi.fn(async () => {}), routeWebSocket: vi.fn(async () => {}), close: vi.fn(async () => {}) } };
+  return { typed, page, context: { pages: () => [page], route: vi.fn(async () => {}), routeWebSocket: vi.fn(async () => {}), addInitScript: vi.fn(async () => {}), close: vi.fn(async () => {}) } };
 }
 // The café computer as the controller sees it: switching screens restarts the relay, which ends every pass.
 function machineFixture() {
@@ -805,6 +805,8 @@ describe("Café computer accounts", () => {
     const index = (part: string) => f.calls.findIndex(c => c.includes(part));
     expect(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/")).toBeLessThan(index("pkill -STOP -u " + CAFE));
     expect(index("pkill -STOP -u " + CAFE)).toBeLessThan(index("Xvfb :2"));
+    // It opens nothing of its own accord, where the request routes would not see it.
+    expect(JSON.parse(f.run.mock.calls.findLast(c => c[1]?.[1] === "tee")![2]!.input!)).toMatchObject({ NetworkPredictionOptions: 2, WebRtcIPHandling: "disable_non_proxied_udp" });
     // No downloads folder: this Chrome keeps no files.
     expect(f.launch).toHaveBeenCalledExactlyOnceWith(OWNER_WRAPPER, OWNER_PROFILE);
     // Screen Relay stays on the employee's paused screen, so no viewer sees what is typed.

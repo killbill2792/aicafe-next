@@ -58,6 +58,9 @@ const cafePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
 // also stops Chrome fetching tens of megabytes of its own models in the background.
 export const employeePolicy = { ...cafePolicy, TranslateEnabled: false };
 export const ownerPolicy = { ...cafePolicy, DeveloperToolsAvailability: 2 };
+// For the Chrome a login is typed in (toSignIn): it opens no connection of its own accord, such as looking up the address of
+// a link before anyone follows it, because the request routes do not see those.
+export const signInPolicy = { ...employeePolicy, NetworkPredictionOptions: 2, WebRtcIPHandling: "disable_non_proxied_udp" };
 // Copies one sign-in file ($1) over another ($2) for account $3. The destination is replaced only by a valid source,
 // in one rename, so a missing or half-made source never costs the sign-ins already there. Only a plain file at
 // exactly that path is read, and the destination folder is a real folder, so a link the employee planted in its
@@ -124,9 +127,11 @@ const NAMES_CODE = /\b(otp|totp|2fa|mfa)\b|one.?time|passcode|verification|secur
 const ASKS_MORE = /challenge|checkpoint|verif|two.?factor|two.?step|2fa|mfa|\botp\b/i;
 const SIGN_IN_PAGE = /sign.?in|log.?in|logon|auth|account|session|sso/i;
 // Checks that a person is there. An invisible one draws no frame that can be seen.
+const CHECKS_PEOPLE = /recaptcha|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs|funcaptcha/i;
 const HUMAN_CHECK = ["recaptcha/api2/bframe", "recaptcha/enterprise/bframe", "hcaptcha.com", "challenges.cloudflare.com", "arkoselabs", "funcaptcha"]
   .map(part => 'iframe[src*="' + part + '"]:visible').join(", ");
-/** Every way a page may write the password into a request. */
+/** The usual ways a page writes the password, to tell the owner that it was sent and to keep it out of an answer. What may
+ * leave never depends on them: a page can write it in any way it likes. */
 const written = secret => [...new Set([secret, encodeURIComponent(secret), new URLSearchParams({ s: secret }).toString().slice(2),
   JSON.stringify(secret).slice(1, -1), Buffer.from(secret).toString("base64").replace(/=+$/, "")])];
 /** The fields a person sees in the page itself. One inside a frame is not the page's, whoever the frame belongs to. */
@@ -152,20 +157,35 @@ function loginForm(fields) {
 }
 /** Signs in at `url` with a login that belongs to `site`, and says only how it went:
  * signed_in; refused (the page asks again); more (a code, a passkey or a check for people); elsewhere (the login page is on
- * another site, which `page` names, and nothing was typed); blocked (the page tried to send the password to another site,
+ * another site, which `page` names, and nothing was typed); blocked (the page tried to send the login to another site,
  * and could not); no_form; unreachable. */
 export async function signInto(context, { url, site, username, password }, waits = SIGN_IN_WAITS) {
   const forms = written(password), carries = text => !!text && forms.some(form => text.includes(form));
-  let astray = false, pending = 0, sent = 0, answered = 0, broken = false;
-  // The password leaves only for its own site, whatever runs in the page.
+  let astray = false, onward = false, checking = false, kept = false, pending = 0, sent = 0, answered = 0, broken = false;
+  // From when the password is typed, nothing leaves its site for another one, whatever it holds: what a page has hidden in a
+  // request can't be read. The one exception is an address the page had already asked for, which can say nothing new. It ends
+  // once the site itself has sent the browser on, because the next site's page never had the password.
+  let typed = false;
+  const before = new Set();
+  const holdsIt = () => typed && context.pages().some(open => !/^https?:$/.test(URL.parse(open.url())?.protocol ?? "") || open.frames().some(frame => URL.parse(frame.url())?.origin === site));
+  // A new window's first request has no frame yet.
+  const inFrame = request => { try { return !!request.frame().parentFrame(); } catch { return false; } };
   await context.route("**/*", route => {
-    const request = route.request();
-    if (URL.parse(request.url())?.origin === site || !carries(request.url()) && !carries(request.postData())) return route.fallback();
-    astray = true;
+    const request = route.request(), address = request.url(), plain = request.method() === "GET";
+    if (URL.parse(address)?.origin === site) return route.fallback();
+    const said = carries(address) || carries(request.postData());
+    if (!said && !holdsIt()) { if (plain && !typed) before.add(address); return route.fallback(); }
+    if (!said && plain && before.has(address)) return route.fallback();
+    if (said || !plain && request.isNavigationRequest()) astray = true;
+    else if (CHECKS_PEOPLE.test(address)) checking = true;
+    else if (request.isNavigationRequest() && !inFrame(request)) onward = true;
+    else if (!plain) kept = true;
     // As if the page had changed its mind: it stays where it is, and shows no error page in its place.
     return route.abort("aborted");
   });
-  await context.routeWebSocket("**/*", socket => URL.parse(socket.url())?.host === new URL(site).host ? socket.connectToServer() : socket.close());
+  await context.routeWebSocket("**/*", socket => URL.parse(socket.url())?.host === new URL(site).host || !holdsIt() ? socket.connectToServer() : socket.close());
+  // Two ways out that no route sees.
+  await context.addInitScript(() => { for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) delete window[name]; });
   const page = context.pages()[0] ?? await context.newPage();
   const now = () => URL.parse(page.url());
   const atSite = () => now()?.origin === site;
@@ -234,10 +254,12 @@ export async function signInto(context, { url, site, username, password }, waits
       form = await until(waits.form, async () => { const next = loginForm(await fieldsOf(page)); return next?.password && atSite() ? next : undefined; });
       if (!form) return result(atSite() && await read(async () => loginForm(await fieldsOf(page))?.user) && now()?.pathname === first ? "refused" : "more");
     }
+    typed = true;
     await type(form.password, password);
     answered = Date.now();
   } catch { return result("no_form"); }
   // Whether it was sent shows in what the page does next.
+  const asked = sent;
   await read(() => submit(form.password));
   const began = Date.now();
   let calm;
@@ -252,9 +274,14 @@ export async function signInto(context, { url, site, username, password }, waits
     const state = more ? "more" : again ? "refused" : broken || now()?.protocol !== "https:" ? "unclear" : "signed_in";
     if (calm?.state !== state) calm = { state, since: Date.now() };
     if (Date.now() - calm.since < (state === "refused" ? waits.refused : waits.settled) || Date.now() - answered < waits.settled) continue;
-    return result(astray && ["refused", "unclear"].includes(state) ? "blocked" : state === "unclear" ? "more" : state);
+    return result(ending(state));
   }
-  return result(astray ? "blocked" : calm?.state === "refused" ? "refused" : "more");
+  return result(ending(calm?.state === "refused" ? "refused" : "unclear"));
+  // What was held back can be why a page stands still, so then it is no word on the login: the owner finishes on the screen.
+  function ending(state) {
+    if (["refused", "unclear"].includes(state) && (astray || kept && sent === asked)) return "blocked";
+    return state === "unclear" || onward || state === "refused" && checking ? "more" : state;
+  }
 }
 
 // One-time, idempotent machine setup, as root. The wrappers start Chrome as another account for Playwright, keeping the
@@ -468,7 +495,7 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
     // The same clean screen for a login typed on the card or saved: the worker types it, so this Chrome has a control pipe.
     // Only the worker holds that pipe, and the relay keeps showing the employee's paused screen, never this one.
     async toSignIn() {
-      await cleanScreen(employeePolicy);
+      await cleanScreen(signInPolicy);
       return launch(OWNER_WRAPPER, OWNER_PROFILE);
     },
     // Back to the employee: every step is repeatable, and the employee stays paused until all have succeeded.

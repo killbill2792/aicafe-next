@@ -5778,7 +5778,7 @@ export class Workforce {
       // Written under the owner's access as it was when they asked: signing in took a while.
       const saved = await this.transaction(async connection => {
         if (await this.ownerVersion(connection, owner) !== version) throw conflict();
-        await this.store.saveSiteLogin(owner, login, call, connection);
+        await this.store.saveSiteLogin(owner, login, call, result.signIn, connection);
       }).then(() => true, () => false);
       result = { ...result, saved };
     }

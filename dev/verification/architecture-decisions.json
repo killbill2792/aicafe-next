@@ -40553,7 +40553,7 @@
         {
           "id": "architecture-proposal:docs/cafe-computer-plan.md",
           "before": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
-          "after": "924043a7557d2c0aead756f38a7c62d30e3a8833b86405bd21fca12e131985f3",
+          "after": "6d714aaecc52932dcf09e1bc5d4f843f1b150d2a94fe6eb70af15155b27a2aed",
           "locations": [
             "docs/cafe-computer-plan.md"
           ]
@@ -40585,7 +40585,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9a017308f327f05dadd53fecdf1d4445b33c9f41816c16a614636b643ad20a1c",
-          "after": "e1ed506bdb3138f508abaacc2f88f741e9af344cad310fe4cc98c644072abacd",
+          "after": "4afca169ff1361be4d84bafb03cd08a6cd3da6ac1038709373538ea1137eb91b",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -40625,7 +40625,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "705ddbba6c1a69b2f7afe8bb884b0133c0e4887834c4c5f17300d7652e413c34",
+          "after": "f8fbfb1b3853bc65a0de5a74ae6e18036c453f54df20c9b547acefe52c9047f9",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -40641,7 +40641,7 @@
         {
           "id": "artifact:docs/cafe-computer-plan.md",
           "before": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
-          "after": "924043a7557d2c0aead756f38a7c62d30e3a8833b86405bd21fca12e131985f3",
+          "after": "6d714aaecc52932dcf09e1bc5d4f843f1b150d2a94fe6eb70af15155b27a2aed",
           "locations": [
             "docs/cafe-computer-plan.md"
           ]
@@ -40833,7 +40833,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "0f2118ed97aa96cc1fcc33e6a452d4c1f6ebb584ad697ce4da8eaf7218baed14",
-          "after": "830dcecb2d5b7e7fcc849cae72e0403690f5bebfd766f9b0bc24b8e2787f19fc",
+          "after": "a92e82a1282cde522101ac4b5eb4f865e15bb6c31b4004daa88b5379bdfa48ea",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -40849,7 +40849,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "96bdd13398779d59af32488ab76503f845139cbb083703ed8a863b2411a7b8cb",
-          "after": "48303eda90788ad1e039e680cd96a2818f5560fe4ff0f340821b1742a799af23",
+          "after": "e56746761d69b9d170a748d0740140d300cbd2dd7d7dee40378080399fb1dc60",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -40857,7 +40857,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "2dcd4556b41a6aca0d74dfada9af7840db1fc01e7d8b91a9d2af2bba95aceb1f",
-          "after": "e1fe83ca8ea21fe4f6fa718af8c3bd11efc8f11b15150aac44c95eb18d8eb0ca",
+          "after": "cf6928bf7b3aa1e99cd91d71615fe20ce3c838765fdf364d6b8db5d27f0c60a1",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -40881,7 +40881,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "49d4c518af9255f1b7d4fde165d8737f3bb1c5ae67027a00aec55a6176d63ddc",
-          "after": "ba5036610e5e78935c4548e834c25e88eb9ae6637a7ec96a71bddd99d955c568",
+          "after": "fb766e636a1a5b571b67d56743b9e64e2ad14c5a2ccdb38075f3f9adb83ab4c9",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]
@@ -40913,7 +40913,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a52b7da68cd05945d6dd4af5e40366e30819b888de48229f3549949e4b84eeba",
-          "after": "243bba1e2827488f950b7f988149b276f7ea1ab4a875503d6befcfed49f5475a",
+          "after": "b50d99d8a07d3c5c612e86f97e2e246cd9608470a8a8adb7132c31572f1765a8",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ]
@@ -41025,7 +41025,7 @@
         {
           "id": "artifact:src/presentation/sign-in.tsx",
           "before": null,
-          "after": "9eecd70c6ce19af5264f99374d1397d9df27b0dd55be08f0e2d00fa88a79dc41",
+          "after": "94026425474b3beea2c10cd671cfd32086dcac97bf0e20d587913e51220dc034",
           "locations": [
             "src/presentation/sign-in.tsx"
           ]
@@ -41552,7 +41552,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b571d12691fbe5cd4114af186d2f6e57982f544675556e821aca89d78818a511",
-          "after": "d82d9b567b0b9fee2a906ab2708ae0a6a03a8ca2ef5f3fc402b84bad3cc91317",
+          "after": "718d23550df3cd2bfbe998a435f834e4cc9e834168fc6c465e734514f6e0e2de",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -41624,7 +41624,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "500e8b3d06a5476b6b6bf6811b7277b048f354f6c9e8086d4f5ed457a7bd7ede",
-          "after": "ba5fd0d72fd7fe4d390548274000ba1dc01859b900b4b0a80f66b81d938b7d63",
+          "after": "f257a0c49765161df4249300124694bf4d243ac4619887d3de91f290c9e6449c",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -41632,7 +41632,7 @@
         {
           "id": "transport:src/integration/desktop/browser.mjs",
           "before": "f519fd515c2ec0a55f9065d796f0e04ae5e7219d12a4d9c7d5d885c03947b20c",
-          "after": "4367077958c254e1a53c18b3bbf282e85f2d0f6cccb23662c255285383ab1945",
+          "after": "95723b7b796f5040b56e03e63a9733870c85e113b0833605f0ce15b5f27c727b",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]

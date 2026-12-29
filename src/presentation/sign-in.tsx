@@ -14,7 +14,7 @@ export function signInWords(outcome: SignInOutcome | undefined, host: string, sa
     case "refused": return host + (saved ? " didn’t accept the saved login. Type the one that works now." : " didn’t accept that email or password.");
     case "more": return host + " asks for one more step, such as a code. Open the screen to finish it.";
     case "elsewhere": return host + " sends you to another website to sign in. Nothing was typed there. If you know it, sign in there.";
-    case "blocked": return "This page tried to send your password to another website, so it was stopped. Check the address on the screen before you go on.";
+    case "blocked": return "This page tried to send your login to another website, so it was stopped. Check the address on the screen before you go on.";
     case "no_form": return "There was no place to type it on " + host + ". Open the screen to sign in there.";
     case "unreachable": return host + " couldn’t be opened just now. Try again, or open the screen.";
     default: return undefined;
