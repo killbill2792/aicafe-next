@@ -398,6 +398,16 @@ The same plan was set aside while it ran. One question, "has what this rested on
 
 **The repair.** Only signed in, done, allowed and declined answer the request. The panel has a button for "done" beside the one that gives control back.
 
+### 2026-12-29 · One sign-in is one card, whoever asks
+
+**What went wrong.** Two employees who needed the same website, or one employee in two chats, gave the owner two cards for one sign-in, and signing in on one left the other asking. An employee who asked twice in one breath got two cards in one chat. With the login form open on one device and the screen on another, both ways were offered at once, and with the computer open beside the chat the card and the panel had the same buttons. The owner asked for this before release.
+
+**Why.** Each card was checked by itself. Questions already had a rule for several people asking the same thing, and it was not carried over to the computer, which the whole team shares.
+
+**The rule.** What the owner does once is asked once. Before a new kind of request is ready, look at two of them at the same time: two employees, two chats, two devices, twice in one turn. A card offers one way at a time, and the place where it is being done has the buttons.
+
+**The repair.** Home and Work show one card for a website and say who else asked, and one answer goes to all of them. A chat shows one computer request at a time. The card follows the owner to the screen and has no buttons while the panel has them. The form uses the same two buttons as every other decision.
+
 ### 2026-12-29 · The café's time for the café, the device's for the person holding it
 
 **What went wrong.** On December 27 at 7:28 PM, Maya took it for December 28, noticed, and eight minutes later still saved a note about "the owner's Dec 28 request". Other evenings, Alex, Leo and Maya saved notes with the next day's date. On screens, some times followed the café and others followed the phone or computer in the owner's hand.

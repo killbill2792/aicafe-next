@@ -33,7 +33,7 @@ import { socialToolkits } from "../integration/social";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, SocialConnectionSummary, SiteLoginSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
-import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey, signInPage, type SavedSignIn, type SignInOutcome } from "./conversation-contract";
+import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey, signInPage, type SameSignIn, type SavedSignIn, type SignInOutcome } from "./conversation-contract";
 import { lockLogin, openLogin, signInInput, type loginInput, type SignInInput } from "./site-logins";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
@@ -345,6 +345,8 @@ export function requiredActions(session: AgentSession) {
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
     } else if (action.type === "function_call" && action.name === desktopHandoffTool.name) {
+      // There is one computer, so a conversation asks for it once at a time: the next request shows when this one is answered.
+      if (approvals.some(approval => approval.id.startsWith("desktop:"))) continue;
       const { reason, url, signIn } = actionArguments(action.arguments) ?? {};
       approvals.push({ id: "desktop:" + action.call_id, turnId: action.turn_id, tool: "desktop_handoff",
         server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser.",
@@ -5802,6 +5804,27 @@ export class Workforce {
     });
   }
 
+  /** One website is one sign-in, on the one café computer: what became of it is the answer for everyone on the team who waits for
+   * the same website, so the owner is asked once. One that can't be reached stays open and is shown by itself. */
+  private async answerSameSignIn(owner: Owner, answered: string, site: string, output: object) {
+    const also: SameSignIn[] = [];
+    const left = (error: unknown) => console.warn("aicafe.same_sign_in.left_open", { error: error instanceof Error ? error.name : "unknown" });
+    const asking = (session: AgentSession) => (session.required_actions ?? []).flatMap(action => action.type === "function_call" &&
+      action.name === desktopHandoffTool.name && action.call_id !== answered && signInPage(action.arguments)?.origin === site ? [action] : []);
+    try {
+      for await (const listed of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 })) {
+        if (asking(listed).length) await this.readConversation(owner, listed.id, async (session, employee) => {
+          if (!this.ownComputer(owner, session, employee)) return;
+          for (const { call_id, turn_id } of asking(session)) {
+            await this.answerComputerRequest(owner, employee.id, session.id, { call_id, turn_id }, output);
+            also.push({ session: session.id, turnId: turn_id, callId: call_id });
+          }
+        }).catch(left);
+      }
+    } catch (error) { left(error); }
+    return also;
+  }
+
   /** The existing signed lifecycle webhook, for a request to sign in to a website the owner saved a login for: the app signs in
    * and answers the employee, and the owner is asked only when that did not do it. False to be asked again later. */
   async reconcileSavedSignIn(sessionId: string) {
@@ -5820,7 +5843,11 @@ export class Workforce {
         // Signed in before, with an answer that did not reach the employee.
         const done = saved.tried_call === pending.call_id && saved.outcome === "signed_in"
           || (await this.signIn(owner, current, employee, pending.call_id, page, { type: "signin", saved: true }, false))?.signIn === "signed_in";
-        if (done) await this.answerComputerRequest(owner, employee.id, sessionId, pending, { status: "signed_in", site: page.host });
+        if (done) {
+          const output = { status: "signed_in", site: page.host };
+          await this.answerComputerRequest(owner, employee.id, sessionId, pending, output);
+          await this.answerSameSignIn(owner, pending.call_id, page.origin, output);
+        }
         return true;
       });
     } catch (error) {
@@ -5856,8 +5883,10 @@ export class Workforce {
         const login = signInInput.safeParse(action);
         if (!login.success || !page || pending?.type !== "function_call") throw new AccessError(400, "Enter the email or username and the password.");
         result = await this.signIn(owner, session, employee, pending.call_id, page, login.data, true).catch((error: unknown) => {
-          throw error instanceof DesktopFailure ? new AccessError(409, error.message.startsWith("The owner has private control")
-            ? "You’re in control of the computer on another screen. Sign in there, or give it back first." : error.message) : error;
+          if (!(error instanceof DesktopFailure)) throw error;
+          // The screen is open on another device: that is where this request is now.
+          if (error.message.startsWith("The owner has private control")) return { locked: true };
+          throw new AccessError(409, error.message);
         }) as Record<string, unknown>;
       // Neither touches the computer. Done says what the owner did; it never lets a page send anything, which only Allow does.
       } else if ((action.type === "decline" || action.type === "done") && callId) {
@@ -5882,8 +5911,13 @@ export class Workforce {
       // website is signed in, or the owner says that it is done, allows it or declines.
       if (result.released && action.done === true) result = { ...result, done: true };
       const status = result.signIn === "signed_in" ? "signed_in" : result.allowed ? "allowed" : result.done ? result.released ? "control_returned" : "done" : result.declined ? "cancelled" : undefined;
-      if (pending?.type === "function_call" && status)
-        await this.answerComputerRequest(owner, employee.id, id, pending, withNote({ status, ...(status === "signed_in" ? { site: page!.host } : {}) }, note));
+      if (pending?.type === "function_call" && status) {
+        const output = withNote({ status, ...(status === "signed_in" ? { site: page!.host } : {}) }, note);
+        await this.answerComputerRequest(owner, employee.id, id, pending, output);
+        // What a page may send is about that page alone.
+        const also = page && status !== "allowed" ? await this.answerSameSignIn(owner, pending.call_id, page.origin, output) : [];
+        if (also.length) result = { ...result, also };
+      }
       return result;
     }, signal);
   }

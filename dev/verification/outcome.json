@@ -1,5 +1,5 @@
 {
-  "goal": "When an employee needs a website's login, the owner types it once on a card, or opens the screen and types it there. If they choose to save it, the app signs in by itself the next time and asks only when that no longer works. The card stays until the website is signed in, or the owner says they are done or declines. No employee ever sees the password. Everything an employee is told, and everything that happens at the café, goes by the café's time. What is about the person reading goes by their own device.",
+  "goal": "When an employee needs a website's login, the owner types it once on a card, or opens the screen and types it there. If they choose to save it, the app signs in by itself the next time and asks only when that no longer works. The card stays until the website is signed in, or the owner says they are done or declines. One website's sign-in is one card, whoever on the team asks, and one answer goes to everyone who waits for it. No employee ever sees the password. Everything an employee is told, and everything that happens at the café, goes by the café's time. What is about the person reading goes by their own device.",
   "base": "c4370d759bb58c189d2c6d67874be5b17cb65c3c",
   "prior": "f8e05a6abe67d2606a56a9770149a8f3b9e3090b",
   "reason": "The computer's plan followed guides written by others about Grok Bot, which leave out its form and its vault. So the owner could only type on the computer's screen, and nothing was kept but the website's own sign-in. OpenAI gives its models the UTC date, and the app sent the owner's messages without a time.",
@@ -61,10 +61,12 @@
       "unaffected": "Staff have no access to the computer, its requests or Connections, and none of their pages changed."
     },
     "conversation": {
-      "expected": "A request names its website by its real address on the one card. Every message and answer an employee gets carries the café's time, and no screen shows that part.",
+      "expected": "A request names its website by its real address on the one card, and one sign-in answers everyone who waits for that website. Every message and answer an employee gets carries the café's time, and no screen shows that part.",
       "negative": "src/application/conversation-contract.test.ts::reads the website a sign-in is for from its real address, and leaves Google to its own connection",
-      "positive": "src/ai/managed-agents.test.ts::sends the café's time with everything an employee is told, and nobody else ever meets it",
+      "positive": "src/integration/business-mcp.test.ts::answers everyone who waits for the same website with one sign-in, and nobody else",
       "postgres": [
+        "src/presentation/workspace-data.test.ts::shows one card for one website's sign-in, whoever on the team asks and however often",
+        "src/ai/managed-agents.test.ts::sends the café's time with everything an employee is told, and nobody else ever meets it",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
       ]
     },

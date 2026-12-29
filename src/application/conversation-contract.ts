@@ -449,6 +449,8 @@ export function signInPage(args: unknown): URL | undefined {
 }
 /** How a sign-in went, and what is saved for the website a request asks for, as its card reads them. */
 export type SignInOutcome = "signed_in" | "refused" | "more" | "elsewhere" | "blocked" | "no_form" | "unreachable";
+/** Another request the same sign-in answered, by its conversation, turn and call. */
+export type SameSignIn = { session: string; turnId: string; callId: string };
 export type SavedSignIn = { username?: string; trying?: boolean; outcome?: SignInOutcome };
 /** What an employee asks to do in the owner's name, as the approval its card draws. It holds the saved request itself. */
 export function ownerRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {

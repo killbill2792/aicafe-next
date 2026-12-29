@@ -1,7 +1,7 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, unstable_useInteractableState, useAuiState, type Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
-import { cloneElement, Component, isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, Component, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { cafeWords, dateTime, isZone, zoneName } from "../application/cafe-clock";
@@ -23,7 +23,6 @@ import {
 import { checkedChart, chartTool, documentComponent, documentDraftTool, verdictComponent } from "../application/generative-ui";
 import { signInPage, type SignInOutcome, ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
 import { actionKnown, actionOutcome, actionProblem, actionTools, actionView, actionWords, nativeAction, readAction, serviceNames, services, type ActionAnswer, type ActionPlace, type ActionView, yesWaitsFor } from "../application/owner-actions";
-import { Monitor } from "lucide-react";
 import { Icon } from "./icons";
 import { useNav, type Panel } from "./ui";
 import { namesPlan, planRows, workspaceEndpoints, type ReviewEntry } from "../application/workspace-contract";
@@ -391,13 +390,14 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
   const [onScreen, setOnScreen] = useState(false);
   useEffect(() => { if (beside) setOnScreen(true); }, [beside]);
   const saved = useSavedSignIn(ready && page ? access : undefined, callId);
+  const submit = useRef<(note?: string) => Promise<void>>(undefined), [tries, setTries] = useState(0);
   const [tried, setTried] = useState<{ signIn?: SignInOutcome; site?: string; problem?: string }>();
   const site = tried?.signIn === "elsewhere" && tried.site || page?.origin, asks = new URL(site ?? "https://website").host;
   const told = tried?.problem ?? (tried ? signInWords(tried.signIn, page?.host ?? asks) : saved.trying ? undefined : signInWords(saved.outcome, asks, true));
   const helper = asker?.name ?? "your team";
   /** Resolves to whether to keep what was typed: only when it was not tried, because the website sent it on to another. */
   const signIn = async (login: Record<string, unknown>) => {
-    let result: { signIn?: SignInOutcome; site?: string; saved?: boolean } = {};
+    let result: { signIn?: SignInOutcome; site?: string; saved?: boolean; locked?: boolean } = {};
     try {
       await said.answer({ words: "Signed in", way: "yes", sending: "Signing in…" }, async () => {
         result = await access!.desktop({ type: "signin", ...login }, callId);
@@ -407,8 +407,9 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
       });
       return false;
     } catch (error) {
-      setTried(result.signIn ? result : { problem: error instanceof Error ? error.message : "The sign-in wasn’t finished. Try again." });
-      if (result.signIn === "more") setOnScreen(true);
+      setTries(count => count + 1);
+      setTried(result.signIn ? result : { problem: result.locked ? "You’re in control of the computer on another screen. Finish there, or take over here." : error instanceof Error ? error.message : "The sign-in wasn’t finished. Try again." });
+      if (result.signIn === "more" || result.locked) setOnScreen(true);
       return result.signIn === "elsewhere" && !!result.site;
     }
   };
@@ -417,20 +418,22 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
     return said.answer(choice === "words" ? sentTo(asker) : declined, () => access!.desktop({ type: "decline", ...(note ? { note } : {}) }, callId).then(() => undefined));
   };
   const typing = ready && !!page && !onScreen && !beside;
+  const choices = yesNo(approval?.id ?? "", site === page?.origin ? "Sign in" : "Sign in at " + asks);
   if (typing) return <DecisionCard ask="needs you to sign in" question={reason ?? "Can you sign in to " + page.host + "?"} settled={settled} said={said}
-    links={saved.username && !saved.trying && !tried && saved.outcome !== "refused" && <button type="button" onClick={() => void signIn({ saved: true })}>Use the login you saved</button>}
-    controls={<>
-      <button type="button" className="btn sign-in-screen" onClick={() => { setTried(undefined); setOnScreen(true); access.takeOver?.(); }}><Monitor size={18} aria-hidden /> Open the screen</button>
-      <DecisionControls approval={{ ...yesNo(approval!.id, ""), options: [{ id: "no", kind: "reject-once", label: "Decline" }] } as never} placeholder={"Tell " + helper + " something"} respond={words} />
-    </>}>
+    links={<>
+      <button type="button" onClick={() => { setTried(undefined); setOnScreen(true); access.takeOver?.(); }}>Open the screen instead</button>
+      {saved.username && !saved.trying && !tried && saved.outcome !== "refused" && <button type="button" onClick={() => void signIn({ saved: true })}>Use the login you saved</button>}
+    </>}
+    controls={<DecisionControls key={tries} placeholder={"Tell " + helper + " something"} approval={saved.trying ? { ...choices, options: choices.options!.filter(option => option.id !== "yes") } : choices}
+      respond={response => { const { choice, note } = readYesNo(response); return choice === "yes" ? submit.current!(note) : words(response); }} />}>
     {saved.trying ? <p role="status">Signing in with the login you saved for {asks}…</p> : told && <p role="alert" className="sign-in-told">{told}</p>}
-    {!saved.trying && <SignInForm site={site!} username={saved.username} keep action={site === page.origin ? "Sign in" : "Sign in at " + asks} note={helper + " never sees it."}
+    {!saved.trying && <SignInForm site={site!} username={saved.username} keep submit={submit} note={helper + " never sees it."}
       onSubmit={login => signIn({ ...login, ...(site === page.origin ? {} : { site }) })} />}
   </DecisionCard>;
   return <DecisionCard ask="needs your help on the computer" question={reason ?? "I need your help on the café computer"} settled={settled} said={said}
-    links={page && ready && !inControl && <button type="button" onClick={() => setOnScreen(false)}>Type the login here instead</button>}
-    controls={waiting && ready && <>
-      <button type="button" className="btn decision-take" onClick={access.takeOver}>Take over</button>
+    links={page && ready && !inControl && <button type="button" onClick={() => { setTried(undefined); setOnScreen(false); }}>Type the login here instead</button>}
+    controls={waiting && ready && !beside && <>
+      <button type="button" className={"btn decision-take" + (held || onScreen ? " later" : "")} onClick={access.takeOver}>Take over</button>
       {!inControl && <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
         const { choice, note } = readYesNo(response);
         return said.answer(choice === "yes" ? { words: held ? "Allowed" : "Done", way: "yes" } : choice === "words" ? sentTo(asker) : declined,
@@ -445,6 +448,9 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
 const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const managed = useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
   const id = useAuiState(s => s.threadListItem.remoteId), { openPanel } = useNav();
+  // Asked in the same breath as the request that still waits: that one is the card.
+  const card = managed?.history.approvals?.find(approval => approval.id.startsWith("desktop:"));
+  if (card && !props.approval && props.result === undefined && managed!.history.items.some(item => item.type === "function_call" && item.call_id === props.toolCallId && item.turn_id === card.turnId)) return null;
   return <ComputerRequest {...props} access={managed && id ? { desktop: managed.desktop, history: managed.history, connected: managed.connected,
     takeOver: () => openPanel({ kind: "computer", conversationId: id, take: Date.now() }) } : undefined} />;
 };

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import type { SavedSignIn, SignInOutcome } from "../application/conversation-contract";
 import type { ComputerAccess } from "./live-browser";
 
-export type TypedLogin = { username: string; password: string; save: boolean };
+export type TypedLogin = { username: string; password: string; save: boolean; note?: string };
 const hostOf = (site: string) => URL.parse(site)?.host ?? site;
 
 /** What the owner reads when a sign-in did not finish by itself. */
@@ -22,18 +22,25 @@ export function signInWords(outcome: SignInOutcome | undefined, host: string, sa
 }
 
 /** A website login, typed once: on an employee's sign-in card, and for a new password in Connections. It names the one website
- * the password goes to, as its address really is. `onSubmit` says whether to keep what was typed. */
-export function SignInForm({ site, username = "", keep, busy, action, note, onSubmit }: {
-  site: string; username?: string | undefined; keep?: boolean; busy?: boolean; action: string; note?: ReactNode; onSubmit: (login: TypedLogin) => Promise<boolean>;
+ * the password goes to, as its address really is. `onSubmit` says whether to keep what was typed. On a card the yes is the card's
+ * own button, which sends the form through `submit`; elsewhere the form has a button that says `action`. */
+export function SignInForm({ site, username = "", keep, busy, action, submit, note, onSubmit }: {
+  site: string; username?: string | undefined; keep?: boolean; busy?: boolean; action?: string; submit?: RefObject<((note?: string) => Promise<void>) | undefined>; note?: ReactNode; onSubmit: (login: TypedLogin) => Promise<boolean>;
 }) {
   const id = useId(), host = hostOf(site);
   const [name, setName] = useState<string>(), [password, setPassword] = useState(""), [shown, setShown] = useState(false), [save, setSave] = useState(true);
-  const typed = name ?? username;
-  return <form className="sign-in" onSubmit={event => {
-    event.preventDefault();
-    if (busy || !typed.trim() || !password) return;
-    void onSubmit({ username: typed.trim(), password, save }).then(kept => { if (!kept) { setPassword(""); setShown(false); } });
-  }}>
+  const typed = name ?? username, ready = !!typed.trim() && !!password;
+  const send = async (words?: string) => {
+    if (await onSubmit({ username: typed.trim(), password, save, ...(words ? { note: words } : {}) })) return;
+    setPassword(""); setShown(false);
+  };
+  if (submit) submit.current = words => ready ? send(words) : Promise.reject(new Error("Type the email or username and the password first."));
+  return <form className="sign-in" onSubmit={event => { event.preventDefault(); if (!busy && ready) void send(); }}
+    onKeyDown={event => {
+      // A form without a button of its own does not send on Enter by itself.
+      if (!submit || event.key !== "Enter" || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
+      event.preventDefault(); event.currentTarget.requestSubmit();
+    }}>
     <div className="field"><label htmlFor={id + "name"}>Email or username</label>
       <input id={id + "name"} className="input" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={320} value={typed} onChange={event => setName(event.target.value)} /></div>
     <div className="field"><label htmlFor={id + "password"}>Password</label>
@@ -43,7 +50,7 @@ export function SignInForm({ site, username = "", keep, busy, action, note, onSu
     {keep && <div className="keep"><button type="button" className="switch" role="switch" aria-checked={save} aria-labelledby={id + "keep"} onClick={() => setSave(on => !on)} />
       <span id={id + "keep"}>Save securely for next time</span></div>}
     <p className="foot sign-in-site"><LockKeyhole size={14} aria-hidden /><span>Your password goes only to <b>{host}</b>.{/(^|\.)xn--/.test(host) && " This address has letters that can look like others, so check it first."}{note && <> {note}</>}</span></p>
-    <button type="submit" className="btn primary sign-in-go" disabled={busy || !typed.trim() || !password} aria-busy={busy}>{action}</button>
+    {!submit && <button type="submit" className="btn primary sign-in-go" disabled={busy || !ready} aria-busy={busy}>{action}</button>}
   </form>;
 }
 

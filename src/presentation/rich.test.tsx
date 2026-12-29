@@ -203,6 +203,9 @@ it("names the one website a password goes to, hides it as it is typed, and warns
   expect(html).toContain('type="password"');
   expect(html).toContain('role="switch" aria-checked="true"');
   expect(html).not.toContain("letters that can look like others");
+  // On a card the yes is the card's own button, as on every other card, so the form has none.
+  expect(html).toContain('type="submit"');
+  expect(renderToStaticMarkup(<SignInForm site="https://shop.example" submit={{ current: undefined }} onSubmit={async () => false} />)).not.toContain('type="submit"');
   expect(form("https://\u0430pple.com")).toContain("letters that can look like others");
   // Every way a sign-in can go that leaves the owner something to do has its words.
   for (const outcome of ["refused", "more", "elsewhere", "blocked", "no_form", "unreachable"] as const) expect(signInWords(outcome, "shop.example")).toBeTruthy();

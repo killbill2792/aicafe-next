@@ -80,14 +80,17 @@ The owner's request of Dec 29: a card to type the login on, a choice to save it 
 | Part | Path it joins |
 |---|---|
 | The employee asks | `request_desktop_handoff`, with the website's sign-in page in `signIn`. There is no other tool, and nothing the employee can call takes or returns a login. |
-| The card | `ComputerRequest`, the computer request's one card in the chat, on Home and in Work. With `signIn` it opens on the form; **Open the screen** is the take-over of section 4. |
+| The card | `ComputerRequest`, the computer request's one card in the chat, on Home and in Work. With `signIn` it opens on the form, whose **Sign in** and **Decline** are the two buttons every decision has; **Open the screen instead** is the take-over of section 4. |
 | The answer | `POST /api/managed-conversations/:id/desktop` and `desktopRequest`, with the action `signin`. The employee is told `signed_in` and the website, never the name or the password. |
 | Typing it | The owner's clean screen of section 4 (`cleanScreen`): the employee's Chrome is closed and its programs are paused, and a new Chrome of `cafeowner` opens on a new profile. This time the worker types (`signInto`), so that Chrome has a control pipe, which only the worker holds. Screen Relay stays on the employee's paused screen, so no viewer shows it. Then `toEmployee` as always: only cookies come back. |
 | Trying a saved login first | The signed OpenAI webhook that already answers other calls (`reconcileSavedSignIn`). The owner's card waits meanwhile and says so. |
 | Keeping it | `tokenCrypto`, the AES-256-GCM lock of the Toast keys and the Gmail grant, in `aicafe_workforce.site_logins`. OpenAI's vaults, which hold the Google and Square connections, only add a credential to calls OpenAI makes to a connector. They cannot give it back, and a website's form has to be typed. |
+| Everyone who waits for the same website | One card on Home and in Work, as for a question several employees ask (`oneSignIn` beside `followUpQuestions`), and one answer: what the owner says about it, or a sign-in, also answers the others (`answerSameSignIn`), because the team shares one computer. |
 | Managing it | Connections, under **Website logins**: which websites, a new password for one, and deleting one. |
 
 **The request waits until it is settled**: signed in, **I'm done**, **Allow** or **Decline**. Before, giving control back, turning the computer off or erasing it answered the request, also when nothing had been done. In control the panel now has **I'm done**, which gives back and answers, and **Give control back**, which only gives back.
+
+**One request is one card, and it offers one way at a time**: the form, or the screen. While the computer is open beside the chat, the card has no buttons and the panel has them all. When the screen is open on another device, the card follows it there. A conversation asks for the computer once at a time. Allow is about one held page, so it never answers another request.
 
 **What keeps the password in**:
 

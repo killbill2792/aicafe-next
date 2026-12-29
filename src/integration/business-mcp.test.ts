@@ -6,7 +6,7 @@ import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools, ownerPresentationObjective, promptUserTool } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
-import { Workforce } from "../application/workforce";
+import { requiredActions, Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
 import { routineFunctions } from "../application/routines";
@@ -796,6 +796,58 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(control).not.toHaveBeenCalled();
   expect(submitToolResult).toHaveBeenLastCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function), now);
+});
+
+it("answers everyone who waits for the same website with one sign-in, and nobody else", async () => {
+  const workforce = Object.create(Workforce.prototype) as Workforce;
+  const owner = { businessId: "cafe", userId: "one" }, shop = "https://shop.example/login";
+  const request = (call_id: string, args: object) => ({ type: "function_call", name: "request_desktop_handoff", turn_id: "turn-" + call_id, call_id, arguments: JSON.stringify(args) });
+  const session = (id: string, metadata: object, ...required_actions: object[]) => ({ id, metadata: { kind: "conversation", requester: "one", ...metadata }, required_actions });
+  const waiting = () => [session("luna", {}, request("asked", { signIn: shop }), request("twice", { signIn: shop }), request("next", { signIn: "https://other.example" })),
+    session("leo", { kind: "work" }, request("also", { signIn: "https://shop.example/account" })),
+    session("maya", {}, request("elsewhere", { signIn: "https://pay.shop.example/login" })), session("alex", {}, request("before", { url: shop })),
+    session("private", { requester: "two" }, request("theirs", { signIn: shop })), session("old", { aicafe_archived: "true" }, request("archived", { signIn: shop })),
+    session("gone", {}, request("unreachable", { signIn: shop }))];
+  let sessions = waiting();
+  const submitToolResult = vi.fn(async (id: string, { callId }: { callId: string; output: string }) => {
+    const answered = sessions.find(one => one.id === id)!;
+    answered.required_actions = answered.required_actions.filter(action => (action as { call_id: string }).call_id !== callId);
+  });
+  const control = vi.fn(async (): Promise<object> => ({ signIn: "signed_in" }));
+  const employee = { id: "employee", authorized_by: "one" };
+  Object.assign(workforce, {
+    store: { admitInput: async () => new Date("2026-12-28T03:00:00Z") }, cafeZone: async () => "America/Los_Angeles",
+    readConversation: async (_owner: unknown, id: string, fn: Function) => { if (id === "gone") throw new Error("left the team"); return fn(sessions.find(one => one.id === id), employee); },
+    nativeAppTools: async () => ({ desktop: { owner: control } }), signIn: control,
+    submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
+    verifyNativeSession: vi.fn(), agents: { session: async (id: string) => sessions.find(one => one.id === id), submitToolResult,
+      sessionPage: async function* () { yield* [...sessions]; } },
+  });
+  const quiet = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const press = async (action: object) => {
+    sessions = waiting(); submitToolResult.mockClear();
+    const result = await workforce.desktopRequest(owner, "luna", { callId: "asked", action });
+    return { result, answered: submitToolResult.mock.calls.map(([id, { callId, output }]) => [id, callId, JSON.parse(output)]) };
+  };
+  const also = [{ session: "luna", turnId: "turn-twice", callId: "twice" }, { session: "leo", turnId: "turn-also", callId: "also" }];
+  const all = (output: object) => [["luna", "asked", output], ["luna", "twice", output], ["leo", "also", output]];
+  try {
+    // A conversation shows one request for the computer at a time.
+    expect(requiredActions(waiting()[0] as never).approvals.map(approval => approval.id)).toEqual(["desktop:asked"]);
+    expect(await press({ type: "signin", save: false, username: "orders@harborquay.test", password: "made-up" }))
+      .toEqual({ result: { signIn: "signed_in", also }, answered: all({ status: "signed_in", site: "shop.example" }) });
+    // So does every other answer to it: said to be done on the screen, or declined with a word.
+    expect(await press({ type: "done" })).toEqual({ result: { done: true, also }, answered: all({ status: "done" }) });
+    expect(await press({ type: "decline", note: "Use the other supplier" })).toEqual({ result: { declined: true, also }, answered: all({ status: "cancelled", ownerNote: "Use the other supplier" }) });
+    // Letting a page send something is about that page. Nothing is answered while the website says no.
+    control.mockResolvedValueOnce({ allowed: true });
+    expect((await press({ type: "allow" })).answered).toEqual([["luna", "asked", { status: "allowed" }]]);
+    control.mockResolvedValueOnce({ signIn: "refused" });
+    expect(await press({ type: "signin", saved: true })).toEqual({ result: { signIn: "refused" }, answered: [] });
+    // The owner has the screen open on another device: the card goes there, and the request waits.
+    control.mockRejectedValueOnce(new DesktopFailure("The owner has private control of the computer."));
+    expect(await press({ type: "signin", saved: true })).toEqual({ result: { locked: true }, answered: [] });
+  } finally { quiet.mockRestore(); }
 });
 
 // OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it

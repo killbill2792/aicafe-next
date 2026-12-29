@@ -3835,23 +3835,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.setState(connection, employee, "active");
     });
     type Asked = { call_id: string; signIn: string };
-    let asked: Asked | undefined;
+    let asked: Asked | undefined, inOtherChat: Asked | undefined;
     const answers: { call_id: string; output: string }[] = [];
     const ask = (call_id: string, signIn = "https://shop.example/login") => { asked = { call_id, signIn }; };
     const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
       const path = new URL(String(request)).pathname;
-      if (path === "/v1/agents/sessions/sign-in-session" && init?.method === "GET") return Response.json({ id: "sign-in-session", environment: { type: "none" },
+      const session = (native: string, waits: Asked | undefined) => ({ id: native, environment: { type: "none" },
         agent: { id: "sign-in-agent", tools: [businessTool] }, metadata: { business_id: businessId, employee_id: id, kind: "conversation", requester: owner.userId },
-        required_actions: asked ? [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: asked.call_id,
-          arguments: JSON.stringify({ reason: "Sign in to order milk.", signIn: asked.signIn }) }] : [] });
-      if (path === "/v1/agents/sessions/sign-in-session/events") {
+        required_actions: waits ? [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: waits.call_id,
+          arguments: JSON.stringify({ reason: "Sign in to order milk.", signIn: waits.signIn }) }] : [] });
+      if (path === "/v1/agents/sessions/sign-in-session" && init?.method === "GET") return Response.json(session("sign-in-session", asked));
+      if (path === "/v1/agents/sessions/other-chat" && init?.method === "GET") return Response.json(session("other-chat", inOtherChat));
+      if (path === "/v1/agents/sessions" && init?.method === "GET") return Response.json({ data: [session("sign-in-session", asked), session("other-chat", inOtherChat)], has_more: false });
+      if (path === "/v1/agents/sessions/sign-in-session/events" || path === "/v1/agents/sessions/other-chat/events") {
         for (const { call_id, output } of JSON.parse(String(init?.body)).events) {
           // Every answer an employee gets also says what time it is at the café.
           const { cafeTime, ...said } = JSON.parse(output);
           expect(cafeTime).toMatch(/Time\)$/);
           answers.push({ call_id, output: JSON.stringify(said) });
         }
-        asked = undefined;
+        if (path.includes("other-chat")) inOtherChat = undefined; else asked = undefined;
         return new Response(null, { status: 202 });
       }
       throw new Error("Unexpected native route " + path);
@@ -3901,6 +3904,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     ask("third");
     expect(await delivered()).toBe(true);
     expect(computer).toHaveBeenCalledOnce();
+    // The same website asked for in two chats is one sign-in, whether the app does it or the owner. Another website waits on.
+    ask("both");
+    inOtherChat = { call_id: "too", signIn: "https://shop.example/account" };
+    await later();
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect(answers.slice(-2).map(answer => answer.call_id)).toEqual(["both", "too"]);
+    ask("both again");
+    inOtherChat = { call_id: "another website", signIn: "https://portal.example/" };
+    expect(await press({ type: "done" })).toEqual({ done: true });
+    expect([answers.at(-1)?.call_id, inOtherChat?.call_id]).toEqual(["both again", "another website"]);
+    inOtherChat = undefined;
     // Signed in moments ago, and the employee still asks: signing in did not help, so the owner is asked.
     ask("fourth");
     expect(await delivered()).toBe(true);

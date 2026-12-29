@@ -2,8 +2,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { authorizedFetch } from "../../app/session";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  RequestFailure, readSummary, HistoryCache, LiveReconciler, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
-  type Decisions,
+  RequestFailure, readSummary, HistoryCache, LiveReconciler, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, oneSignIn, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  type Decisions, type PendingItem,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
@@ -706,4 +706,18 @@ it("passes on the app's own refusal, and any other answer, as it is", async () =
   for (const status of [401, 403, 404, 200])
     expect((await ask(Response.json({ error: "This account cannot access the owner workforce." }, { status }))).status).toBe(status);
   expect((await ask(new Response("Bad gateway", { status: 502, headers: { "Content-Type": "text/html" } }))).status).toBe(502);
+});
+
+it("shows one card for one website's sign-in, whoever on the team asks and however often", () => {
+  const ask = (conversationId: string, employeeId: string, args: object, id = "call"): PendingItem => ({ kind: "approval", conversationId, employeeId,
+    approval: { id: "desktop:" + id, turnId: "turn", server: "aicafe", tool: "desktop_handoff", message: "Sign in", arguments: { ...args } } });
+  const shop = { signIn: "https://shop.example/login" }, since: Record<string, number> = { first: 1, second: 2, third: 3, paused: 0 };
+  const shown = (items: PendingItem[]) => oneSignIn(items, id => since[id], new Set(["luna", "leo", "mia"]));
+  // The one that waits longest is the card, whatever order they are read in, so nothing the owner types moves to another.
+  const same = [ask("third", "luna", { signIn: "https://shop.example/other" }), ask("second", "leo", shop), ask("first", "luna", shop), ask("paused", "gone", shop)];
+  for (const items of [same, same.toReversed()])
+    expect(shown(items)).toEqual([{ ...same[2], copies: 4, also: expect.arrayContaining([{ employeeId: "leo" }, { employeeId: "gone" }]) }]);
+  // Another website, another kind of request, and one from before websites were named are each their own.
+  const others = [ask("first", "luna", shop), ask("second", "leo", { signIn: "https://pay.shop.example/login" }), ask("third", "mia", { url: "https://shop.example/captcha" })];
+  expect(shown(others)).toEqual(others);
 });

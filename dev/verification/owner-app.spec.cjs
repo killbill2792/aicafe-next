@@ -46,7 +46,7 @@ async function answerQuestion(card, { choose, text } = {}) {
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
-  if (/^(sign-in-(?!unreach)|website-login|work-)/.test(name)) { // SHOT temporary
+  if (/^(sign-in-(?!unreach)|approval-email|work-from)/.test(name)) { // SHOT temporary
     const picture = (await page.screenshot({ type: "jpeg", quality: 72 })).toString("base64");
     for (let i = 0; i * 60000 < picture.length; i++) console.log("SHOT " + testInfo.project.name + "-" + name + " " + i + " " + picture.slice(i * 60000, (i + 1) * 60000));
   }
@@ -1863,8 +1863,9 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await expect(pane.getByText("The connection to the café computer was lost.")).toBeVisible();
   expect(actions).not.toContain("take");
   lost=false;
-  if(!desktop(testInfo))await pane.getByRole("button",{name:"Back",exact:true}).click();
-  await take.click();
+  // Beside the open computer the card has no buttons, so there is one place to go on. On a phone the owner can also start over from the card.
+  if(desktop(testInfo)){await expect(take).toHaveCount(0);await pane.getByRole("button",{name:"Reconnect",exact:true}).click();}
+  else{await pane.getByRole("button",{name:"Back",exact:true}).click();await take.click();}
   await expect(pane.getByText(/You're in control/)).toBeVisible();
   expect(actions.filter(type=>type==="take")).toHaveLength(1);
   // In control, giving it back is the answer: the card offers no other that would leave the computer locked.
@@ -4271,19 +4272,26 @@ test("a website that needs the owner's login asks for it on one card that waits 
     const native = process.env.OWNER_APP_AGENTS + "/agents/sessions/" + session;
     const asked = (await (await request.get(native)).json()).required_actions.find(action => action.call_id === callId);
     expect((await request.post(native + "/events", { data: { events: [{ type: "agent.session.input.tool_result", call_id: callId, turn_id: asked.turn_id, success: true, output: JSON.stringify(output) }] } })).ok()).toBe(true);
+    return { session, turnId: asked.turn_id, callId };
   };
+  // Who waits for the website, by conversation: one sign-in answers them all (answerSameSignIn in workforce.ts).
+  const waiting = new Map();
   await page.route("**/api/managed-conversations/*/desktop", async route => {
     const { action, callId } = route.request().postDataJSON(), session = new URL(route.request().url()).pathname.split("/").at(-2);
     if (action.type !== "view" && action.type !== "login") sent.push(action);
     const viewer = { token: "fixture-token", scope: "fixture-scope", url: "wss://relay.invalid/ws" };
-    if (action.type === "login") return route.fulfill({ json: saved() });
+    if (action.type === "login") { waiting.set(session, callId); return route.fulfill({ json: saved() }); }
     if (action.type === "view") return route.fulfill({ json: action.lease ? { private: true, viewer } : { private: false, viewer } });
     if (action.type === "take") return route.fulfill({ json: { lease: crypto.randomUUID() } });
     if (action.type === "release") return route.fulfill({ json: { released: true, ...(action.done ? { done: true } : {}) } });
     if (action.type === "signin") {
       await new Promise(resolve => setTimeout(resolve, 1200));
-      if (next.signIn === "signed_in") await answer(session, callId, { status: "signed_in", site: "shop.example" });
-      return route.fulfill({ json: next });
+      if (next.signIn !== "signed_in") return route.fulfill({ json: next });
+      const output = { status: "signed_in", site: "shop.example" }, also = [];
+      await answer(session, callId, output);
+      for (const [other, call] of waiting) if (other !== session) also.push(await answer(other, call, output));
+      waiting.clear();
+      return route.fulfill({ json: { ...next, also } });
     }
     if (action.type === "decline") { await answer(session, callId, { status: "cancelled" }); return route.fulfill({ json: { declined: true } }); }
     return route.fulfill({ json: {} });
@@ -4303,12 +4311,12 @@ test("a website that needs the owner's login asks for it on one card that waits 
   });
   await signIn(page);
   const thread = page.locator(".aui-thread-root"), pane = page.getByRole("complementary", { name: "Computer", exact: true });
-  const openChat = async () => {
+  const openChat = async (title = "Ready for Saturday's rush?") => {
     if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
-    await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+    await page.locator(".conv-item", { hasText: title }).click();
   };
-  const say = async words => {
-    await page.getByRole("textbox", { name: /Message Luna/ }).fill(words);
+  const say = async (words, employee = "Luna") => {
+    await page.getByRole("textbox", { name: new RegExp("Message " + employee) }).fill(words);
     await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
   };
   const picture = async (card, name) => {
@@ -4327,9 +4335,12 @@ test("a website that needs the owner's login asks for it on one card that waits 
   await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
   // It names the website by its own address, and says who will not see the password.
   await expect(card).toContainText("Your password goes only to shop.example. Luna never sees it.");
-  await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+  // It is the same card as every other decision: its yes and its no are the same two buttons, and say what is missing.
+  await expect(card.locator('[data-slot="tool-fallback-approval-options"] > button')).toHaveText(["Sign in", "Decline"]);
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(card.getByRole("alert")).toHaveText("Type the email or username and the password first.");
   await expect(card.getByRole("switch", { name: "Save securely for next time" })).toBeChecked();
-  for (const name of ["Open the screen", "Decline"]) await expect(card.getByRole("button", { name, exact: true })).toBeVisible();
+  for (const name of ["Open the screen instead", "Decline"]) await expect(card.getByRole("button", { name, exact: true })).toBeVisible();
   await type(card);
   const password = card.getByLabel("Password", { exact: true });
   await expect(password).toHaveAttribute("type", "password");
@@ -4349,9 +4360,29 @@ test("a website that needs the owner's login asks for it on one card that waits 
   await picture(card, "refused-chat");
   expect(sent.splice(0)).toEqual([{ type: "signin", ...login, save: true }]);
 
+  // The screen is open on another device: the one card goes there too, and never offers both ways at once.
+  const oneWay = async way => {
+    await expect(thread.locator(".decision", { hasText: milk })).toHaveCount(1);
+    await expect(card.getByLabel("Password", { exact: true })).toHaveCount(way === "form" ? 1 : 0);
+    await expect(card.getByRole("button", { name: "Take over", exact: true })).toHaveCount(way === "screen" ? 1 : 0);
+  };
+  await oneWay("form");
+  next = { locked: true };
+  await type(card);
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(card.getByRole("alert")).toHaveText("You’re in control of the computer on another screen. Finish there, or take over here.");
+  await oneWay("screen");
+  await card.getByRole("button", { name: "Type the login here instead" }).click();
+  await oneWay("form");
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  sent.splice(0);
+
   // On the screen instead, and nothing done there: giving it back, or only looking, leaves the card asking.
-  await card.getByRole("button", { name: "Open the screen", exact: true }).click();
+  await card.getByRole("button", { name: "Open the screen instead", exact: true }).click();
   await expect(pane.getByText(/You're in control/)).toBeVisible();
+  // While the computer is open, it has every answer, and the card behind it none.
+  await oneWay("beside");
+  await expect(card.getByRole("button", { name: "I’m done", exact: true })).toHaveCount(0);
   for (const name of ["I’m done", "Give control back to Luna"]) await expect(pane.getByRole("button", { name, exact: true })).toBeVisible();
   await capture(page, "sign-in-screen", testInfo);
   await pane.getByRole("button", { name: "Give control back to Luna", exact: true }).click();
@@ -4366,6 +4397,15 @@ test("a website that needs the owner's login asks for it on one card that waits 
   expect(sent.splice(0).map(action => action.type)).toEqual(["take", "release"]);
   await card.getByRole("button", { name: "Type the login here instead" }).click();
   await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  // Loaded again, it is the same one card.
+  await page.reload();
+  await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
+  await oneWay("form");
+  // A colleague needs the same website. Everywhere else that is still the one card, which says who else asked.
+  await openChat("Tuesday and Wednesday came in");
+  await say("Order the milk for Monday", "Leo");
+  const colleague = thread.locator(".decision", { hasText: "order the milk for Monday" });
+  await expect(colleague.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
 
   // The same card on Home, and in Work, where it is answered. What the website does next is said in words.
   await page.goto(url() + "/#home");
@@ -4373,25 +4413,32 @@ test("a website that needs the owner's login asks for it on one card that waits 
   await expect(stack).toBeVisible({ timeout: 20_000 });
   await expect(async () => expect(await (await bringUp(stack, milk)).count()).toBe(1)).toPass({ timeout: 20_000 });
   const home = planCard(stack, milk);
+  await expect(home).toContainText("Leo asked too");
+  await expect(planCard(stack, "order the milk for Monday")).toHaveCount(0);
   await type(home);
   await picture(home, "typing-home");
   await page.goto(url() + "/#work");
   await openNeed(page, milk);
-  const work = planCard(page.locator("section[aria-label='Needs you']"), milk);
+  const needs = page.locator("section[aria-label='Needs you'] :is(.decision,.lrow)"), work = planCard(page.locator("section[aria-label='Needs you']"), milk);
+  await expect(needs.filter({ hasText: /order the milk/ })).toHaveCount(1);
   await type(work);
   await picture(work, "typing-work");
   next = { signIn: "elsewhere", site: "https://id.example" };
-  await work.getByRole("button", { name: "Sign in", exact: true }).click();
+  await work.getByLabel("Password", { exact: true }).press("Enter");
   // Another website gets nothing until the owner has seen its name and presses again.
   await expect(work.getByRole("alert")).toContainText("sends you to another website to sign in. Nothing was typed there.");
   await expect(work).toContainText("Your password goes only to id.example.");
   await picture(work, "elsewhere-work");
   next = { signIn: "signed_in", saved: true };
   await work.getByRole("button", { name: "Sign in at id.example", exact: true }).click();
-  await expect(page.locator("section[aria-label='Needs you'] :is(.decision,.lrow)", { hasText: milk })).toHaveCount(0, { timeout: 20_000 });
+  // One sign-in was the answer to both.
+  await expect(needs.filter({ hasText: /order the milk/ })).toHaveCount(0, { timeout: 20_000 });
   expect(sent.splice(0)).toEqual([{ type: "signin", ...login, save: true }, { type: "signin", ...login, save: true, site: "https://id.example" }]);
   await openChat();
   await picture(await ownerCard(page, "Signed in · shop.example"), "done-chat");
+  await openChat("Tuesday and Wednesday came in");
+  await ownerCard(page, "Signed in · shop.example");
+  await openChat();
   await expect(page.locator("body")).not.toContainText(login.password);
 
   // A login that is saved is tried by the app first. The owner is asked only when it no longer works.

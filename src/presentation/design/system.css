@@ -1028,11 +1028,8 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .sign-in-site span{min-width:0}
 .sign-in .sign-in-go{justify-content:center}
 .sign-in-told{color:var(--bad);font-weight:550}
-.decision .sign-in-go,.decision .sign-in-screen{height:46px;border-radius:14px;width:100%;font-size:15.5px;font-weight:560}
-.decision .sign-in-go{background:var(--accent);color:#fff}
-.decision .sign-in-go:disabled{opacity:.5}
-.decision .sign-in-screen{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:-4px}
 .decision-take{justify-content:center;height:46px;border-radius:14px;width:100%;background:var(--accent);color:#fff;font-size:15.5px;font-weight:560}
+.decision-take.later,.decision-take:not(.later)~[data-slot="tool-fallback-approval"] button[data-kind="allow-once"]{background:var(--raised);color:var(--fg)}
 /* What an email, a comment or a colleague's message says, as the owner knows it from their own apps. */
 .mail h4{margin:0 0 6px;font-size:17px;font-weight:620;line-height:1.3;overflow-wrap:anywhere}
 .mail dl{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);column-gap:14px;margin:0;font-size:14.5px}

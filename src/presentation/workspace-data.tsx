@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
+import { questionKey, signInPage, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type SameSignIn, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
 import { isActionId } from "../application/owner-actions";
 import {
   workspaceEndpoints as endpoints,
@@ -45,7 +45,9 @@ export type PendingItem = { conversationId: string; employeeId: string } & (
       reminded?: number;
       /** Other employees who need the same thing from the owner, each with their own question. One answer settles them all. */
       also?: { employeeId: string; arguments: unknown }[] }
-  | { kind: "approval"; approval: ConversationApproval }
+  | { kind: "approval"; approval: ConversationApproval;
+      /** How many requests wait for the same website's sign-in, and who else on the team asked. One sign-in answers them all. */
+      copies?: number; also?: { employeeId: string }[] }
 );
 
 const nativePromptKey = (conversationId: string, turnId: string, callId: string) =>
@@ -153,6 +155,24 @@ export function followUpQuestions(items: PendingItem[],
     shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count, ...(also.length ? { also } : {}) });
   }
   return items.flatMap(item => item.kind !== "prompt" ? [item] : shown.has(item) ? [shown.get(item)!] : []);
+}
+
+/** Requests to sign in to one website are one card, whoever asked and wherever: there is one café computer, and one sign-in
+ * answers them all (answerSameSignIn in workforce.ts). The one that waits longest stays the card, so a later one never takes
+ * the place of what the owner is typing. */
+export function oneSignIn(items: PendingItem[], since: (conversationId: string) => number | undefined, active: ReadonlySet<string>): PendingItem[] {
+  const site = (item: PendingItem) => item.kind === "approval" && item.approval.id.startsWith("desktop:") ? signInPage(item.approval.arguments)?.origin : undefined;
+  const groups = Map.groupBy(items.filter(item => site(item)), site);
+  return items.flatMap(item => {
+    const same = groups.get(site(item));
+    if (!site(item) || !same || same.length === 1) return [item];
+    // A paused employee can't be answered, so their request never stands for a colleague's.
+    const open = same.filter(other => active.has(other.employeeId));
+    const first = (open.length ? open : same).reduce((a, b) => (since(b.conversationId) ?? Infinity) < (since(a.conversationId) ?? Infinity) ? b : a);
+    if (item !== first || item.kind !== "approval") return [];
+    const also = [...new Set(same.map(other => other.employeeId))].filter(id => id !== item.employeeId).map(employeeId => ({ employeeId }));
+    return [{ ...item, copies: same.length, ...(also.length ? { also } : {}) }];
+  });
 }
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
@@ -270,7 +290,8 @@ export function deriveDecisions(
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
-  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active);
+  const all = oneSignIn(followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active),
+    id => state.conversations.find(c => c.id === id)?.lastActiveAt, active);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
@@ -1059,6 +1080,9 @@ function useWorkspaceState(account: Account) {
       .catch(async (error: unknown) => { if (answersComputer(action)) await invalidate(conversationId); throw error; });
     if (endedRequest(result)) {
       acknowledge({ kind: "approval", conversationId, approval }, undefined);
+      // The same sign-in answered these too.
+      for (const { session, turnId, callId: call } of (result as { also?: SameSignIn[] }).also ?? [])
+        acknowledge({ kind: "approval", conversationId: session, approval: { id: "desktop:" + call, turnId } as ConversationApproval }, undefined);
       void invalidate(conversationId);
     }
     return result;

@@ -59,8 +59,8 @@ describe("whose time a screen shows", () => {
     expect(cafeWords(evening, pacific, options)).toBe("7:28 PM PST");
     expect(cafeWords(evening, pacific, { month: "short", day: "numeric" })).toBe("Dec 27");
     expect(timeWords(6, 40, pacific)).toMatch(/^6:40 AM P[SD]T$/);
-    // Where both clocks show the same, there is nothing to tell apart.
-    for (const same of [pacific, "America/Vancouver"]) { on(same); expect(cafeWords(evening, pacific, options)).toBe("7:28 PM"); }
+    // Where both clocks show the same, there is nothing to tell apart. (Not Vancouver: British Columbia stays on summer time all year since 2026.)
+    for (const same of [pacific, "America/Tijuana"]) { on(same); expect(cafeWords(evening, pacific, options)).toBe("7:28 PM"); }
     expect(deviceWords(evening, options)).toBe("7:28 PM");
     expect(timeWords(6, 40, undefined)).toBe("6:40 AM");
   });
