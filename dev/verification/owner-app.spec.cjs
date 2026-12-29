@@ -1337,6 +1337,8 @@ test("one Google account connection returns through the existing owner workspace
   await page.getByRole("button",{name:"Disconnect Google"}).click();
   await sure.getByRole("button",{name:"Disconnect",exact:true}).click();
   await expect(connect.getByText("Connect",{exact:true})).toBeVisible();
+  // The way back is where the owner still is.
+  await expect(page.locator("aside.panel").getByRole("button",{name:"Connect Google"})).toBeVisible();
   expect(disconnects).toBe(1);
   await capture(page,"google-disconnected",testInfo);
 });
@@ -1391,6 +1393,16 @@ test("Toast is shown as Toast with its real state, asks before it is disconnecte
   await expect(connected.getByRole("button", { name: /^Toast/ })).toContainText("Can’t be reached", { timeout: 20_000 });
   await expect(available.getByRole("button", { name: /Toast/ })).toHaveCount(0);
   await capture(page, "toast-not-reached", testInfo);
+  // Keys that Toast refuses can be replaced, and the owner can also just end the connection.
+  summary = { state: "needs-reconnect", locations };
+  await page.reload();
+  await available.getByRole("button", { name: "Toast, Reconnect" }).click({ timeout: 20_000 });
+  await expect(panel.getByLabel("Client ID")).toBeVisible();
+  await panel.getByRole("button", { name: "Disconnect Toast" }).click();
+  await sure.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Connect again" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Disconnect Toast" })).toHaveCount(0);
+  await capture(page, "toast-reconnect", testInfo);
   // A café on another till is offered Toast and never told that it is connected.
   summary = { state: "disconnected", locations, saved: false };
   await page.reload();

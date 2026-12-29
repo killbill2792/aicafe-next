@@ -658,9 +658,13 @@ function ConnectionDetail(connections:Record<ConnectionProvider,ExternalConnecti
     {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
     {state==="connected"&&!pending&&<><div className="p-sect">Who can use it</div>{using.map(e=><div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30}/><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}</>}
     {connection.error&&<p role="alert">{connection.error}</p>}
-    {entering?<ToastKeys connection={connection}/>:<div className="btnrow">{provider==="instagram" && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}
+    {entering&&<ToastKeys connection={connection}/>}
+    {provider!=="toast"&&state==="needs-reconnect"&&<p role="status">Disconnect it first, then connect it again.</p>}
+    {!(entering&&state==="disconnected")&&<div className="btnrow">{provider==="instagram" && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}
       {state==="unreachable"&&<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Check again</button>}
-      {state && !["disconnected","unavailable"].includes(state)?<DisconnectButton provider={provider} connection={connection}/>:<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Retry</button>}</div>}</div>;
+      {!state||state==="unavailable"?<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Retry</button>
+        :state==="disconnected"?<button className="btn primary" disabled={connection.busy} onClick={()=>void connection.change(false)}>Connect {connectionNames[provider]}</button>
+        :<DisconnectButton provider={provider} connection={connection}/>}</div>}</div>;
 }
 
 

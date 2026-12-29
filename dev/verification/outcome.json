@@ -75,13 +75,16 @@
       ]
     },
     "verification": {
-      "expected": "The correction names the guess that stayed beside a deliberate act, and the tests keep ordinary records away from the owner.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back"
+      "expected": "The correction names the guess that stayed beside a deliberate act, and the tests keep ordinary records away from the owner. Nothing is written for a person whose access ended while an outside service was being asked.",
+      "negative": "src/integration/pos/toast/account.test.ts::writes nothing for a person whose access ended while Toast was being asked, not even a location",
+      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps native receipts and employee profiles isolated during history, revocation and cancellation"
+      ]
     },
     "recovery": {
-      "expected": "A one-time job that the AI service refused is found again after days without any finished work. One that may have acted, was stopped, was set again or is more than a week late is not repeated. A Toast connection that was disconnected comes back with the keys that were kept, after Toast accepts them again.",
-      "negative": "src/application/workforce-reliability.test.ts::never repeats an own job that may have done something, that somebody stopped, or that was set again",
+      "expected": "A one-time job that the AI service refused is found again after days without any finished work. One that may have acted, was stopped, was set again or is more than a week late is not repeated, also when the answer that it was set again was lost and it has run since. A Toast connection that was disconnected comes back with the keys that were kept, after Toast accepts them again.",
+      "negative": "src/application/workforce-reliability.test.ts::never runs an own job twice when the answer that it was set again was lost, however long ago that one ran",
       "positive": "src/integration/pos/toast/account.test.ts::ends every read on a disconnect, and connects again with the kept keys after asking Toast"
     },
     "coworker": {

@@ -1843,7 +1843,7 @@ export class Workforce {
   }
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, replaces?: Pick<Automation, "id" | "metadata">) {
+    standing?: { sessionId: string; resume: boolean }, replaces?: Automation) {
     const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing, false, replaces));
     if (!result) throw conflict();
     return result;
@@ -1852,7 +1852,7 @@ export class Workforce {
   /** `replaces` is a one-time routine that ran without its work being done. OpenAI neither reschedules nor moves one that
    * has run, so the same request gets a new one in the employee's current work. Its receipt changes only once that exists. */
   private async createRoutineLocked(connection: WorkforceConnection, owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: Pick<Automation, "id" | "metadata">) {
+    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: Automation) {
     const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId.toLowerCase() };
     let digest = this.digest(JSON.stringify([schedule, instructions]));
     const employee = await this.store.employee(owner, employeeId, connection);
@@ -1871,11 +1871,20 @@ export class Workforce {
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
-    // One that was created for this request although the answer to that was lost. What is replaced has already run.
+    // One that was created for this request although the answer to that was lost, whether or not it has run since. What is
+    // replaced, and anything older, is not it. One that has run stays with the day it was sent to, so a replacement is looked
+    // for in every day's work since the one it replaces: a job that can act must never run twice.
+    const replacedIn = replacing && replaces?.target.type === "existing_session" ? replaces.target.session_id : undefined;
     const unconfirmed = async () => {
-      for await (const candidate of this.agents.routines(sessionId)) {
-        if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId && !(replacing && candidate.status === "completed")
-            && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
+      let day: string | undefined = sessionId;
+      for (let days = 0; day && days <= lateFollowUpSeconds / 86_400; days++) {
+        for await (const candidate of this.agents.routines(day)) {
+          if (candidate.target.type === "existing_session" && candidate.target.session_id === day && !(replacing && candidate.created_at <= replaces!.created_at)
+              && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
+        }
+        if (!replacing || day === replacedIn) return;
+        const before: string | undefined = (await this.sessionIfPresent(day))?.metadata.aicafe_predecessor;
+        day = before && await this.sessionIfPresent(before) ? before : undefined;
       }
     };
     if (receipt?.dispatched && !replacing) {
@@ -2888,16 +2897,22 @@ export class Workforce {
     return (await this.toastAccount(owner.businessId)).status();
   }
 
-  connectToast(owner: Owner, input: ToastConnectionInput) { return this.changeToast(owner, account => account.connect(input)); }
-  disconnectToast(owner: Owner) { return this.changeToast(owner, account => account.disconnect()); }
+  connectToast(owner: Owner, input: ToastConnectionInput) { return this.changeToast(owner, (account, commit) => account.connect(input, commit)); }
+  disconnectToast(owner: Owner) { return this.changeToast(owner, (account, commit) => account.disconnect(commit)); }
 
-  /** One change at a time for the café: employees read Toast through the app, so unlike Square no session has to let go of it. */
-  private async changeToast(owner: Owner, change: (account: ToastAccount) => Promise<ToastConnectionSummary>) {
+  /** One change at a time for the café: employees read Toast through the app, so unlike Square no session has to let go of it.
+   * Asking Toast takes seconds, in which the owner's access can end. So the account writes only inside `commit`, which holds
+   * the owner's membership as it was when they asked: whoever ends it waits for the write, or comes first and stops it. */
+  private async changeToast(owner: Owner, change: (account: ToastAccount, commit: <T>(write: () => Promise<T>) => Promise<T>) => Promise<ToastConnectionSummary>) {
     const open = this.toastAccount;
     if (!open) throw new AccessError(503, "The Toast connection is being configured.");
     const result = await this.store.lock("toast-account:" + owner.businessId, async connection => {
-      await this.store.transaction(connection, () => this.verifyOwner(connection, owner));
-      return change(await open(owner.businessId)).catch(error => { throw error instanceof ToolFailure ? new AccessError(409, error.message) : error; });
+      const version = await this.store.transaction(connection, () => this.ownerVersion(connection, owner));
+      const commit = <T>(write: () => Promise<T>) => this.store.transaction(connection, async () => {
+        if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+        return write();
+      });
+      return change(await open(owner.businessId), commit).catch(error => { throw error instanceof ToolFailure ? new AccessError(409, error.message) : error; });
     });
     if (!result) throw conflict();
     return result;
@@ -6306,8 +6321,8 @@ export class Workforce {
     const desktopTools: DesktopTools | undefined = desktop ? {
       agent: sharingScreenshots(async action => (await desktop()).agent(action), async data => {
         const id = randomUUID();
-        await this.store.addCafeImage(admitted.business_id, { id, employee_id: admitted.id, revises: null,
-          description: "Screenshot of the café's computer", content_type: "image/png", data });
+        await withCurrent((_, connection) => this.store.addCafeImage(admitted.business_id, { id, employee_id: admitted.id, revises: null,
+          description: "Screenshot of the café's computer", content_type: "image/png", data }, connection));
         return id;
       }),
       owner: async (action, id) => (await desktop()).owner(action, id),
@@ -6343,8 +6358,9 @@ export class Workforce {
         const image = await this.agents.createImage(description, size, references);
         await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
-        await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
-          description, content_type: image.type, data: image.data, piece: piece ?? null, size });
+        // Drawing takes a while: an employee whose access ended meanwhile adds nothing to the café's pictures.
+        await withCurrent((_, connection) => this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
+          description, content_type: image.type, data: image.data, piece: piece ?? null, size }, connection));
         return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
       reference: query => withCurrent(async (_, connection) => {

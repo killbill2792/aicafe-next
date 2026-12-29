@@ -2337,7 +2337,36 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await expect(design({ ...again, piece: "counter sign, Try our chai" })).rejects.toThrow("this week's usage");
       expect(drawn).toHaveBeenCalledTimes(4);
     } finally { week.mockRestore(); }
+    // An employee paused while its picture is drawn adds nothing to the café's pictures.
+    const images = async () => (await admin.query("select id from aicafe_workforce.cafe_images where business_id=$1", [first.businessId])).rows.length, had = await images();
+    drawn.mockImplementationOnce(async () => {
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [ids[0]]);
+      return { data: Buffer.from([8]), type: "image/jpeg", spend: 1000 };
+    });
+    await expect(design({ ...again, piece: "counter sign, Try our cocoa" })).rejects.toThrow("inactive or revoked");
+    await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [ids[0]]);
+    expect(await images()).toBe(had);
     await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId, wide.imageId, shot.imageId]]);
+
+    // Asking Toast takes seconds. An owner whose access ends in them changes nothing, and once the change is being written, ending it waits.
+    const access = (allowed: boolean) => admin.query("update public.memberships set can_see_profit=$1 where business_id=$2 and user_id=$3", [allowed, first.businessId, first.userId]);
+    const written: string[] = [], noted = async (what: string) => { written.push(what); return { state: "connected" as const }; };
+    const till = (ask: (commit: <T>(write: () => Promise<T>) => Promise<T>) => Promise<unknown>) => new Workforce({} as unknown as ManagedAgents, store, "fixture-secret", undefined, undefined, undefined, undefined, undefined,
+      async () => ({ connect: (_input: unknown, commit: never) => ask(commit) }) as never).connectToast(first, { action: "reconnect" });
+    try {
+      await expect(till(async commit => { await access(false); return commit(() => noted("after access ended")); })).rejects.toMatchObject({ status: 403 });
+      await access(true);
+      // Ended and given back meanwhile is not the access the change was asked with.
+      await expect(till(async commit => { await access(false); await access(true); return commit(() => noted("with other access")); })).rejects.toMatchObject({ status: 409 });
+      let ending: Promise<unknown> | undefined;
+      await expect(till(commit => commit(async () => {
+        ending = access(false).then(() => written.push("access ended"));
+        await new Promise(resolve => setTimeout(resolve, 150));
+        return noted("saved");
+      }))).resolves.toEqual({ state: "connected" });
+      await ending;
+      expect(written).toEqual(["saved", "access ended"]);
+    } finally { await access(true); }
 
     const firstTools = (await worker.tools(tokens[0]))!;
     const otherTools = (await worker.tools(tokens[1]))!;

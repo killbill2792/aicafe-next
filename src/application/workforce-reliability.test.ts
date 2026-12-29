@@ -265,7 +265,7 @@ async function refusedCheck() {
     cafeKnowledge: async () => plans,
     employeeRequests: async () => [{ ...receipt, kind: "routine", request_id: check.metadata.aicafe_request_id }],
     workRequest: async () => receipt, recordRequest: async (_c: unknown, _r: unknown, id: string) => { receipt.native_id = id; } });
-  const check = { id: "check", type: "once", name: "Count mochas", run_at: due, metadata: { aicafe_request_id: workforce.reviewRequest(owner, plan as never).id, aicafe_request_digest: "digest" },
+  const check = { id: "check", type: "once", name: "Count mochas", created_at: due - 3600, run_at: due, metadata: { aicafe_request_id: workforce.reviewRequest(owner, plan as never).id, aicafe_request_digest: "digest" },
     target: { type: "existing_session", session_id: session.id, instructions: review.method + "\n" + JSON.stringify({ decision: plan, basis }) } };
   const delivery = (id: string, routine: typeof check, created_at: number) => ({ id, status: "completed", automation_id: routine.id, scheduled_at: routine.run_at,
     created_at, session_id: routine.target.session_id, source: { type: "automation", automation: routine } });
@@ -278,9 +278,10 @@ async function refusedCheck() {
   // OpenAI refuses to move or reschedule a one-time routine that has run, so only a new one can be created.
   const listed: object[] = [{ ...check, status: "completed" }];
   const create = vi.fn(async (fields: Pick<typeof check, "run_at" | "target" | "name" | "metadata">) => {
-    const again = { ...check, ...fields, id: "again", status: "active" };
+    const id = deliveries.again ? "once-more" : "again";
+    const again = { ...check, ...fields, id, status: "active", created_at: due + 300 + listed.length };
     listed.push(again);
-    deliveries.again = [delivery("second", again, due + 301)];
+    deliveries[id] = [delivery("second", again, due + 301)];
     return again;
   });
   const { ManagedAgents } = await import("../ai/managed-agents");
@@ -410,6 +411,31 @@ it("still finds a refused job after days in which the service refused all work",
   expect(create).not.toHaveBeenCalled();
   await repeat("back");
   expect(create.mock.calls.map(([fields]) => fields.target.session_id)).toEqual(["back"]);
+});
+
+it("never runs an own job twice when the answer that it was set again was lost, however long ago that one ran", async () => {
+  const { native, create, current, done, failed, receipt, listed, due, deliveries, repeat } = await refusedFollowUp();
+  const { APIConnectionError } = await import("openai"), schedule = create.getMockImplementation()!;
+  create.mockImplementationOnce(async fields => { await schedule(fields); throw new APIConnectionError({ message: "lost" }); });
+  await expect(repeat("today")).rejects.toThrow("did not confirm");
+  expect(receipt.native_id).toBe("check");
+  // It ran and did its work, and a new day's session took over before the app looked again.
+  const second = listed.at(-1) as { id: string; status: string };
+  second.status = "completed";
+  native.turns.today.unshift({ id: "ran", ...done(302) });
+  native.turns.tomorrow = [{ id: "new-day", ...done(900) }];
+  native.before.tomorrow = "today";
+  current.work_session_id = "tomorrow";
+  await repeat("tomorrow");
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(receipt.native_id).toBe(second.id);
+  // Had that one been refused as well, it is what is replaced now. The first is not taken for the new one.
+  native.turns.today = [{ id: "refused-again", ...failed("usage_limit_exceeded"), created_at: due + 302 }];
+  native.items["refused-again"] = [{ type: "message", role: "user", content: [] }];
+  expect(deliveries.again).toHaveLength(1);
+  await repeat("tomorrow");
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(receipt.native_id).toBe("once-more");
 });
 
 it("never repeats an own job that may have done something, that somebody stopped, or that was set again", async () => {

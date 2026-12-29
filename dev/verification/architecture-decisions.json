@@ -38076,7 +38076,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "26c108934a9f31c1ce12085bfe6979f31e42614a3a26dcc8873bab7d486be840",
+          "after": "5e0956a02ee68c05e8fd36b7a593efa515218449d6b914806a552a80a5e7e1c8",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38100,7 +38100,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "e0c29d8c3b777e3f9c94cc4d2187ba4ffb19e29f5498f231df6c54f0af5fa337",
+          "after": "254beac316f74ebd28299a603686e20063b8b84c4427731b3ac7073e7b2edd28",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38108,7 +38108,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
-          "after": "a6a40d1d5b4472373db0461dd09f70719b8ffd1628246b8062534686a76d3b7a",
+          "after": "c67e1365d400b50a507e1cf84bb2617254cd5fd77e74cdbf8b3f31c304386eeb",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -38156,7 +38156,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "9b9078899403b790a54be6c5b801a650b51e891b23c41b5b91868aae0b251a78",
-          "after": "c87665c1a3deecf26b91403bcdaef5e81454eaba8a5057250810e62c6503705e",
+          "after": "efefabe9aa4d36521863c96826e30cf32eb11dcf3c59dd04acaa98d52b175193",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -38164,7 +38164,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
-          "after": "1360065f2147eddc6c1cd35371796f1aceb74e64858c19a20bde5c94b10ebc4f",
+          "after": "9127b5f48b906a20545b1728e48bb2a1262ef956a49cfdb28f9c80a94dccbf8e",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -38180,7 +38180,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "c75988d89b6591bf7acfa5a3fb96c995ab109ee6fca5b5cc6f1c38392ea423d2",
-          "after": "5c19d4d04c84c1f313a93ba8a5abab23f216933d42883ba2767d83dead604247",
+          "after": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -38188,7 +38188,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "973872786b03e4e5598cace861ba383f1427529a89e6eac353a3b1b4d885720c",
-          "after": "b434028d503f69131fea180e92fd2392ad79993e4e468b55d6852d025a3ea81a",
+          "after": "d08c62efddf78905cfa755fd02e63694076efe17e5f79f7e5ba499bf80beb391",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -38463,6 +38463,18 @@
           ]
         },
         {
+          "id": "external-interface:application:openai",
+          "before": "16da89cd54675346d80b7812021e7a39d7aee8d33200435c033946fc4ab85035",
+          "after": "b387dc88a2adea476f409344c21cb038a0504894c6db018f200c106feb7926aa",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/http.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "external-interface:application:vitest",
           "before": "658520700be3ff1ad152e0f38d36be5716007123d0a238981169d2f09a2b395c",
           "after": "db2234644c4a564f1708fa5c6e86d58553b9dbea080493ac56a00dcb65dcd417",
@@ -38669,6 +38681,14 @@
           ]
         },
         {
+          "id": "native-capability-candidate:src/application/workforce-reliability.test.ts",
+          "before": "322252f0f76492e6f90bf9e43489cae42a72376ee6dd6c9fad091ce69c827390",
+          "after": "476e3fde07ce5dda6bf5872bd7a88f37088824604dbc1a7aab112b79e9fb2c63",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "15ac6b372f98b4fc157bcd1a6ebbc52408e1807e20e424345eb0bf045ceaa3fd",
           "after": "b15bcd4042804c83001489f2d509ea3b0c52bcd028a8fa10a15b5964beb89e8b",
@@ -38687,7 +38707,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "9d9326b5ff5bccf47ed1a0687e625bc8d6a721caa516b09fda84be62d28af617",
-          "after": "32aa6361770209f4b3c69a8f7c481407e2e474f2f96fa5e44d4e0d2fbd20473f",
+          "after": "8469205b8abb0a3b730f21a4bb3781b8637512f7761184d260f349940ff91cae",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -38720,7 +38740,7 @@
         {
           "id": "transport:src/application/workforce.ts",
           "before": "22ffbefad594a1cd2afc01769823d5b90c7a6ad027c3ccf4f25afe5ddc032dfc",
-          "after": "5021ca1a5ff7d4e51ab2fe4d669d2aa2e08069e12466ab8eeee80b39634e0ba8",
+          "after": "6f56d38547f9560a92a3ee835e52d1cd8b2477582e1cd1d8ef010ac4aef18a86",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -38728,7 +38748,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "518d2536fa73bf8e27ff41e10b787e19fd34c25a0965e528318044fb4085faf7",
-          "after": "177e3ff3ac48731d65c48c5f7fa075e666ba5f806271700ce20fdd5ec13bf591",
+          "after": "fb7cc9c177886e8583e2f9cb4cf4c3dc8d5565464155ff3dcc22b58c885837af",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -39027,7 +39047,7 @@
       "evidence": [
         {
           "path": "src/application/workforce-reliability.test.ts",
-          "observation": "The December 28 shape (delivered, refused without items, next day's work finished in a new session) is repeated once in the current work, also after days without finished work. Eleven cases in which it is unclear, stopped, set again or too late are not."
+          "observation": "The December 28 shape (delivered, refused without items, next day's work finished in a new session) is repeated once in the current work, also after days without finished work. Eleven cases in which it is unclear, stopped, set again or too late are not. When the answer that it was set again was lost, the second one is found also after it ran in an earlier day's session."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
@@ -39150,7 +39170,7 @@
       "evidence": [
         {
           "path": "src/integration/pos/toast/account.test.ts",
-          "observation": "Connected, refused and not reached are told apart. A disconnect ends reads, wrong keys or another café's location change nothing, new keys are saved encrypted after Toast accepts them, and a café that never connected is not called connected."
+          "observation": "Connected, refused and not reached are told apart. A disconnect ends reads, wrong keys or another café's location change nothing, new keys are saved encrypted after Toast accepts them, and a café that never connected is not called connected. Nothing is written when the person's access ended while Toast was being asked; the same is shown on real PostgreSQL in business-records.test.ts, where ending access waits for a write that has begun."
         },
         {
           "path": "src/application/toast-http.test.ts",
@@ -39185,7 +39205,7 @@
         {
           "id": "artifact:docs/toast-connection.md",
           "before": null,
-          "after": "359c1d58fd923e03c2167ca50a51aaf754e86f6daaeda82216a4fcc3d00c521d",
+          "after": "467a3fa11cad4aeb14e13362fa689a2a2dcfb56f58152caacb41d9dc0b6c395d",
           "locations": [
             "docs/toast-connection.md"
           ]
@@ -39225,7 +39245,7 @@
         {
           "id": "artifact:src/integration/pos/toast/account.server.ts",
           "before": null,
-          "after": "04f6ab34fed14cc1c282ec4bce79df77450e41cc777b837c67ba894e5e803099",
+          "after": "23b931ed6cccff7ec26b0267b7f5a7842b531a4f01c385c0651ce2cf9689140d",
           "locations": [
             "src/integration/pos/toast/account.server.ts"
           ]
@@ -39233,7 +39253,7 @@
         {
           "id": "artifact:src/integration/pos/toast/account.test.ts",
           "before": null,
-          "after": "629134e5480dd1a95c12519f405d9edbda4c4369dbd0fad19f0a79fe90bf3a94",
+          "after": "c531622dcc46e947f703b7afd027b547333e1304e8f18695a1353f1c40d09ddc",
           "locations": [
             "src/integration/pos/toast/account.test.ts"
           ]
@@ -39281,7 +39301,7 @@
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
-          "after": "8c0cc275c0d7f5dbf30fe25e8c73b7e3e147bd54e4feb570c67fdfb5f763f176",
+          "after": "d1e057fea08e0088e4a8d8c8700a97c371fe07ab1b701287281388190c0f1f4d",
           "locations": [
             "src/presentation/workspace.tsx"
           ]
@@ -39313,7 +39333,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1",
-          "after": "8f405abf7a49cd50ac09f1f0924b517809cc727edb89ce93b3e7c75233ce2542",
+          "after": "5ed0c913d49f93d5b061dad1bd79698a52b7b571c6db1842e163c0c0cb1ff9ae",
           "locations": [
             "src/presentation/workspace.tsx"
           ]
@@ -39345,7 +39365,7 @@
         {
           "id": "transport:src/integration/pos/toast/account.test.ts",
           "before": null,
-          "after": "c9889d07fbc5bb7df06272a48d5c400f7177354750a4d17536c704c07d660cec",
+          "after": "7cfc0e830c4125d784ab7c452ca26776de763c5c0f651c65754b737285f7523b",
           "locations": [
             "src/integration/pos/toast/account.test.ts"
           ]
@@ -39361,7 +39381,7 @@
         {
           "id": "unclassified-artifact:docs/toast-connection.md",
           "before": null,
-          "after": "ddccd4e8cc1687a70a814e433e0d3b6e5649c1c38625649abe89172df7a28bb4",
+          "after": "94e34ba6784eda9e6b777473eade0c5e3500a1e64cca68524f5c82280dc1e713",
           "locations": [
             "docs/toast-connection.md"
           ]

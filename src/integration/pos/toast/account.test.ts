@@ -66,6 +66,8 @@ function fixture({connected=true,places=[{id:place,name:"Main Street"}]}={}) {
 }
 const keys=(more={})=>({action:"connect" as const,clientId:"new-id",clientSecret:"new-secret",locations:[{id:place,restaurantId:guid.toUpperCase()}],...more});
 const places=[{id:place,name:"Main Street"}];
+/** The owner still has access when the change is written. */
+const allowed=<T>(write:()=>Promise<T>)=>write();
 
 it("says what Toast answers now: connected, refused, or not reached, which is never called disconnected",async()=>{
   const {account,state,tables,forget}=fixture();
@@ -93,33 +95,33 @@ it("ends every read on a disconnect, and connects again with the kept keys after
   const {account,tables,reads,state}=fixture();
   await account.status();
   await reads().catch(()=>{});
-  expect(await account.disconnect()).toEqual({state:"disconnected",locations:places,saved:true});
+  expect(await account.disconnect(allowed)).toEqual({state:"disconnected",locations:places,saved:true});
   expect(tables.toast_api_credentials[0]).toMatchObject({state:"disconnected",bearer_token_enc:null});
   await expect(reads()).rejects.toMatchObject({category:"not_configured"});
   // Twice is the same as once.
-  expect(await account.disconnect()).toMatchObject({state:"disconnected",saved:true});
+  expect(await account.disconnect(allowed)).toMatchObject({state:"disconnected",saved:true});
   // Toast has since dropped the keys: nothing is switched back on.
   state.accepts={};
-  await expect(account.connect({action:"reconnect"})).rejects.toThrow("Toast no longer accepts the saved keys");
+  await expect(account.connect({action:"reconnect"},allowed)).rejects.toThrow("Toast no longer accepts the saved keys");
   expect(tables.toast_api_credentials[0].state).toBe("disconnected");
   state.accepts={"old-id":"old-secret"};
-  expect(await account.connect({action:"reconnect"})).toEqual({state:"connected",locations:places});
+  expect(await account.connect({action:"reconnect"},allowed)).toEqual({state:"connected",locations:places});
   expect(await account.status()).toMatchObject({state:"connected"});
 });
 
 it("takes new keys only after Toast accepts them for the café's own location, and keeps the secret encrypted",async()=>{
   const {account,tables,rpc,reads}=fixture();
-  await expect(account.connect(keys())).rejects.toThrow("already connected");
-  await account.disconnect();
+  await expect(account.connect(keys(),allowed)).rejects.toThrow("already connected");
+  await account.disconnect(allowed);
   const before=JSON.stringify(tables);
   for(const [input,message] of [[keys({clientSecret:"typo"}),"didn't accept this client ID"],[keys({locations:[{id:place,restaurantId:cafe}]}),"don't open this location"],
     [keys({locations:[{id:cafe,restaurantId:guid}]}),"Choose which"]] as const){
-    await expect(account.connect(input)).rejects.toThrow(message);
+    await expect(account.connect(input,allowed)).rejects.toThrow(message);
     // The old keys are still there to connect again with.
     expect(JSON.stringify(tables)).toBe(before);
   }
   expect(rpc.mock.calls.filter(([name])=>name==="toast_save_configuration")).toEqual([]);
-  expect(await account.connect(keys())).toEqual({state:"connected",locations:places});
+  expect(await account.connect(keys(),allowed)).toEqual({state:"connected",locations:places});
   const [credential]=tables.toast_api_credentials;
   // What the old keys were not allowed to read says nothing about the new ones.
   expect(credential).toMatchObject({client_id:"new-id",state:"verified",scopes_available:{}});
@@ -131,19 +133,29 @@ it("takes new keys only after Toast accepts them for the café's own location, a
 
 it("names the location itself for a café that has none yet, and only once Toast has confirmed it",async()=>{
   const {account,tables}=fixture({connected:false,places:[]});
-  await expect(account.connect(keys({clientSecret:"typo",locations:[{id:"",restaurantId:guid}]}))).rejects.toThrow();
+  await expect(account.connect(keys({clientSecret:"typo",locations:[{id:"",restaurantId:guid}]}),allowed)).rejects.toThrow();
   expect(tables.locations).toEqual([]);
-  expect(await account.connect(keys({locations:[{id:"",restaurantId:guid}]}))).toMatchObject({state:"connected",locations:[{name:"Harbor Quay"}]});
+  expect(await account.connect(keys({locations:[{id:"",restaurantId:guid}]}),allowed)).toMatchObject({state:"connected",locations:[{name:"Harbor Quay"}]});
   expect(tables.toast_location_mappings).toEqual([expect.objectContaining({location_id:tables.locations[0].id,restaurant_guid:guid})]);
 });
 
 it("changes nothing when Toast can't be reached or the café's history belongs to another Toast location",async()=>{
   const {account,state,tables}=fixture();
-  await account.disconnect();
+  await account.disconnect(allowed);
   state.toast="down";
-  await expect(account.connect(keys())).rejects.toThrow("could not be reached just now. Nothing changed");
+  await expect(account.connect(keys(),allowed)).rejects.toThrow("could not be reached just now. Nothing changed");
   state.toast="up"; state.history=true;
-  await expect(account.connect(keys())).rejects.toThrow("history from another Toast location");
+  await expect(account.connect(keys(),allowed)).rejects.toThrow("history from another Toast location");
   expect(tables.toast_api_credentials[0]).toMatchObject({client_id:"old-id",state:"disconnected"});
   expect(toastSignInOrigin("ws-api.toasttab.com, ws-sandbox-api.toasttab.com")).toBe(origin);
+});
+
+it("writes nothing for a person whose access ended while Toast was being asked, not even a location",async()=>{
+  const ended=async()=>{throw new Error("This account cannot access the owner workforce.");};
+  const {account,tables}=fixture({connected:false,places:[]}), before=JSON.stringify(tables);
+  await expect(account.connect(keys({locations:[{id:"",restaurantId:guid}]}),ended)).rejects.toThrow("cannot access");
+  expect(JSON.stringify(tables)).toBe(before);
+  const other=fixture(), kept=JSON.stringify(other.tables);
+  await expect(other.account.disconnect(ended)).rejects.toThrow("cannot access");
+  expect(JSON.stringify(other.tables)).toBe(kept);
 });

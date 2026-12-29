@@ -2000,14 +2000,13 @@ export class WorkforceStore {
   }
 
   /** Keep an image an employee made (supabase/migrations/20261216000000_cafe_images.sql). */
-  async addCafeImage(businessId: string, image: CafeImage) {
-    await this.withConnection(connection => this.transaction(connection, async () => {
-      await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
-      await connection.query(
-        `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data,piece,size)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data, image.piece ?? null, image.size ?? null]);
-    }));
+  async addCafeImage(businessId: string, image: CafeImage, connection?: WorkforceConnection): Promise<void> {
+    if (!connection) return this.withConnection(c => this.transaction(c, () => this.addCafeImage(businessId, image, c)));
+    await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
+    await connection.query(
+      `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data,piece,size)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data, image.piece ?? null, image.size ?? null]);
   }
 
   /** The signs and other pieces the café keeps in one shape, newest first (supabase/migrations/20261230000000_cafe_pieces.sql). */

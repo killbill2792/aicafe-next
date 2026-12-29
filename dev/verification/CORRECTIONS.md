@@ -337,3 +337,33 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** Words that blame what a person entered need the service's own code for that. A fixture gives a refusal in the shape of the real service, and a fault beside it.
 
 **The repair.** `signInStep` in `src/application/sign-in-words.ts` runs every one of these steps for owners and staff. Not reached, too many tries and an unknown reason each have their own words. Its test uses Supabase's own client over a fixture network.
+
+### 2026-12-29 · A lost answer is looked for wherever the work could be by now
+
+**What went wrong.** Found in review, before release. When the app sets a refused one-time job again and the answer to that is lost, it looks for the job before making another. That search passed over every job that had run, and looked only in the current day's work. A second job that had already run would have been made a third time.
+
+**Why.** Passing over completed jobs was the way to leave out the one being replaced. That names it by its state, and the new one reaches the same state a minute later. For a plan's check, which only reads, a second run did no harm, so nothing showed it. An own job can act.
+
+**The rule.** Tell two things apart by which one they are, never by a state that both of them reach. Before a retry that can act, look everywhere the first try could be by now, also in the day before.
+
+**The repair.** Only what was made after the job being replaced counts as its replacement, whatever its state, in every day's work since that job's. The other places that look for work whose answer was lost were read: none of them passes over work by its state.
+
+### 2026-12-29 · Being allowed is checked where the change is written
+
+**What went wrong.** Found in review, before release. The app checked that the person was the owner, then asked Toast about the keys, which can take many seconds, and then saved them. An owner whose access ended in between would still have changed the café's connection.
+
+**Why.** The Toast rows are written through the server's own database key, which passes every access rule, so the check has to be in the code beside the write. Google, Square and Instagram already checked again before each write. The new path was written beside them and checked only at the start.
+
+**The rule.** Whatever is written after waiting for an outside service is written under a check made then, in a transaction that holds that person's access until the write is done.
+
+**The repair.** The Toast account writes only inside `commit`, which holds the owner's membership as it was when they asked. The same gap was in one more place: a picture drawn or a screen captured by an employee who was paused meanwhile was still added to the café's pictures. It now goes through the employee's own check. Every other write after a call outside was read and already had one.
+
+### 2026-12-29 · Every state of a connection has its way out
+
+**What went wrong.** Found in review, before release. When Toast refused the saved keys, the page offered only the form for new ones, so an owner who wanted to stop could not disconnect. For Google, Square and Instagram it was the other way round: the row said "Reconnect", and the page behind it offered only Disconnect, with no word that this comes first.
+
+**Why.** The buttons were chosen by one state after another as each was added, and nobody listed what an owner can want in each.
+
+**The rule.** For each state of a connection, name both ways: how to get it working and how to end it.
+
+**The repair.** Whatever is not already disconnected can be disconnected. A connection that has to be disconnected before it can be connected says so, and the button to connect again then appears in the same place.

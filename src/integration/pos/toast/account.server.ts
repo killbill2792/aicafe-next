@@ -9,6 +9,8 @@ const refused:ReadonlySet<string>=new Set(["authentication","missing_permissions
 /** What the application passes on to the owner's page, and what it asks for (`ToastConnectionSummary` and `ToastConnectionInput` there). */
 type Connection={state:"disconnected"|"connected"|"needs-reconnect"|"unreachable";locations?:{id:string;name:string}[];saved?:boolean};
 type Change={action:"reconnect"}|{action:"connect";clientId:string;clientSecret:string;locations:{id:string;restaurantId:string}[]};
+/** Runs the writes of a change while the person who asked for it is still allowed to make it. */
+type Commit=<T>(write:()=>Promise<T>)=>Promise<T>;
 type Saved={state:string;client_id:string;client_secret_enc:string;api_origin:string};
 
 /** The café's Toast connection as its owner sees and changes it. The rows are the ones every read already uses
@@ -48,7 +50,7 @@ export function toastAccount(db:SupabaseClient,businessId:string,origin:string,c
     try { found=await saved(); } catch { return {state:"unreachable"}; }
     return stateOf(found);
   }
-  async function connect(input:Change):Promise<Connection> {
+  async function connect(input:Change,commit:Commit):Promise<Connection> {
     const found=await saved(), {credential,mappings}=found;
     let locations=found.locations;
     const {state}=await stateOf(found);
@@ -73,41 +75,45 @@ export function toastAccount(db:SupabaseClient,businessId:string,origin:string,c
         :keys?"Toast didn't accept this client ID and client secret. Check both and try again."
         :"Toast no longer accepts the saved keys. Enter new ones from Toast.");
     }
-    if(unnamed){
-      const {data,error}=await db.from("locations").insert({business_id:businessId,name:answers[0].name||"Café",timezone:answers[0].timeZone}).select("id,name").single();
-      if(error||!data)throw unreadable();
-      locations=[data as {id:string;name:string}];
-      chosen[0].location_id=locations[0].id;
-    }
-    if(keys){
-      const {error}=await db.rpc("toast_save_configuration",{p_business_id:businessId,p_origin:address,p_client_id:keys.id,
-        p_secret_enc:encryptToken(keys.secret),p_mappings:chosen});
-      if(error)throw /dependent Toast facts/.test(error.message)
-        ?new ToolFailure("This café already has history from another Toast location. Use that location's GUID."):unreadable();
-    }
-    const at=new Date().toISOString();
-    for(const {guid,timeZone,closeoutHour} of answers){
-      const {error}=await db.from("toast_location_mappings").update({verified_at:at,toast_time_zone:timeZone,closeout_hour:closeoutHour,info_refreshed_at:at})
-        .eq("business_id",businessId).eq("restaurant_guid",guid);
+    await commit(async()=>{
+      if(unnamed){
+        const {data,error}=await db.from("locations").insert({business_id:businessId,name:answers[0].name||"Café",timezone:answers[0].timeZone}).select("id,name").single();
+        if(error||!data)throw unreadable();
+        locations=[data as {id:string;name:string}];
+        chosen[0].location_id=locations[0].id;
+      }
+      if(keys){
+        const {error}=await db.rpc("toast_save_configuration",{p_business_id:businessId,p_origin:address,p_client_id:keys.id,
+          p_secret_enc:encryptToken(keys.secret),p_mappings:chosen});
+        if(error)throw /dependent Toast facts/.test(error.message)
+          ?new ToolFailure("This café already has history from another Toast location. Use that location's GUID."):unreadable();
+      }
+      const at=new Date().toISOString();
+      for(const {guid,timeZone,closeoutHour} of answers){
+        const {error}=await db.from("toast_location_mappings").update({verified_at:at,toast_time_zone:timeZone,closeout_hour:closeoutHour,info_refreshed_at:at})
+          .eq("business_id",businessId).eq("restaurant_guid",guid);
+        if(error)throw unreadable();
+      }
+      // Last, so that nobody reads through a connection whose location isn't confirmed. New keys have permissions of their own.
+      const {error}=await db.from("toast_api_credentials").update({state:"verified",last_verified_at:at,last_error_category:null,retry_after:null,
+        updated_at:at,...(keys?{scopes_available:{}}:{})}).eq("business_id",businessId);
+      await client.forget();
       if(error)throw unreadable();
-    }
-    // Last, so that nobody reads through a connection whose location isn't confirmed. New keys have permissions of their own.
-    const {error}=await db.from("toast_api_credentials").update({state:"verified",last_verified_at:at,last_error_category:null,retry_after:null,
-      updated_at:at,...(keys?{scopes_available:{}}:{})}).eq("business_id",businessId);
-    await client.forget();
-    if(error)throw unreadable();
+    });
     return {state:"connected",locations};
   }
   /** Ends every read at once and drops the running sign-in. The keys stay, encrypted, so that the owner can connect again. */
-  async function disconnect():Promise<Connection> {
-    const found=await saved();
-    if(found.credential&&found.credential.state!=="disconnected"){
-      const {error}=await db.from("toast_api_credentials").update({state:"disconnected",bearer_token_enc:null,bearer_expires_at:null,
-        auth_lease_until:null,auth_lease_nonce:null,updated_at:new Date().toISOString()}).eq("business_id",businessId);
-      await client.forget();
-      if(error)throw unreadable();
-    }
-    return off(found);
+  async function disconnect(commit:Commit):Promise<Connection> {
+    return commit(async()=>{
+      const found=await saved();
+      if(found.credential&&found.credential.state!=="disconnected"){
+        const {error}=await db.from("toast_api_credentials").update({state:"disconnected",bearer_token_enc:null,bearer_expires_at:null,
+          auth_lease_until:null,auth_lease_nonce:null,updated_at:new Date().toISOString()}).eq("business_id",businessId);
+        await client.forget();
+        if(error)throw unreadable();
+      }
+      return off(found);
+    });
   }
   return {status,connect,disconnect};
 }
