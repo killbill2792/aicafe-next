@@ -81,7 +81,6 @@
     "src/application/generative-ui.ts",
     "src/integration/google-workspace.ts",
     "src/integration/composio.ts",
-    "src/integration/composio-instagram.ts",
     "src/integration/social.ts",
     "src/integration/square-mcp.ts",
     "src/integration/square-sandbox-bridge.ts",
@@ -239,16 +238,6 @@
       "identity": "None; static definitions. Each call runs in the owner's own Composio session.",
       "errors": "Fixed provider diagnostic stages; never raw payloads.",
       "replacementImpact": "A new social service adds its toolkit here and its entry in the application's list."
-    },
-    {
-      "from": "application",
-      "to": "src/integration/composio-instagram.ts",
-      "reason": "Read the visible likes, comments and replies of a post the owner published, when the owner asks.",
-      "inputs": "The owner's Composio session, the account and the post's native ID.",
-      "outputs": "Counts and reply times only.",
-      "identity": "The signed-in owner and the receipt of the confirmed post.",
-      "errors": "A fixed provider diagnostic stage.",
-      "replacementImpact": "Only the owner's check of a published post depends on it."
     },
     {
       "from": "integration",

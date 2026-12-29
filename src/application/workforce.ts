@@ -28,7 +28,6 @@ import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { Composio, ComposioError, composioRuntimeEndpoint, toolkitLabel } from "../integration/composio";
-import { instagramEngagement } from "../integration/composio-instagram";
 import { socialToolkits } from "../integration/social";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
@@ -207,7 +206,7 @@ type Place = {
   repeats?: true;
   /** Whether one that repeats may have begun. */
   begun?(request: WorkRequest): Promise<boolean>;
-  /** For the café's own history. */
+  /** For the café's own history: `post` where the owner can later ask what came back on it. */
   post?: string; purpose?: { type: EmailPurpose["type"]; terms?: ReturnType<typeof orderTerms> } | undefined;
 };
 const socialLabels: ReadonlySet<string> = new Set(Object.values(socialToolkits).map(toolkitLabel));
@@ -2362,12 +2361,14 @@ export class Workforce {
       const row=(Array.isArray(rows)?rows:rows.knowledge).find(v=>v.id===ref.id);
       const delivery=row?.evidence?.delivery;
       if(!row || row.revision!==ref.revision || row.role || row.retired || row.author!=="owner" ||
-          row.author_id!==owner.userId || delivery?.channel!=="Instagram" || delivery.state!=="sent" || !delivery.post)throw missing();
+          row.author_id!==owner.userId || !delivery || delivery.state!=="sent" || !delivery.post)throw missing();
+      const service=socialServices.find(id=>services[id].name===delivery.channel);
       const receipt=await this.actionReceipt(owner,delivery.request,c);
-      if(!receipt?.native_id || !receipt.dispatched)throw missing();
-      const {run,account}=await this.socialAccount(owner,"instagram",c);
+      if(!service || !receipt?.native_id || !receipt.dispatched)throw missing();
+      const {provider,run,account}=await this.socialAccount(owner,service,c);
       if(this.publicationSignature(account.id)!==delivery.post)throw conflict();
-      const result=await instagramEngagement(run,account,receipt.native_id);
+      if(!provider.toolkit.engagement)throw missing();
+      const result=await provider.toolkit.engagement(run,account,receipt.native_id);
       const metrics={...result,asOf:new Date().toISOString()};
       const summary=[result.likes===undefined?undefined:result.likes+" likes",
         result.comments+" visible comments",
@@ -2375,7 +2376,7 @@ export class Workforce {
         result.unverifiedAnswers ? result.unverifiedAnswers+" more may have replies from this account" : undefined,
         result.averageMinutes===undefined?undefined:"Mean first response "+result.averageMinutes+" min",
         "Changes in sales cannot be attributed to this post alone."].filter(Boolean).join(" · ");
-      const value:CafeKnowledgeInput={subject:row.subject,topic:row.topic,source:row.source,lesson:"Instagram sent · "+summary,
+      const value:CafeKnowledgeInput={subject:row.subject,topic:row.topic,source:row.source,lesson:delivery.channel+" sent · "+summary,
         effectiveFrom:metrics.asOf,evidence:{...row.evidence!,delivery:{...delivery,metrics}}};
       const saved=await this.store.reviseCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},row.id,row.revision,value,c);
       if(!saved)throw conflict();
@@ -2481,7 +2482,7 @@ export class Workforce {
       const type = await this.store.cafeImageType(owner.businessId, photo, c);
       if (type !== "image/jpeg") throw new AccessError(409, type ? "One of these photos isn’t a JPEG, the only kind that can be posted. Send it to me again." : "One of these photos isn’t there any more. Ask for a change.");
     }
-    return { account: account.label, seal, post: this.publicationSignature(account.id), effects: [JSON.stringify([service, account.id, "post", ...photos, text])],
+    return { account: account.label, seal, ...(toolkit.engagement ? { post: this.publicationSignature(account.id) } : {}), effects: [JSON.stringify([service, account.id, "post", ...photos, text])],
       run: async ({ attempt, still }) => {
         const version = this.digest(await this.ownerVersion(c, owner));
         const post = { text, photos: photos.map(imageId => {
@@ -2564,7 +2565,10 @@ export class Workforce {
       if ([refused, ...places.map(({ receipt }) => receipt)].some(receipt => receipt && receipt.recipient_id !== employeeId)) throw conflict();
 
       const open = (service: ServiceId) => this.placeFor(owner, service, asked!, c, { account, employeeId });
-      const deliver = (tried: Tried, state: "sent" | "discarded" | "unknown") => plan ? this.recordDelivery(c, owner, plan, tried.service, tried.request.id, state, tried.place) : undefined;
+      // A yes names the plan it is for. What an earlier yes did stays with the plan of that one.
+      const sameYes = ({ receipt }: Pick<Tried, "receipt">) => !receipt || (receipt.kind === "action" ? receipt.input_digest === digest : !linkedPlan);
+      if (linkedPlan && !places.every(sameYes)) throw new AccessError(409, "You already said yes to this for another plan. Choose that plan again, or none.");
+      const deliver = (tried: Tried, state: "sent" | "discarded" | "unknown") => plan && sameYes(tried) ? this.recordDelivery(c, owner, plan, tried.service, tried.request.id, state, tried.place) : undefined;
       // What was begun before is settled first. A service that can say what it sent is asked; nothing is sent again.
       for (const tried of places) if (tried.receipt) {
         const { request_id, kind, input_digest, dispatched, native_id } = tried.receipt, request = { ...tried.request, id: request_id, kind };

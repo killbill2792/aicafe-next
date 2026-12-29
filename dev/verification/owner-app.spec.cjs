@@ -44,10 +44,6 @@ async function answerQuestion(card, { choose, text } = {}) {
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
-  if (name.startsWith("approval-")) { // Temporary: made-up screens for the owner, read from this log.
-    const shot = (await page.screenshot({ type: "jpeg", quality: 72 })).toString("base64");
-    for (let i = 0; i * 6000 < shot.length; i++) console.log(`SHOT ${testInfo.project.name}-${name} ${i} ${shot.slice(i * 6000, (i + 1) * 6000)}`);
-  }
 }
 async function holdNextRequest(page, pattern, matches) {
   let startedResolve;

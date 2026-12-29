@@ -27,6 +27,8 @@ export type Toolkit = {
   /** Hands over the photos where that is a step of its own. Nobody sees anything yet. */
   prepare?(run: Run, account: SocialAccount, post: SocialPost): Promise<string>;
   publish(run: Run, account: SocialAccount, post: SocialPost, prepared?: string): Promise<string>;
+  /** What came back on one of the account's posts, where the app can read that. */
+  engagement?(run: Run, account: SocialAccount, postId: string): Promise<{ likes: number | undefined; comments: number; answered: number; unverifiedAnswers?: number; averageMinutes: number | undefined }>;
 };
 export const toolkitLabel = (toolkit: Pick<Toolkit, "slug">) => "composio_" + toolkit.slug;
 const account = z.object({

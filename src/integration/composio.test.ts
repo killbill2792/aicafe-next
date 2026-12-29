@@ -118,6 +118,8 @@ describe("what each service does with an approved post",()=>{
     const page=await facebookToolkit.account(run);
     expect(page).toEqual({id:"77",label:"Harbor Quay"});
     expect(made[0][1]).toMatchObject({fields:"id,name"});
+    // The owner is offered to check a post only where the app can read what came back.
+    expect([!!instagramToolkit.engagement,!!facebookToolkit.engagement]).toEqual([true,false]);
     expect(await facebookToolkit.publish(run,page,{photos:[],text:"Hi"})).toBe("77_1");
     expect(await facebookToolkit.publish(run,page,{photos:["https://a.test/1"],text:"Hi"})).toBe("77_2");
     await expect(facebookToolkit.account(calls({FACEBOOK_LIST_MANAGED_PAGES:{data:[{id:"1",name:"A"},{id:"2",name:"B"}]}}).run)).rejects.toMatchObject({stage:"several-pages"});

@@ -35,8 +35,7 @@ async function comments(run: Run, mediaId: string, replies = false) {
   return [...found.values()];
 }
 
-/** What came back on one of the account's posts, read when a plan is checked. */
-export async function instagramEngagement(run: Run, account: SocialAccount, mediaId: string) {
+async function engagement(run: Run, account: SocialAccount, mediaId: string) {
   const post = await media(run, account.id, mediaId), asked = await comments(run, mediaId), durations: number[] = [];
   let answered = 0, unverifiedAnswers = 0;
   for (const comment of asked) {
@@ -69,4 +68,5 @@ export const instagramToolkit: Toolkit = {
     ? await run("INSTAGRAM_POST_IG_USER_MEDIA", { ig_user_id: account.id, image_url: photos[0], caption: text })
     : await run("INSTAGRAM_CREATE_CAROUSEL_CONTAINER", { ig_user_id: account.id, child_image_urls: photos, caption: text })).id),
   publish: async (run, account, _post, prepared) => id.parse((await run("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", { ig_user_id: account.id, creation_id: prepared })).id),
+  engagement,
 };

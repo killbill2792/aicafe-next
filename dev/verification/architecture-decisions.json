@@ -39511,7 +39511,7 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "cbcc064c5cbcc889c4f26f94d38697f75d4076d33e25af1d023adfcbc1d18f6d",
-          "after": "1b675d38ca254a9e3f9440adc49ef01a0c5c8c8257f01e87daa63f359046be8e",
+          "after": "ed9251614f3ab4a8def9fba779923906f79369f77fddfc0bcb3f0219668a20e9",
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -39527,7 +39527,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "c67e1365d400b50a507e1cf84bb2617254cd5fd77e74cdbf8b3f31c304386eeb",
-          "after": "a3b9524ae0a6143265e517e391f70cb9aa3d59d90d98db4dc4b52f69882ea044",
+          "after": "b64c411bf9d2299c278020378910a152fe32108c84ef20082701408405f8d4a9",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -39703,7 +39703,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
-          "after": "5e5517b675984147efefa948eb2ff00b473a7b341a71e5af2c8a0cc188eeeb74",
+          "after": "7b4d341450c924276d98075e4e1d8a863b0c465e89f25cdb9d4f94fb461e1921",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -39719,7 +39719,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
-          "after": "637935a1ef9735855de2ab500d809c551b9dfadfacc6c5e20649fe1138b72199",
+          "after": "003900853c48ceec5fbdeb2c242ca666866d23108d49fa45e2936f22d5e9d4ab",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -39767,7 +39767,7 @@
         {
           "id": "artifact:src/integration/composio-instagram.ts",
           "before": "9b505837c752c2e740cdad22b3e252ef54032eae45d021677ec462811987c989",
-          "after": "91e120c1cf447afc4cf803b6d090535245b2adfcb632c7b8748dd6d5a032302e",
+          "after": "77412b33d3217aad0a297659108175667ef8df51b7c556979b0246fc311ea885",
           "locations": [
             "src/integration/composio-instagram.ts"
           ]
@@ -39775,7 +39775,7 @@
         {
           "id": "artifact:src/integration/composio.test.ts",
           "before": null,
-          "after": "a180dfa28bfd8b4eac80ec0dfad586194edfbefe5ed0aecd1112eda3a0e53d01",
+          "after": "bde0178ef0585634d8766b5c79af463f0a4807d95dd1f1ffa6e771a27aff469f",
           "locations": [
             "src/integration/composio.test.ts"
           ]
@@ -39783,7 +39783,7 @@
         {
           "id": "artifact:src/integration/composio.ts",
           "before": null,
-          "after": "a746f424647e673b3838137e0004d7acdbd0caed572e0578beb95bf77801ce8d",
+          "after": "3b8a5279e1eaef8653fe0286504a694ce43e50d8bcb6aceb86dc9e245a72b472",
           "locations": [
             "src/integration/composio.ts"
           ]
@@ -39927,7 +39927,7 @@
         {
           "id": "contract:application->src/integration/composio-instagram.ts",
           "before": "96451a3094f3e4ffe4279edd2dbec8b365d98a5f65e416907d85244b4d7784d8",
-          "after": "764841a4002986feb7124cc4ed7536d7b0e38c2dcf4440e0b3f292f2d3c7f835",
+          "after": null,
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -39967,7 +39967,7 @@
         {
           "id": "cross-block-use:application->src/integration/composio-instagram.ts",
           "before": "1322ea2c20f336af9cb7babde9b8cd26da812afd7411296aa9160f2d8852e01b",
-          "after": "a43044b3fe0167a9bf826affc2310fe79433c00854ef455afee1825926979d96",
+          "after": null,
           "locations": [
             "src/application/instagram-http.ts",
             "src/application/learning.test.ts",
@@ -40307,7 +40307,7 @@
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
           "before": "39af7f0be8a285be5992402e9cd718b1979c3a8e03ac073e1d16eed48b3a61f2",
-          "after": "3902d88f714e05a755c15307a726fc045b40eb4962eeec73270b8b51af2d1dcc",
+          "after": null,
           "locations": [
             "src/integration/composio-instagram.ts"
           ]
@@ -40315,7 +40315,7 @@
         {
           "id": "public-interface:src/integration/composio.ts",
           "before": null,
-          "after": "ec67e07aa61e7bf21524a22b409987c0a91a86a01f94db66ff86b293d40bdede",
+          "after": "3055457245830f5d3439c7f4300435baeeea3ddd79f8baa22ee0f61645414dae",
           "locations": [
             "src/integration/composio.ts"
           ]

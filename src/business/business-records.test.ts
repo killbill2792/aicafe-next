@@ -2873,7 +2873,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
       const draft = { to: ["guest@example.test"], subject: "Meeting tomorrow", body: "We can meet at 8 pm." };
       // What the owner's card does: it shows the saved request with where it goes, and answers for exactly that.
-      type Answer = { name?: string; session?: string; bindings?: Record<string, string>; confirmed?: boolean; note?: string; saved?: object };
+      type Answer = { name?: string; session?: string; bindings?: Record<string, string>; confirmed?: boolean; note?: string; saved?: object; linkedPlan?: { id: string; revision: number } };
       const approvalOf = (callId: string, args: object, name = requestActionName) => actionId({ name, turn_id: "turn", call_id: callId, arguments: args as Record<string, unknown> });
       const shown = async (callId: string, args: object, name = requestActionName) => (await workforce.actionPreview(principal, { id: approvalOf(callId, args, name), tool: name, arguments: args as Record<string, unknown> })).places;
       const seenBy = async (callId: string, args: object, name = requestActionName): Promise<Record<string, string>> =>
@@ -3265,6 +3265,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const otherPlan={id:secondPlan,revision:2};
       await expect(commit("cross-plan",true,{...customer,decision:otherPlan}))
         .rejects.toMatchObject({status:409,message:expect.stringContaining("already done")});
+      // A yes tied to one plan on the card stays with that plan. Another plan is refused, and none only says what was done.
+      const followUp=email({...draft,subject:"Follow-up"}), sentFor=async(plan:string)=>{const rows=await knowledge.discover({relatedTo:plan});return Array.isArray(rows)?rows.filter(r=>r.evidence?.delivery?.state==="sent").length:0;};
+      const already=[await sentFor(proposalId),await sentFor(secondPlan)];
+      await decide("tied",followUp,"approve",{linkedPlan:linked.decision});
+      await expect(decide("tied",followUp,"approve",{linkedPlan:otherPlan})).rejects.toMatchObject({status:409,message:expect.stringContaining("another plan")});
+      await decide("tied",followUp);
+      expect(emailResults.at(-1)).toEqual({status:"done",receipt:expect.any(String)});
+      expect([await sentFor(proposalId),await sentFor(secondPlan)]).toEqual([already[0]+1,already[1]]);
       const delivery=await knowledge.discover({relatedTo:proposalId});
       expect(JSON.stringify(delivery)).not.toContain("Private opt-in");
       const order=Array.isArray(delivery) && delivery.find(r=>r.evidence?.delivery?.purpose==="order");
@@ -3281,12 +3289,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(Array.isArray(mailRecords) && mailRecords.filter(r=>r.evidence?.mail)).toMatchObject([
         {revision:1,evidence:{basis:[{id:order.id,revision:1}],mail:{replies:1}}}]);
       expect(Array.isArray(mailRecords) && mailRecords.find(r=>r.id===received.id)?.basis_changed).toBeFalsy();
-      expect(gmail).toHaveLength(beforeSend+3);
+      expect(gmail).toHaveLength(beforeSend+4);
       await workforce.planAction(principal,linked.decision,"unimplemented","The supplier stopped selling it.");
       await workforce.withOwnerRead(principal,c => store.reviseCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,1,{...source,lesson:"42 per case"},c));
       await expect(sendQuote("changed-quote")).rejects.toMatchObject({status:409});
-      expect(gmail).toHaveLength(beforeSend+3);
+      expect(gmail).toHaveLength(beforeSend+4);
       const clock = vi.spyOn(Date,"now").mockReturnValue(due*1000);
       const ownerAccess=vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:principal,workforce,business:async()=>null});
       const runtime=vi.spyOn(workforceRuntime,"configuredWorkforce").mockReturnValue({workforce,membership:{} as Membership});
@@ -3339,7 +3347,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await deliver()).status).toBe(204);
         expect(scheduledTasks).toHaveLength(1);
         expect(await store.claimSessionEvents(event.id)).toEqual([]);
-        expect(gmail).toHaveLength(beforeSend+3);
+        expect(gmail).toHaveLength(beforeSend+4);
         expect(await knowledge.discover({version:{id:quoteDelivery.id,revision:2}})).toMatchObject([
           {evidence:{delivery:{decision:linked.decision,state:"sent"}}}]);
         const brief=async()=> (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
