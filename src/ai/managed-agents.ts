@@ -57,6 +57,8 @@ type ConversationInput = {
   metadata: Record<string, string>;
   /** Required: a session without a provider environment starts with its input. */
   input: string | AgentInput;
+  /** The café's date and time now, in words, and its IANA time zone. */
+  clock?: { now: string; zone: string };
   /** What this session may cost before OpenAI stops it: what is left of its café's week. */
   spendLimitCents?: number;
 };
@@ -77,10 +79,33 @@ export type LearningStoreKind = "memory" | "history";
 /** The employee's own native memory and history, attached to every session. */
 export type LearningStores = { memory: string; history: string };
 
-const message = (input: AgentInput): AgentSessionInputMessageParam => ({
+/** What an employee reads beside everything it is sent: the café's date and time at that moment. OpenAI tells its models only the
+ * UTC date, which is already tomorrow in a Pacific evening. It is the last part of a message, or the last field of an answer.
+ * It is added in this file and taken out again wherever saved items are read here, so nobody else ever meets it. */
+const message = (input: AgentInput, now?: string): AgentSessionInputMessageParam => ({
   role: "user",
-  content: input,
+  content: now ? [...input, { type: "input_text", text: `<cafe_time>${now}</cafe_time>` }] : input,
 });
+const timed = (output: string, now?: string) => now && /^\{.+\}$/s.test(output) ? output.slice(0, -1) + `,"cafeTime":${JSON.stringify(now)}}` : output;
+const untimed = (output: string) => output.replace(/,"cafeTime":"[^"]*"\}$/, "}");
+export function asSent<T extends AgentSessionItem>(item: T): T {
+  if (item.type === "message" && item.role === "user") {
+    const last = item.content.at(-1);
+    return item.content.length > 1 && last?.type === "input_text" && /^<cafe_time>[^<]*<\/cafe_time>$/.test(last.text)
+      ? { ...item, content: item.content.slice(0, -1) } : item;
+  }
+  if (item.type !== "function_call_output") return item;
+  const output: unknown = item.output;
+  return typeof output === "string" ? { ...item, output: untimed(output) }
+    : Array.isArray(output) ? { ...item, output: output.map((part: { text?: string }) => part.text === undefined ? part : { ...part, text: untimed(part.text) }) } : item;
+}
+/** Saved items as they were sent, one by one or as OpenAI's first page. */
+function sentItems<T extends AgentSessionItem>(list: PromiseLike<{ data: T[] }> & AsyncIterable<T>) {
+  const each = (items: AsyncIterable<T>) => ({ async *[Symbol.asyncIterator]() { for await (const item of items) yield asSent(item); } });
+  const page = async () => { const first = await list; return { ...each(list), data: first.data.map(item => asSent(item)) }; };
+  type Page = Awaited<ReturnType<typeof page>>;
+  return { ...each(list), then: <A = Page, B = never>(done?: ((value: Page) => A | PromiseLike<A>) | null, failed?: ((reason: unknown) => B | PromiseLike<B>) | null) => page().then(done, failed) };
+}
 
 /** Turns a text into numbers that are close together when two texts mean the same thing. Saved vectors are only
  * comparable within one model: changing it means clearing aicafe_workforce.cafe_knowledge_meaning. */
@@ -511,7 +536,9 @@ export class ManagedAgents {
     const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
     // The café computer (the business MCP's computer and shell tools) is the only computer: browser,
     // commands and files. Sessions have no provider environment.
-    const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use"), nativeFunctions);
+    // The café's time zone goes with web search too: OpenAI localizes its results by it.
+    const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use")
+      .map(tool => tool.type === "web_search" && input.clock ? { ...tool, location: { ...tool.location, timezone: input.clock.zone } } : tool), nativeFunctions);
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: this.delegation, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
@@ -521,7 +548,8 @@ export class ManagedAgents {
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
       ...(input.spendLimitCents === undefined ? {} : { spend_control: { limit: input.spendLimitCents } }),
       metadata: input.metadata,
-      input: typeof input.input === "string" ? input.input : [message(input.input)],
+      input: typeof input.input === "string" && !input.clock ? input.input
+        : [message(typeof input.input === "string" ? [{ type: "input_text", text: input.input }] : input.input, input.clock?.now)],
     }, { maxRetries: 0 });
   }
 
@@ -723,7 +751,7 @@ export class ManagedAgents {
   }
 
   items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc", after?: string, limit = 100) {
-    return this.api.sessions.items.list(sessionId, { order, limit, ...(after ? { after } : {}) }, { signal });
+    return sentItems(this.api.sessions.items.list(sessionId, { order, limit, ...(after ? { after } : {}) }, { signal }));
   }
 
   turns(sessionId: string, order?: "asc" | "desc", signal?: AbortSignal) {
@@ -731,7 +759,7 @@ export class ManagedAgents {
   }
 
   turnItems(sessionId: string, turnId: string) {
-    return this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 });
+    return sentItems(this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 }));
   }
 
   /** Files published by sessions of the retired hosted environment stay readable. */
@@ -743,22 +771,27 @@ export class ManagedAgents {
     return this.api.sessions.artifacts.content(artifactId, { session_id: sessionId }, { signal });
   }
 
-  subscribe(sessionId: string, signal: AbortSignal) {
-    return this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
+  async subscribe(sessionId: string, signal: AbortSignal): Promise<AsyncIterable<AgentSessionEvent>> {
+    const events = await this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
+    return { async *[Symbol.asyncIterator]() {
+      for await (const event of events)
+        yield event.type === "agent.session.turn.item.added" || event.type === "agent.session.turn.item.done" ? { ...event, item: asSent(event.item) } as AgentSessionEvent : event;
+    } };
   }
 
   unwrapWebhook(payload: string, headers: Headers, secret: string) {
     return this.client.webhooks.unwrap(payload, headers, secret);
   }
 
-  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>, scope?: SessionMcpScope) {
+  /** `now` is the café's time at the first attempt: OpenAI takes a retry only with the same key and the same message. */
+  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>, scope?: SessionMcpScope, now?: string) {
     await this.ensureSessionModel(sessionId, scope, revalidate);
     // Model/tool reconciliation is a remote lookup. Recheck the admission
     // before dispatching the actual native input, even during an active turn.
     await revalidate?.();
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
-      events: [{ type: "agent.session.input.message", input: [message(input)] }],
+      events: [{ type: "agent.session.input.message", input: [message(input, now)] }],
     });
   }
 
@@ -773,13 +806,13 @@ export class ManagedAgents {
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
-  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string, revalidate?: () => Promise<void>) {
+  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string, revalidate?: () => Promise<void>, now?: string) {
     await this.currentSession(sessionId);
     // The session read is a remote lookup: recheck the admission right before dispatch, as steer does.
     await revalidate?.();
     return this.api.sessions.events.create(sessionId, {
       ...(key ? { "Idempotency-Key": key } : {}),
-      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
+      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: timed(result.output, now) }],
       // With its key OpenAI takes the same result once, so the SDK can send it again, as steer does.
     }, key ? undefined : { maxRetries: 0 });
   }

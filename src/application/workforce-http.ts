@@ -1,5 +1,6 @@
 import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
 import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
+import { localClock } from "./cafe-clock";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import { waitUntil } from "@vercel/functions";
@@ -189,9 +190,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       if (!operation && request.method === "GET") {
         const params = new URL(request.url).searchParams;
         if (params.has("brief")) return workforce.withOwnerRead(owner, async connection => {
-          const profile = await workforce.store.cafeProfile(owner.businessId,connection);
-          const timeZone = profile?.timezone ?? "UTC";
-          const date = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"});
+          const timeZone = await workforce.cafeZone(owner.businessId,connection), dayOf = (at:number|string) => localClock(at,timeZone).today;
           const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,reviewHistory:true,forOwner:owner.userId,asOf:new Date().toISOString()},connection);
           const records = Array.isArray(rows) ? rows : rows.knowledge;
           const outcomes = new Map(records.flatMap(row => {
@@ -219,7 +218,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named},connection) : [];
           for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
             if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
-              plans.push({id:row.id,revision:row.revision,...(row.evidence?.proof?.of ? {of:row.evidence.proof.of} : {}),employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
+              plans.push({id:row.id,revision:row.revision,...(row.evidence?.proof?.of ? {of:row.evidence.proof.of} : {}),employeeId:row.contributor_id,day:dayOf(row.recorded_at),
                 doing:row.lesson,next:"Set a goal for it, check it and tell you how it went",due:"",state:"Needs your yes",actions:[],deliveries:[],adoption:"unknown"});
           }
           for (const decision of records) {
@@ -242,7 +241,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
               employee.work_session_id && decision.contributor_id===employee.id;
             // A proposal shows the days it would run if the owner said yes now.
-            const period = pending && review.period ? trialDays(review.period,date.format(Date.now())) : review.period;
+            const period = pending && review.period ? trialDays(review.period,dayOf(Date.now())) : review.period;
             const dueAt = period && period !== review.period ? reviewAt(period,timeZone) : review.due;
             const due = pending && review.period && !period ? true : dueAt*1000 <= Date.now();
             const actions: ReviewEntry["actions"] = [];
@@ -281,7 +280,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               ...(staff ? {thread:{name:staff.name,...(staff.words ? {said:staff.words} : {})}} : {}),
               ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),
               ...(pending ? {goal:{target:review.target,unit:measure.unit},...(review.of ? {of:review.of} : {})} : {}),
-              id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
+              id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:dayOf(recorded),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,
               needsSource:!!changed || evidence?.result==="inconclusive", ask:!changed && evidence?.result==="unknown" && actions.includes("observed"),
               ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,

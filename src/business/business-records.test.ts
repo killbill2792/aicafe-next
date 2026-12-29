@@ -10,7 +10,8 @@ import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
-import { Workforce, cafeDay, priorLearningReminder, starterId } from "../application/workforce";
+import { Workforce, priorLearningReminder, starterId } from "../application/workforce";
+import { cafeDay, localClock } from "../application/cafe-clock";
 import { askedQuestion, colleaguePrefix, standingHandover } from "../application/conversation-contract";
 import { actionId, requestActionName } from "../application/owner-actions";
 import * as workforceRuntime from "../application/workforce";
@@ -25,7 +26,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp, withMeetingTools, localClock } from "../integration/business-mcp";
+import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp";
 import { Composio, ComposioError, type Toolkit } from "../integration/composio";
 import { facebookToolkit } from "../integration/composio-facebook";
 import { instagramToolkit } from "../integration/composio-instagram";
@@ -411,13 +412,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it("binds replay to the first admitted payload and refuses missing or expired retry receipts", async () => {
-    expect(await store.admitInput("unseen", "owner-session-content", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", false)).toBe(true);
-    expect(await store.admitInput("same", "other", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", true)).toBe(true);
+    expect(await store.admitInput("unseen", "owner-session-content", true)).toBeNull();
+    const first = await store.admitInput("same", "owner-session-content", false);
+    expect(Math.abs(first!.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(await store.admitInput("same", "other", true)).toBeNull();
+    // A retry gets the time of the first attempt, whichever way it asks, so what it sends is the same to the letter.
+    expect(await store.admitInput("same", "owner-session-content", true)).toEqual(first);
+    expect(await store.admitInput("same", "owner-session-content", false)).toEqual(first);
     await admin.query("update aicafe_workforce.input_receipts set first_attempt = now() - interval '24 hours' where key_hash='same'");
-    expect(await store.admitInput("same", "owner-session-content", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", false)).toBe(false);
+    expect(await store.admitInput("same", "owner-session-content", true)).toBeNull();
+    expect(await store.admitInput("same", "owner-session-content", false)).toBeNull();
   });
 
   it("durably deduplicates simultaneous deliveries, reclaims failed work, and acknowledges once", async () => {

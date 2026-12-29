@@ -468,6 +468,27 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(archiveQuery).not.toHaveBeenCalled();
 }, 20_000); // Two native bulk page requests each observe Toast's five-second throttle.
 
+it("gives the café's own records in café time, and leaves what Toast sent as it is", async () => {
+  // 7:36 PM on December 27 in California.
+  const at = "2026-12-28T03:36:12.123Z", day = "2026-12-27T00:00:00.000Z", restaurantId = "00000000-0000-4000-8000-000000000001";
+  const entry = { id: "e", recorded_at: new Date(at), effective_from: new Date(day), lesson: "Opened at " + at };
+  const timeZone = vi.fn(async () => "America/Los_Angeles");
+  const tools = { timeZone, releaseResponse: async r => r, profile: async () => ({ name: "Maya", asOf: at }), coworkers: async () => [], messageCoworker: async () => ({}),
+    toast: { locations: async () => ({ locations: [], asOf: at }), read: async (operation, input) => ({ source: "Live Toast API", operation, restaurantId: input.restaurantId, retrievedAt: at,
+      status: 200, nextPageToken: null, nextPageQuery: null, hasMore: false, paginationMode: null, payload: [{ openedDate: at }] }) },
+    knowledge: { discover: async () => [entry], remember: vi.fn(), revise: vi.fn() } } as unknown as EmployeeTools;
+  const client = new Client({ name: "time-test", version: "1.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), { fetch: async (url, init) => serveBusinessMcp(new Request(url, init), tools) }));
+  try {
+    const read = async (name: string, args = {}) => JSON.parse((await client.callTool({ name, arguments: args }) as { content: { text: string }[] }).content[0].text);
+    const local = "2026-12-27T19:36:12.123-08:00";
+    expect(await read("cafe_knowledge")).toEqual([{ ...entry, recorded_at: local, effective_from: day }]);
+    expect(await read("employee_profile")).toMatchObject({ asOf: local });
+    expect(await read("toast_locations")).toMatchObject({ asOf: local });
+    expect(await read(toastReadToolName("orders/v2/ordersBulk"), { "Toast-Restaurant-External-ID": restaurantId })).toMatchObject({ retrievedAt: local, payload: [{ openedDate: at }] });
+  } finally { await client.close(); }
+});
+
 it("binds presentation replay to the existing authenticated employee and exact native receipt",async()=>{
   const employeeId="11111111-1111-4111-8111-111111111111";
   const businessId="22222222-2222-4222-8222-222222222222";
@@ -658,8 +679,9 @@ it("returns only the matching native handoff result and rejects other owners", a
   const submitToolResult = vi.fn();
   const control = vi.fn(async () => ({ released: true }));
   let access = "open";
+  const asked = new Date("2026-12-28T03:00:00Z"), now = "Sunday, Dec 27, 2026, 7:00 PM (Pacific Time)";
   Object.assign(workforce, {
-    store: { cafeAccess: async () => ({ state: access }) },
+    store: { cafeAccess: async () => ({ state: access }), admitInput: async () => asked }, cafeZone: async () => "America/Los_Angeles",
     readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
     nativeAppTools: async () => ({ desktop: { owner: control } }),
     submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
@@ -673,7 +695,7 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(control).not.toHaveBeenCalled();
   await workforce.desktopRequest(owner, "session", input);
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function));
+    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function), now);
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
   const start={action:{type:"start",url:"https://fixture.test",text:"private"}};
   await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
@@ -743,7 +765,9 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
     required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
   const submitToolResult = vi.fn();
   const control = vi.fn(async () => ({ allowed: true }));
+  const now = "Monday, Dec 28, 2026, 6:00 AM (Arabian Standard Time)";
   Object.assign(workforce, {
+    store: { admitInput: async () => new Date("2026-12-28T03:00:00Z") }, cafeZone: async () => "Asia/Aden",
     readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
     nativeAppTools: async () => ({ desktop: { owner: control } }),
     submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
@@ -757,14 +781,14 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "allow" } })).toEqual({ allowed: true });
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+    output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function), now);
   // Saying it is done answers the request without giving any page permission to send.
   control.mockClear();
   await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "done" } })).rejects.toThrow();
   expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "done" } })).toEqual({ done: true });
   expect(control).not.toHaveBeenCalled();
   expect(submitToolResult).toHaveBeenLastCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function));
+    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function), now);
 });
 
 // OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it

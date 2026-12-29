@@ -383,7 +383,7 @@ it("answers the chat question about a plan the owner already decided in Work, an
   const workforce = {
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
     withOwnerRead: async (_: unknown, read: (c: unknown) => unknown) => read({}),
-    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [], cafeProfile: async () => ({ timezone: "UTC" }) },
+    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [] }, cafeZone: async () => "UTC",
     conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
     ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
     questionCopies: async () => [],

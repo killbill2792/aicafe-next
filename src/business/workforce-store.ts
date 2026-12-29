@@ -1033,9 +1033,10 @@ export class WorkforceStore {
     await this.pool.query("select aicafe_workforce.finish_session_event($1,$2,$3)", [receipt, delivery, retrySeconds]);
   }
 
-  async admitInput(keyHash: string, binding: string, retry: boolean) {
-    return (await this.pool.query<{ allowed: boolean }>(
-      "select aicafe_workforce.admit_input($1,$2,$3) as allowed", [keyHash, binding, retry])).rows[0].allowed;
+  /** When this input was first sent, or null when it may not be sent now: an old key, or a key another input has. */
+  async admitInput(keyHash: string, binding: string, retry: boolean, connection: Pick<WorkforceConnection, "query"> = this.pool) {
+    return (await connection.query<{ first: Date | null }>(
+      "select aicafe_workforce.admit_input($1,$2,$3) as first", [keyHash, binding, retry])).rows[0].first;
   }
 
   async claimMembershipRevocations(businessId: string | null = null) {
@@ -1280,14 +1281,16 @@ export class WorkforceStore {
   }
 
   async recordColleagueMessage(connection: PoolClient, request: WorkRequest, status: MessageStatus, nativeItemId?: string, destination?: string) {
-    await connection.query(`update aicafe_workforce.work_requests set message_status=$5,
+    const { rows } = await connection.query<{ first: Date | null }>(`update aicafe_workforce.work_requests set message_status=$5,
        dispatched=dispatched or $5='submitted' or $5='delivered',
        message_target_session_id=case when $5='submitted' and message_first_attempt_at is null
          then coalesce($7,message_target_session_id) else message_target_session_id end,
        message_first_attempt_at=case when $5='submitted' then coalesce(message_first_attempt_at,now()) else message_first_attempt_at end,
        native_id=coalesce($6,native_id)
-       where business_id=$1 and kind='message' and requester_id=$3 and request_id=$4 and kind=$2`,
+       where business_id=$1 and kind='message' and requester_id=$3 and request_id=$4 and kind=$2
+       returning message_first_attempt_at as first`,
       [...requestKeys(request),status,nativeItemId??null,destination??null]);
+    return rows[0]?.first ?? undefined;
   }
 
   async reserveRequest(connection: PoolClient, request: WorkRequest, recipientId: string, digest: string) {

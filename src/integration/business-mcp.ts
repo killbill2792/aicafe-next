@@ -1,4 +1,3 @@
-export { addCalendarDays, clockTime, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Tool } from "@modelcontextprotocol/server";
@@ -8,6 +7,7 @@ import { computerTool, computerAction, desktopFailed, sharedImage, shellAction, 
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { colleagueReads } from "../application/conversation-contract";
+import { cafeTimes, inCafeTime } from "../application/cafe-clock";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
@@ -69,6 +69,8 @@ export type EmployeeTools = {
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
   /** A colleague, not the owner, reads what this turn says. */
   answersColleague?: () => Promise<boolean>;
+  /** The café's time zone, for the times in what the tools answer. */
+  timeZone?: () => Promise<string>;
   toast?: ToastLiveTools;
   desktop?: DesktopTools;
   knowledge?: CafeKnowledgeTools;
@@ -188,15 +190,16 @@ export type CafeKnowledgeTools = {
 };
 
 
-function reply(value: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
+function reply(value: unknown, zone?: string) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value, zone ? cafeTimes(zone) : undefined) }] };
 }
 
 export class ToolFailure extends Error {}
 
-async function result(work: () => Promise<unknown>) {
+/** `zone`: the café's records are read with their times on its own clock, each still the exact moment that was saved. */
+async function result(work: () => Promise<unknown>, zone?: () => Promise<string>) {
   try {
-    return reply(await work());
+    return reply(await work(), await zone?.());
   } catch (error) {
     const rawCode = error instanceof Error && "code" in error ? error.code : undefined;
     const code = typeof rawCode === "string" && /^[A-Z0-9_]{1,32}$/.test(rawCode) ? rawCode : undefined;
@@ -289,7 +292,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
     description: "The café's profile and yours: the café's own name, time zone and currency, your name, responsibilities and operating objectives, and the café's connected integrations and their state. Read it whenever a task depends on who or where the café is, such as forms, emails, outreach, price comparisons or schedules, instead of guessing. The café's street address and published opening hours come from its connected point-of-sale restaurant record and ordering schedule. Confirm holiday or special opening days with the owner once and record the answer as café knowledge. Optional refreshContext reads current working context for this session without waking another employee.",
     inputSchema: z.strictObject({ refreshContext: z.boolean().optional() }),
     annotations: { readOnlyHint: true },
-  }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
+  }, ({refreshContext}) => result(() => tools.profile(refreshContext), tools.timeZone));
   if (tools.desktop) {
     const desktop = tools.desktop;
     // Plain sentences, not raw fields: employees repeat what tools say.
@@ -357,10 +360,15 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   }
   if (tools.toast) {
     const toast = tools.toast;
+    // Only the app's own field. What Toast sent stays exactly as it is.
+    const onCafeClock = async (read: Promise<ToastReadResult>) => {
+      const page = await read;
+      return tools.timeZone ? { ...page, retrievedAt: inCafeTime(page.retrievedAt, await tools.timeZone()) } : page;
+    };
     server.registerTool("toast_locations", {
       description: "List verified Toast restaurant GUIDs and location metadata available to this employee, including the current businessDate at local closeout when known. Individual read-only Toast operations are discovered natively on demand.",
       annotations: { readOnlyHint: true },
-    }, () => result(toast.locations));
+    }, () => result(toast.locations, tools.timeZone));
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
       const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
       if(generated){
@@ -369,7 +377,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         server.registerTool(toastReadToolName(operation.endpoint), {
           ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
         },args=>result(async()=>{
-          const page = await toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>));
+          const page = await onCafeClock(toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>)));
           if (!page.nextPageQuery) return page;
           // Link parameters are strings. Return the generated tool's input keys
           // and types so callers can pass the continuation back unchanged.
@@ -389,7 +397,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
           inputSchema:z.strictObject({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
           annotations:{readOnlyHint:true},
-        },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput)));
+        },input=>result(()=>onCafeClock(toast.read(operation.endpoint,input as ToastLiveInput))));
       }
     }
   }
@@ -399,23 +407,23 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. A search may end with universal_lesson items: ideas that reached their target when other cafés checked them. Not current vendor records or action authority.",
       inputSchema: discovery,
       annotations: { readOnlyHint: true },
-    }, query => result(() => knowledge.discover(query)));
+    }, query => result(() => knowledge.discover(query), tools.timeZone));
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
       inputSchema: z.strictObject({ id: z.uuid(), ...contribution.shape,
         collect: z.boolean().optional().describe("True reserves a single human observation, never a provider lookup. The current observation window requires an expiry. Subject, topic, concept IDs and scoped links identify the observation. A reservation sends no message."),
       }),
       annotations: { destructiveHint: false, idempotentHint: true },
-    }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));
+    }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect), tools.timeZone));
     server.registerTool("propose_plan", {
       description: "Save a plan the owner is asked to approve, with a goal that is checked when its time comes. The owner reads these words on a card. Ask with prompt_user and its id and revision. Include revision to change your own plan; every field is then its complete new version.",
       inputSchema: z.strictObject({ id: z.uuid(), revision: z.number().int().positive().optional().describe("Current revision of the plan you are changing"), ...plan.shape }),
       annotations: { destructiveHint: false, idempotentHint: true },
-    }, ({ id, revision, ...value }) => result(() => revision ? knowledge.revise(id, revision, planned(value)) : knowledge.remember(id, planned(value))));
+    }, ({ id, revision, ...value }) => result(() => revision ? knowledge.revise(id, revision, planned(value)) : knowledge.remember(id, planned(value)), tools.timeZone));
     server.registerTool("revise_cafe_knowledge", {
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire. A plan is changed with propose_plan.",
       inputSchema: z.strictObject({ id: z.uuid(), revision: z.number().int().positive(), replacement: contribution.optional() }),
-    }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
+    }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement), tools.timeZone));
   }
   if (tools.reference) {
     const reference = tools.reference;
