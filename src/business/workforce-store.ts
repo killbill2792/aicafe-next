@@ -54,6 +54,11 @@ export type Employee = {
   /** Set while the café's access, not the owner, stopped this employee. */
   access_pause?: "stopping" | "stopped" | "starting" | null;
 };
+/** A website login the owner saved, still encrypted. `can_try` when the app may use it by itself, `trying` while it does. */
+export type SiteLogin = { id: string; site: string; page: string; login_enc: string; tried_call: string | null; outcome: string | null; can_try: boolean; trying: boolean };
+// One that was refused waits for the owner. One used moments ago did not help the employee who asks again.
+const canTry = "(outcome is distinct from 'refused' and (tried_at is null or tried_at < now() - interval '10 minutes'))";
+const siteLoginColumns = `id, site, page, login_enc, tried_call, outcome, ${canTry} as can_try, (outcome is null and coalesce(tried_at > now() - interval '4 minutes', false)) as trying`;
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
 /** One row of responsibility_switches: a library card's state, or an owner's own responsibility. */
@@ -1033,9 +1038,10 @@ export class WorkforceStore {
     await this.pool.query("select aicafe_workforce.finish_session_event($1,$2,$3)", [receipt, delivery, retrySeconds]);
   }
 
+  /** When this input was first sent, or null when it may not be sent now: an old key, or a key another input has. */
   async admitInput(keyHash: string, binding: string, retry: boolean) {
-    return (await this.pool.query<{ allowed: boolean }>(
-      "select aicafe_workforce.admit_input($1,$2,$3) as allowed", [keyHash, binding, retry])).rows[0].allowed;
+    return (await this.pool.query<{ first: Date | null }>(
+      "select aicafe_workforce.admit_input($1,$2,$3) as first", [keyHash, binding, retry])).rows[0].first;
   }
 
   async claimMembershipRevocations(businessId: string | null = null) {
@@ -1280,14 +1286,16 @@ export class WorkforceStore {
   }
 
   async recordColleagueMessage(connection: PoolClient, request: WorkRequest, status: MessageStatus, nativeItemId?: string, destination?: string) {
-    await connection.query(`update aicafe_workforce.work_requests set message_status=$5,
+    const { rows } = await connection.query<{ first: Date | null }>(`update aicafe_workforce.work_requests set message_status=$5,
        dispatched=dispatched or $5='submitted' or $5='delivered',
        message_target_session_id=case when $5='submitted' and message_first_attempt_at is null
          then coalesce($7,message_target_session_id) else message_target_session_id end,
        message_first_attempt_at=case when $5='submitted' then coalesce(message_first_attempt_at,now()) else message_first_attempt_at end,
        native_id=coalesce($6,native_id)
-       where business_id=$1 and kind='message' and requester_id=$3 and request_id=$4 and kind=$2`,
+       where business_id=$1 and kind='message' and requester_id=$3 and request_id=$4 and kind=$2
+       returning message_first_attempt_at as first`,
       [...requestKeys(request),status,nativeItemId??null,destination??null]);
+    return rows[0]?.first ?? undefined;
   }
 
   async reserveRequest(connection: PoolClient, request: WorkRequest, recipientId: string, digest: string) {
@@ -2036,6 +2044,55 @@ export class WorkforceStore {
   /** The owner's encrypted Google send grant (supabase/migrations/20261213000000_google_send_grants.sql). */
   private async sendScope(businessId: string, connection: WorkforceConnection) {
     await connection.query("select set_config('aicafe.send_business',$1,true)", [businessId]);
+  }
+
+  /** The owner's saved website logins (supabase/migrations/20270104000000_site_logins.sql). `site` finds the one for that
+   * website, or the one whose sign-in starts there. */
+  async siteLogins(owner: Owner, connection: WorkforceConnection, site: string | null = null) {
+    await this.sendScope(owner.businessId, connection);
+    return (await connection.query<SiteLogin>(
+      `select ${siteLoginColumns} from aicafe_workforce.site_logins where business_id=$1 and owner_id=$2
+         and ($3::text is null or site=$3 or starts_with(page,$3||'/')) order by site is distinct from $3, site`,
+      [owner.businessId, owner.userId, site])).rows;
+  }
+
+  /** Saves a login that was just used, with how that went: one that still needs a code has not signed anyone in. */
+  async saveSiteLogin(owner: Owner, login: { id: string; site: string; page: string; loginEnc: string }, call: string, outcome: string, connection: WorkforceConnection) {
+    await this.sendScope(owner.businessId, connection);
+    await connection.query(
+      `insert into aicafe_workforce.site_logins (id,business_id,owner_id,site,page,login_enc,tried_call,tried_at,outcome) values ($1,$2,$3,$4,$5,$6,$7,now(),$8)
+       on conflict (business_id,owner_id,site) do update set page=excluded.page,login_enc=excluded.login_enc,tried_call=excluded.tried_call,tried_at=now(),outcome=excluded.outcome`,
+      [login.id, owner.businessId, owner.userId, login.site, login.page, login.loginEnc, call, outcome]);
+  }
+
+  async replaceSiteLogin(owner: Owner, id: string, loginEnc: string, connection: WorkforceConnection) {
+    await this.sendScope(owner.businessId, connection);
+    return !!(await connection.query(
+      "update aicafe_workforce.site_logins set login_enc=$4,tried_call=null,tried_at=null,outcome=null where business_id=$1 and owner_id=$2 and id=$3",
+      [owner.businessId, owner.userId, id, loginEnc])).rowCount;
+  }
+
+  async deleteSiteLogin(owner: Owner, id: string, connection: WorkforceConnection) {
+    await this.sendScope(owner.businessId, connection);
+    await connection.query("delete from aicafe_workforce.site_logins where business_id=$1 and owner_id=$2 and id=$3", [owner.businessId, owner.userId, id]);
+  }
+
+  /** Takes a saved login for one request. The app does so once by itself, however often that request is delivered; the owner may ask for it again. */
+  async claimSiteLogin(owner: Owner, id: string, call: string, asked: boolean, connection: WorkforceConnection) {
+    await this.sendScope(owner.businessId, connection);
+    return (await connection.query<SiteLogin>(
+      `update aicafe_workforce.site_logins set tried_call=$4,tried_at=now(),outcome=null
+       where business_id=$1 and owner_id=$2 and id=$3 and ($5 or (tried_call is distinct from $4 and ${canTry})) returning ${siteLoginColumns}`,
+      [owner.businessId, owner.userId, id, call, asked])).rows[0];
+  }
+
+  /** How using it went. Without an outcome it was not used after all, and can be taken again. */
+  async settleSiteLogin(owner: Owner, id: string, call: string, outcome: string | null, connection: WorkforceConnection) {
+    await this.sendScope(owner.businessId, connection);
+    await connection.query(
+      `update aicafe_workforce.site_logins set outcome=$5,tried_call=case when $5::text is null then null else tried_call end,tried_at=case when $5::text is null then null else now() end
+       where business_id=$1 and owner_id=$2 and id=$3 and tried_call=$4`,
+      [owner.businessId, owner.userId, id, call, outcome]);
   }
 
   async googleSendGrant(businessId: string, userId: string, connection: WorkforceConnection) {

@@ -5,7 +5,8 @@ import {planPrefix,standingHandover,standingContinuation,standingStart,standingI
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
-import { goalOf, momentWords, planText, withoutOwnDays } from "./plan-words";
+import { goalOf, planText, withoutOwnDays } from "./plan-words";
+import { cafeDay, cafeNow, cafeTimes, fallbackZone, inCafeTime, localClock, momentWords, noteTime, sourceBusinessDay, zoneName } from "./cafe-clock";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, namedProof, noteShown, plainEntry, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, type Concept, type LearningAnswer } from "./learning";
@@ -23,16 +24,17 @@ import { parseRoutineAction, routineFunctions, routineNameLimit, routineToolName
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
-import { connectLiveToast, connectToastAccount, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastAccount, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
+import { connectLiveToast, connectToastAccount, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastAccount, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
-import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
+import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, signInResult, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { Composio, ComposioError, composioRuntimeEndpoint, toolkitLabel } from "../integration/composio";
 import { socialToolkits } from "../integration/social";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
-import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, SocialConnectionSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
-import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, SocialConnectionSummary, SiteLoginSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
+import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey, signInPage, type SameSignIn, type SavedSignIn, type SignInOutcome } from "./conversation-contract";
+import { lockLogin, openLogin, signInInput, type loginInput, type SignInInput } from "./site-logins";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -90,7 +92,7 @@ export const workingContextHeader = "Working context, loaded automatically from 
  * entries linked to the same source records; it comes first, then the café's source map and
  * playbooks, then the rest by trust and recency. Notes left out are named, so they can be opened. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
-  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = [], close: string[] = []) {
+  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = [], close: string[] = [], zone: string = fallbackZone) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
@@ -117,16 +119,18 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   const ordered = [...notes].sort((a,b) => Number(isLog(a.content)) - Number(isLog(b.content)) || near(a) - near(b) || b.updated_at - a.updated_at);
   const groups = [
     asked.map(q => q.staffId
-      ? q.text ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
-        : `- the general manager is waiting for a staff reply (since ${new Date(q.at * 1000).toISOString()})`
-      : `- the team is waiting on the owner's answer to a question ${q.by ?? "you"} asked (${new Date(q.at * 1000).toISOString()}); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: ${q.text}`),
-    ordered.map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
-    shared.map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
+      ? q.text ? `- waiting for staff reply (${noteTime(q.at * 1000, zone)}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
+        : `- the general manager is waiting for a staff reply (since ${noteTime(q.at * 1000, zone)})`
+      : `- the team is waiting on the owner's answer to a question ${q.by ?? "you"} asked (${noteTime(q.at * 1000, zone)}); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: ${q.text}`),
+    ordered.map(note => `- your note ${note.path} (updated ${noteTime(note.updated_at * 1000, zone)}): ${note.content.trim()}`),
+    shared.map(entry => `- café knowledge: ${JSON.stringify(entry, cafeTimes(zone))}`),
   ];
   const missing = unavailable.map(source => `(Your ${source} could not be loaded for this session; search it directly if needed.)`);
   const entries = groups.flat();
-  if (!entries.length && !missing.length) return "";
-  const header = `${workingContextHeader} Loaded ${new Date(now).toISOString()}.`;
+  // OpenAI's own date is UTC, and a scheduled run brings no time of its own, so every session says which clock counts.
+  const clock = `Loaded ${cafeNow(now, zone)}, café time. The café's time zone is ${zone}, and the times here are on its clock. A UTC date from anywhere else can already be the next day.`;
+  if (!entries.length && !missing.length) return clock;
+  const header = `${workingContextHeader} ${clock}`;
   const footer = (n: number) => `(${n} more entries are not shown; search your notes or cafe_knowledge for them.)`;
   const fixed = [header, ...missing].join("\n").length;
   if (fixed > budget) return "";
@@ -279,7 +283,7 @@ export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role:
 export const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string } =>
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
-const standingSchedule = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" } as const satisfies Routine;
+const standingSchedule = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: fallbackZone } as const satisfies Routine;
 // Only this exact former default is replaceable. Owners can edit a built-in routine.
 const priorStandingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
@@ -291,12 +295,6 @@ export const priorLearningReminder = "Learning review. Look back over your work 
   "of working that proved themselves into playbook entries for your role. Keep what you record short and specific. Notify the owner only " +
   "when something material needs a decision.";
 const standingKey = "standing-routine:", priorLearningKey = "learning-routine:";
-const cafeFallbackZone = "America/Los_Angeles";
-// The café's local calendar day, as shown in a closed standing work title ("Fri, Dec 18").
-export const cafeDay = (at: number, timeZone: string) => {
-  try { return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(at); }
-  catch { return new Intl.DateTimeFormat("en-US", { timeZone: cafeFallbackZone, weekday: "short", month: "short", day: "numeric" }).format(at); }
-};
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
 /** Reads each café entry at its latest revision, the only one that can be changed, also when that is not in effect yet. */
 const latestRevision = "9999-01-01T00:00:00Z";
@@ -347,9 +345,13 @@ export function requiredActions(session: AgentSession) {
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
     } else if (action.type === "function_call" && action.name === desktopHandoffTool.name) {
-      const reason = actionArguments(action.arguments)?.reason;
+      // There is one computer, so a conversation asks for it once at a time: the next request shows when this one is answered.
+      if (approvals.some(approval => approval.id.startsWith("desktop:"))) continue;
+      const { reason, url, signIn } = actionArguments(action.arguments) ?? {};
       approvals.push({ id: "desktop:" + action.call_id, turnId: action.turn_id, tool: "desktop_handoff",
-        server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser." });
+        server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser.",
+        // Home and Work draw the same card from this as the conversation does from the call.
+        arguments: Object.fromEntries(Object.entries({ reason, url, signIn }).filter(([, value]) => typeof value === "string")) });
     } else if (action.type !== "function_call" || ![routineToolName, promptUserTool.name].includes(action.name)) unsupportedActions++;
     // The server answers manage_routine. A legacy blocking prompt_user is an owner
     // request read from saved history (docs/owner-requests.md).
@@ -795,7 +797,7 @@ export class Workforce {
     // native routine. Initialization must never silently recreate it.
     if (receipt?.native_id && !resume) return;
     // The day starts at nine where the café is.
-    const timezone = (await this.store.cafeProfile(owner.businessId))?.timezone || cafeFallbackZone;
+    const timezone = await this.cafeZone(owner.businessId);
     try {
       await this.createRoutine(owner, employee.id, requestId, { ...standingSchedule, timezone }, standingReminder, { sessionId, resume });
     } catch (error) {
@@ -948,7 +950,8 @@ export class Workforce {
     // A staff text's words stay with the general manager, who wrote it.
     for (const w of waits?.state.staff ?? []) asked.push({ at: w.at / 1000, staffId: w.staffUserId, text: manager ? w.body : "" });
     asked.sort((a,b) => b.at - a.at);
-    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked, close);
+    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked, close,
+      await read("café's time zone", () => this.cafeZone(employee.business_id), fallbackZone));
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
@@ -1628,16 +1631,17 @@ export class Workforce {
             if (!binding) throw missing();
             // Commit the attempt fence before the provider call. Retry only
             // the identical destination/input/key inside the documented window.
-            await this.store.transaction(connection,async () => {
+            const first = await this.store.transaction(connection,async () => {
               await authorize();
-              await this.store.recordColleagueMessage(connection,request,"submitted",undefined,target.id);
+              return this.store.recordColleagueMessage(connection,request,"submitted",undefined,target.id);
             });
+            const now = cafeNow(first ?? Date.now(), await this.cafeZone(m.businessId, connection));
             // Native reconciliation performs provider I/O. Release row locks
             // before that call, then revalidate in a short transaction immediately
             // before the native event, just as submitOwnerInput does.
             await this.agents.steer(target.id,[{type:"input_text",text:m.input}],this.digest(JSON.stringify(["colleague-message",m.businessId,m.senderId,m.requestId])),async()=>{
               await this.store.transaction(connection,authorize);
-            }, binding);
+            }, binding, now);
             await defer("submitted; awaiting confirmation");
           } catch (error) {
             if (error instanceof AccessError && [403,404,409].includes(error.status)) {
@@ -1706,7 +1710,7 @@ export class Workforce {
       }
     }
     // A used session from an earlier café day is closed; the same day keeps one thread.
-    const timezone = ran ? (await this.store.cafeProfile(business_id))?.timezone ?? cafeFallbackZone : undefined;
+    const timezone = ran ? await this.cafeZone(business_id) : undefined;
     const started = timezone && Number.isFinite(session.created_at) ? cafeDay(session.created_at * 1000, timezone) : undefined;
     const rollover = !!started && started !== cafeDay(Date.now(), timezone!);
     if (!failed && !retired && upgrade && !rollover && session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee))) {
@@ -2553,7 +2557,7 @@ export class Workforce {
       if (known?.spec.chat && (work || !employee.autonomous || !employee.work_session_id)) throw missing();
       const tell = (output: Decided) => this.withOwnerAuthority(c, owner, async () => {
         await this.dispatchEmployee(c, owner, employeeId);
-        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
+        await this.answerCall(owner, session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
           this.digest("action-result:" + starterId(owner, key) + (note ?? "")));
         return output;
       });
@@ -3183,6 +3187,30 @@ export class Workforce {
     return result;
   }
 
+  /** The websites the café computer can sign in to, for their owner. No password leaves the server this way. */
+  async siteLogins(owner: Owner): Promise<{ logins: SiteLoginSummary[] }> {
+    const rows = await this.transaction(async connection => { await this.verifyOwner(connection, owner); return this.store.siteLogins(owner, connection); });
+    const cipher = rows.length ? await tokenCrypto() : undefined;
+    // One that no longer opens can still be typed again or deleted.
+    return { logins: rows.map(row => { const login = openLogin(cipher!, owner, row); return { id: row.id, site: row.site, username: login?.username ?? "", refused: !login || row.outcome === "refused" }; }) };
+  }
+
+  async replaceSiteLogin(owner: Owner, { id, ...login }: z.infer<typeof loginInput>) {
+    const cipher = await tokenCrypto();
+    const replaced = await this.transaction(async connection => {
+      await this.verifyOwner(connection, owner);
+      const row = (await this.store.siteLogins(owner, connection)).find(saved => saved.id === id);
+      return !!row && this.store.replaceSiteLogin(owner, id, lockLogin(cipher, owner, row.site, login), connection);
+    });
+    if (!replaced) throw new AccessError(404, "This login is no longer saved.");
+    return this.siteLogins(owner);
+  }
+
+  async deleteSiteLogin(owner: Owner, id: string) {
+    await this.transaction(async connection => { await this.verifyOwner(connection, owner); await this.store.deleteSiteLogin(owner, id, connection); });
+    return this.siteLogins(owner);
+  }
+
   private squareStateSignature(payload: string) {
     return createHmac("sha256", this.grantSecret).update("square-consent:" + payload).digest();
   }
@@ -3688,7 +3716,7 @@ export class Workforce {
   private async keepResults(owner: Owner, employee: Employee) {
     const note = await this.withEmployeeRead(owner, employee.id, async (current, connection) => {
       const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true }, connection);
-      return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown);
+      return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown, await this.cafeZone(owner.businessId, connection));
     });
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
     const saved = (await this.agents.nativeNotes(memory)).find(old => old.path === resultsPath);
@@ -3749,7 +3777,7 @@ export class Workforce {
         const sold = (row.concept_ids ?? []).flatMap(id => kinds.get(id) ?? []);
         return sold.length ? [[row.subject, sold.join(" or ")] as const] : [];
       }));
-      results.push(...cafeResults({ cafe: businessId, kinds: [...kinds.values()], records, menu, names }, (finding, about) => {
+      results.push(...cafeResults({ cafe: businessId, kinds: [...kinds.values()], records, menu, names, zone: profile?.timezone ?? undefined }, (finding, about) => {
         const { check, measurement } = finding.evidence!;
         return check ? foundIn(measurement!.amount, items.get(check.session) ?? [], check.reads, about) : [];
       }));
@@ -3791,7 +3819,7 @@ export class Workforce {
       const found = measured ? await this.store.cafeKnowledge(owner.businessId, { brief: true, asOf: new Date().toISOString() }, connection, current) : [];
       const waiting = (Array.isArray(found) ? found : found.knowledge).filter(row => own(row) && unanswered(row) && !!row.evidence?.review && !row.basis_changed);
       const shown = rows.map(row => ({ id: row.id, revision: row.revision, turn: turns.get(row.id)! })), people = rows.length || waiting.length ? await this.people(owner, connection) : [];
-      return { rows, waiting, shown, people, today: localClock(new Date(), (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC").today,
+      return { rows, waiting, shown, people, today: localClock(Date.now(), await this.cafeZone(owner.businessId, connection)).today,
         form: { ...(shown.length ? { plans: shown } : {}), ...(waiting.length ? { waiting: waiting.map(({ id, revision }) => ({ id, revision })) } : {}), ...(people.length ? { people: people.map(({ id, name }) => ({ id, name })) } : {}) } };
     });
   }
@@ -3803,7 +3831,7 @@ export class Workforce {
       const { now, why, changed } = answer.waiting["waiting-" + (i + 1)];
       if (now === "keep") continue;
       const { row, zone } = await this.withEmployeeRead(owner, employee.id, async (current, connection) =>
-        ({ row: (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), zone: await this.zoneOf(owner, connection) }));
+        ({ row: (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), zone: await this.cafeZone(owner.businessId, connection) }));
       const review = row?.evidence?.review;
       if (!row || !review || !sameVersion(row, plan)) continue;
       try {
@@ -3832,9 +3860,15 @@ export class Workforce {
     }
   }
 
-  /** The café's own clock. */
-  private async zoneOf(owner: Owner, connection: WorkforceConnection) {
-    return (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC";
+  /** Each café's time zone. It hardly ever changes, so it is read again only now and then, not for every message. */
+  private readonly zones = new Map<string, { zone: string; until: number }>();
+  async cafeZone(businessId: string, connection?: WorkforceConnection) {
+    const known = this.zones.get(businessId);
+    if (known && known.until > Date.now()) return known.zone;
+    const zone = (await this.store.cafeProfile(businessId, connection))?.timezone;
+    if (!zone) return fallbackZone;
+    this.zones.set(businessId, { zone, until: Date.now() + 10 * 60_000 });
+    return zone;
   }
 
   /** What a form says about a plan, as it is saved: the one reading of it, for a new plan and for a changed one. Nothing
@@ -3842,7 +3876,7 @@ export class Workforce {
   private planReview(employee: Pick<Employee, "id">, form: LearningForm, { measure, who, doing, problem, material }: LearningAnswer["plans"][string], zone: string, accepted = false) {
     if (!measure) return;
     const { how, aim, unit, direction, target, from, through } = measure, days = { from, through };
-    const period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days, due = period && reviewDayCount(period) && reviewAt(period, zone);
+    const period = accepted ? trialDays(days, localClock(Date.now(), zone).today) : days, due = period && reviewDayCount(period) && reviewAt(period, zone);
     if (!due || due * 1000 <= Date.now() || !aim.trim() || !unit.trim() || !how.trim()) return;
     const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
     return { ...goalOf(measure), unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: employee.id, ...(doing.trim() ? { doing: doing.trim() } : {}),
@@ -3863,7 +3897,7 @@ export class Workforce {
         if (row.evidence?.review) return starts ? row : undefined;
         // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
         if (!given.measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
-        const review = this.planReview(current, form, given, await this.zoneOf(owner, connection), accepted);
+        const review = this.planReview(current, form, given, await this.cafeZone(owner.businessId, connection), accepted);
         if (!review) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
         // The app's version adds what stood behind the proposal as well.
         const { sent: _waits, ...evidence } = row.evidence ?? { basis: [] };
@@ -3886,11 +3920,12 @@ export class Workforce {
   private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
     record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][],
     plans?: Awaited<ReturnType<Workforce["formPlans"]>>) {
-    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId);
+    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId), now = cafeNow(form.at, await this.cafeZone(owner.businessId));
     const session = await this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
-        input: learningInput(record, related.notes, related.shared, checks, plans),
+        // A lesson that names a day names the café's.
+        input: learningInput(record, related.notes, related.shared, checks, plans), now,
         schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads, form.plans?.length, form.people?.length, [...menuRoles().keys()], form.waiting?.length)),
         metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id },
         spendLimitCents });
@@ -4175,7 +4210,7 @@ export class Workforce {
       } else if (!await this.store.reserveRequest(connection, request, employee.id, assignment.digest)) throw conflict();
     });
     mark?.("reserve");
-    const spendLimitCents = await this.sessionAllowance(owner.businessId);
+    const spendLimitCents = await this.sessionAllowance(owner.businessId), zone = await this.cafeZone(owner.businessId);
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
       await this.dispatchEmployee(connection, owner, employee.id);
@@ -4191,7 +4226,7 @@ export class Workforce {
         businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(google?.tools.length ? { external: google } : {}) },
         instructions: [instructions, prepared.memory && request.kind === "conversation" && conversationRecall, context].filter(Boolean).join("\n\n"),
         metadata: { ...metadata, ...(request.kind === "work" ? { aicafe_work_revision: this.workRevision(instructions) } : {}), ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}) },
-        input: assignment.input, spendLimitCents,
+        input: assignment.input, spendLimitCents, clock: { now: cafeNow(Date.now(), zone), zone },
       });
     } catch (error) {
       if (error instanceof OpenAI.APIError) {
@@ -4235,7 +4270,7 @@ export class Workforce {
         await this.verifyOwner(connection, owner);
       });
       try {
-        await vercelDesktop({ businessId: owner.businessId, ownerId: owner.userId, employeeId: employee.id, sessionId: "" },
+        await vercelDesktop({ businessId: owner.businessId, ownerId: owner.userId, timeZone: await this.cafeZone(owner.businessId), employeeId: employee.id, sessionId: "" },
           this.grantSecret, async () => { await authorize(); }, this.computerMeter(owner.businessId))
           .agent({ type: "write", files });
       } catch (error) {
@@ -4264,8 +4299,10 @@ export class Workforce {
       this.verifyNativeSession(owner, employee, session);
       if (session.metadata.aicafe_google_initial === "pending") throw new AccessError(409, "The first message is awaiting confirmation. Retry the original request.");
       const bindingHash = this.digest(JSON.stringify([owner.businessId, owner.userId, employeeId, sessionId, input, documentTool]));
-      if (!await this.store.admitInput(this.digest(key), bindingHash, retry))
+      const first = await this.store.admitInput(this.digest(key), bindingHash, retry);
+      if (!first)
         throw new AccessError(409, "Submission cannot be replayed. Check saved messages before sending again.");
+      const now = cafeNow(first, await this.cafeZone(owner.businessId));
       const google = this.externalConfigured ? external : this.hasExternalTools(session) ? await this.externalBinding(owner) : undefined;
       if (!google && this.hasExternalTools(session)) throw conflict();
       if (google) {
@@ -4279,7 +4316,7 @@ export class Workforce {
       }
       // With Google configured, send() runs while this employee's lock is held.
       const binding = await this.restoreNativeLearning(employee, session, revalidate, !!this.externalConfigured, google);
-      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding);
+      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding, now);
       // Learning restoration may have replaced the native tool list. Never
       // overwrite the new list with the earlier snapshot during document editing.
       if (this.nativeLearning) session = await this.agents.session(sessionId);
@@ -4296,7 +4333,7 @@ export class Workforce {
       await revalidate();
       await this.agents.updateDocumentTool(session, documentTool, binding.value, binding.header, binding.external);
       await revalidate();
-      return this.agents.steer(sessionId, input, key, revalidate, binding);
+      return this.agents.steer(sessionId, input, key, revalidate, binding, now);
       };
       if (!this.externalConfigured) return send();
       const settled = await this.store.lock([this.externalUse(owner), employeeId], async () => ({ result: await send() }));
@@ -4419,7 +4456,7 @@ export class Workforce {
         const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
         const send = (output: unknown) => this.withOwnerAuthority(connection, owner, async () => {
           await this.dispatchEmployee(connection, owner, employeeId);
-          await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
+          await this.answerCall(owner, session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
             this.digest("routine-result:" + requestId));
         });
         if (!action || staleWork || !employee.autonomous || !employee.work_session_id) {
@@ -4746,9 +4783,9 @@ export class Workforce {
       if (employee.authorized_by !== owner.userId || (accept && proposed && (!employee.autonomous || !employee.work_session_id)))
         throw new AccessError(409,"The assigned employee cannot schedule this review.");
       const evidence:KnowledgeEvidence = {...row.evidence,basis:row.evidence?.basis ?? []};
-      const zone=(await this.store.cafeProfile(owner.businessId,connection))?.timezone??"UTC";
+      const zone=await this.cafeZone(owner.businessId,connection);
       // Dates the owner chose stay. Dates from the proposal start after this yes, as the card shows them.
-      const days = goal?.period ?? (accept && proposed?.period ? trialDays(proposed.period,localClock(new Date(Date.now()),zone).today) : undefined);
+      const days = goal?.period ?? (accept && proposed?.period ? trialDays(proposed.period,localClock(Date.now(),zone).today) : undefined);
       if (accept && proposed?.period && !days) throw new AccessError(409,"The dates of this plan have passed. Choose new dates in Work.");
       if (proposed && days && days !== proposed.period) evidence.review = {...withoutOwnDays(proposed),...goal,period:days,due:reviewAt(days,zone)};
       if (accept && evidence.review && evidence.review.due <= Math.floor(Date.now()/1000))
@@ -4758,7 +4795,7 @@ export class Workforce {
       const period=review?.period;
       if (accept && review && period) {
         // The trial's last day must be over, in the café's own time zone, before the review is due.
-        if (!reviewDayCount(period) || period.through>=sourceBusinessDay(new Date(review.due*1000),zone,0))
+        if (!reviewDayCount(period) || period.through>=sourceBusinessDay(review.due*1000,zone,0))
           throw new AccessError(400,"Choose a review time after the trial’s last business day closes.");
       }
       const record = await this.store.reviseCafeKnowledge(owner.businessId,{id:owner.userId,kind:"owner"},
@@ -4785,7 +4822,7 @@ export class Workforce {
     const accepted = plans.filter(plan=>plan.evidence?.choice?.accepted && plan.evidence.review);
     if (!accepted.length) return;
     return this.withOwnerRead(owner,async connection=>{
-      const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC", people = await this.people(owner,connection);
+      const zone = await this.cafeZone(owner.businessId,connection), people = await this.people(owner,connection);
       return accepted.map(plan=>this.appDoes(plan,zone,people)).join("\n");
     });
   }
@@ -4815,7 +4852,7 @@ export class Workforce {
   private async tellStaff(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection) {
     const review = decision.evidence?.review, person = review && whoActs(review.who,await this.people(owner,connection));
     if (!review || person?.kind !== "staff") return;
-    const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC", note = decision.evidence?.choice?.note;
+    const zone = await this.cafeZone(owner.businessId,connection), note = decision.evidence?.choice?.note;
     const body = [doing(decision),acceptedMeasure(review,zone),...(note ? ["Note from the owner: "+note] : [])].join("\n");
     if (!await this.store.addStaffMessage(owner.businessId,person.id,{id:planMessageId(decision),author:"manager",body,employee_session_id:null,image_id:review.image},connection)) throw conflict();
   }
@@ -4829,7 +4866,7 @@ export class Workforce {
 
   /** What a finding needs beside the records: the café's clock, and what the staff member this plan was sent to answered. */
   private async planContext(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection): Promise<{zone:string;staff?:StaffAnswer}> {
-    const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC";
+    const zone = await this.cafeZone(owner.businessId,connection);
     const staff = await this.staffAnswer(owner,decision,await this.people(owner,connection),connection);
     return {zone,...(staff ? {staff} : {})};
   }
@@ -4868,7 +4905,7 @@ export class Workforce {
       // Whoever proposed it in a chat has the owner's answer there.
       if (from === "chat" && (person && !byPerson ? reached?.id === review.employeeId : true)) return;
       // Someone the app cannot reach, or an employee with no work open, is the proposing employee's to involve.
-      const zone = (await this.store.cafeProfile(owner.businessId,c))?.timezone ?? "UTC";
+      const zone = await this.cafeZone(owner.businessId,c);
       const employee = reached ?? await this.store.employee(owner,review.employeeId,c);
       return employee && {...employee,appDoes:this.appDoes(decision,zone,people)};
     });
@@ -4877,6 +4914,7 @@ export class Workforce {
       await this.submitConversation(owner,target.id,target.work_session_id,[{type:"input_text",text:planPrefix+decision.lesson+"\n"+
         JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(review.image ? {imageId:review.image} : {}),...(note ? {ownerNote:note} : {}),appDoes:target.appDoes})}],
         // An input key is good for a day and one session: a later repeat, or one after the work moved, tells them again.
+        // It is the UTC day on purpose. Nobody reads it, and it is never longer than the 24 hours OpenAI keeps a key for; a café's day has 25 when the clocks go back.
         this.digest(JSON.stringify(["plan",owner,decision.id,decision.revision,target.work_session_id,new Date().toISOString().slice(0,10)])));
     }
     await this.ensureReview(owner,decision);
@@ -5208,10 +5246,8 @@ export class Workforce {
 
   private async writeBrief(owner:Owner,c:WorkforceConnection,options:{correctedAt?:string}) {
     const {correctedAt}=options;
-    const now=new Date();
-    const profile=await this.store.cafeProfile(owner.businessId,c);
-    const date=new Intl.DateTimeFormat("sv-SE",{timeZone:profile?.timezone??"UTC",year:"numeric",month:"2-digit",day:"2-digit"});
-    const day=date.format(correctedAt ? new Date(correctedAt) : now);
+    const now=new Date(), zone=await this.cafeZone(owner.businessId,c);
+    const day=localClock(correctedAt ?? now,zone).today;
     const id=starterId(owner,"brief:"+day);
     await this.store.lockOutcome(owner.businessId,{id,revision:1},c);
     const snapshot=await this.store.cafeKnowledge(owner.businessId,
@@ -5220,7 +5256,7 @@ export class Workforce {
     const current=rows.find(r=>r.id===id);
     if(current && current.evidence?.daily?.owner!==owner.userId)return;
     if(correctedAt && !current)return;
-    const summary=dailySummary(rows,day,date);
+    const summary=dailySummary(rows,day,zone);
     if(current && current.lesson===summary.lesson && isDeepStrictEqual(current.evidence?.basis,summary.basis))return;
     const value:CafeKnowledgeInput={subject:day,topic:"Daily brief",lesson:summary.lesson,
       source:"Scheduled work",status:"proposed",effectiveFrom:now.toISOString(),
@@ -5253,9 +5289,7 @@ export class Workforce {
       const row=snapshot.find(r=>r.id===basis.id);
       if(!row || row.revision!==basis.revision || row.role ||
         (row.author==="owner" && row.author_id!==owner.userId))throw conflict();
-      const profile=await this.store.cafeProfile(owner.businessId,c);
-      const today=new Intl.DateTimeFormat("sv-SE",{timeZone:profile?.timezone??"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-      if(input.date>today)throw new AccessError(400,"Choose an observation date through today.");
+      if(input.date>localClock(Date.now(),await this.cafeZone(owner.businessId,c)).today)throw new AccessError(400,"Choose an observation date through today.");
       let summary;
       try {summary=calculateReport(row,input);} catch {summary=undefined;}
       if(!summary)throw new AccessError(400,"Check the observation, quantities, units and source before saving.");
@@ -5356,9 +5390,18 @@ export class Workforce {
     });
   }
 
+  /** Every answer to an employee's call carries the café's time too: the owner can answer in the evening what was asked in the
+   * morning. The time is kept with the key, outside any transaction the caller holds: when a send's own answer is lost and that
+   * transaction ends, the same answer sent again is still the same to the letter. */
+  private async answerCall(owner: Owner, sessionId: string, result: { callId: string; turnId: string; output: string }, key: string,
+    revalidate?: () => Promise<void>) {
+    const hash = this.digest(key), first = await this.store.admitInput(hash, hash, false);
+    return this.agents.submitToolResult(sessionId, result, key, revalidate, cafeNow(first ?? Date.now(), await this.cafeZone(owner.businessId)));
+  }
+
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
-    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.agents.submitToolResult(sessionId, result,
+    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.answerCall(owner, sessionId, result,
       this.digest(JSON.stringify(["owner-answer", sessionId, result.callId, result.output])), revalidate));
   }
 
@@ -5690,15 +5733,139 @@ export class Workforce {
     return tools?businessMcpAppCatalog(tools):{};
   }
 
+  /** What is saved for the website a waiting request asks for. */
+  private async savedSignIn(owner: Owner, site: string, call: string): Promise<SavedSignIn> {
+    const [row] = await this.transaction(connection => this.store.siteLogins(owner, connection, site));
+    const login = row && openLogin(await tokenCrypto(), owner, row);
+    if (!login) return {};
+    return { username: login.username, trying: row.trying, ...(row.outcome && (row.tried_call === call || row.outcome === "refused") ? { outcome: row.outcome as SignInOutcome } : {}) };
+  }
+
+  /** Signs in to a website with the owner's login, on the café computer's clean screen: with what they typed on the card, or
+   * with the one saved for that website. The employee's request learns only whether it is signed in. Nothing when the saved
+   * one is not to be used now. */
+  private async signIn(owner: Owner, session: AgentSession, employee: Employee, call: string, asked: URL, input: SignInInput, byOwner: boolean) {
+    const access = (await this.store.cafeAccess(owner.businessId))?.state;
+    if (access !== "open") throw new AccessError(403, access === "limit" ? weekLimitReached : cafeAccessClosed);
+    const desktop = (await this.nativeAppTools(session, employee))?.desktop;
+    if (!desktop) throw missing();
+    const cipher = await tokenCrypto(), typed = "password" in input ? input : undefined;
+    const { version, row } = await this.transaction(async connection => {
+      const version = await this.ownerVersion(connection, owner), [saved] = typed ? [] : await this.store.siteLogins(owner, connection, asked.origin);
+      return { version, row: saved && openLogin(cipher, owner, saved) && await this.store.claimSiteLogin(owner, saved.id, call, byOwner, connection) };
+    });
+    const login = typed ?? (row && openLogin(cipher, owner, row));
+    if (!login) {
+      if (byOwner) throw new AccessError(409, "This login is no longer saved. Type it here.");
+      return;
+    }
+    // A saved login starts at the page it was saved with: an employee names the website, never the page it is typed on.
+    const place = typed ? { url: asked.href, site: new URL(typed.site ?? asked).origin } : { url: row!.page, site: row!.site };
+    const settle = async (outcome: string | null) => { if (row) await this.transaction(connection => this.store.settleSiteLogin(owner, row.id, call, outcome, connection)); };
+    let result: z.infer<typeof signInResult> & { saved?: boolean };
+    try {
+      const { username, password } = login;
+      result = signInResult.parse(await desktop.owner({ type: "signin", ...place, username, password, ...(byOwner ? {} : { saved: true }) }, session.id));
+    } catch (error) {
+      // Refused before it began, the login was not used: another conversation has the computer, or it is still starting.
+      const waiting = error instanceof DesktopFailure && !error.begun;
+      await settle(waiting ? null : "unreachable");
+      throw waiting ? error : new AccessError(502, "The café computer didn’t say how the sign-in went. Open the screen to see.");
+    }
+    await settle(result.signIn);
+    if (typed?.save && ["signed_in", "more"].includes(result.signIn)) {
+      const login = { id: randomUUID(), ...place, page: place.url, loginEnc: lockLogin(cipher, owner, place.site, typed) };
+      // Written under the owner's access as it was when they asked: signing in took a while.
+      const saved = await this.transaction(async connection => {
+        if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+        await this.store.saveSiteLogin(owner, login, call, result.signIn, connection);
+      }).then(() => true, () => false);
+      result = { ...result, saved };
+    }
+    return result;
+  }
+
+  private ownComputer(owner: Owner, session: AgentSession, employee: Employee) {
+    // A conversation or the employee's Ongoing work: an unattended routine's request reaches the owner in Work.
+    return session.metadata.requester === owner.userId && ["conversation", "work"].includes(session.metadata.kind) &&
+      session.metadata.aicafe_archived !== "true" && !session.metadata.aicafe_hosted_parent && employee.authorized_by === owner.userId;
+  }
+  /** Gives the employee what became of its computer request, once, while the request still waits. */
+  private answerComputerRequest(owner: Owner, employeeId: string, id: string, pending: { call_id: string; turn_id: string }, output: object) {
+    return this.submitOwnerInput(owner, employeeId, id, async (current, revalidate) => {
+      const fresh = await this.agents.session(id);
+      this.verifyNativeSession(owner, current, fresh);
+      if (fresh.metadata.requester !== owner.userId || !fresh.required_actions.some(a =>
+        a.type === "function_call" && a.name === desktopHandoffTool.name &&
+        a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
+      await revalidate();
+      await this.answerCall(owner, id, { callId: pending.call_id, turnId: pending.turn_id, output: JSON.stringify(output) },
+        this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
+    });
+  }
+
+  /** One website is one sign-in, on the one café computer: what became of it is the answer for everyone on the team who waits for
+   * the same website, so the owner is asked once. One that can't be reached stays open and is shown by itself. */
+  private async answerSameSignIn(owner: Owner, answered: string, site: string, output: object) {
+    const also: SameSignIn[] = [];
+    const left = (error: unknown) => console.warn("aicafe.same_sign_in.left_open", { error: error instanceof Error ? error.name : "unknown" });
+    const asking = (session: AgentSession) => (session.required_actions ?? []).flatMap(action => action.type === "function_call" &&
+      action.name === desktopHandoffTool.name && action.call_id !== answered && signInPage(action.arguments)?.origin === site ? [action] : []);
+    try {
+      for await (const listed of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 })) {
+        if (asking(listed).length) await this.readConversation(owner, listed.id, async (session, employee) => {
+          if (!this.ownComputer(owner, session, employee)) return;
+          for (const { call_id, turn_id } of asking(session)) {
+            await this.answerComputerRequest(owner, employee.id, session.id, { call_id, turn_id }, output);
+            also.push({ session: session.id, turnId: turn_id, callId: call_id });
+          }
+        }).catch(left);
+      }
+    } catch (error) { left(error); }
+    return also;
+  }
+
+  /** The existing signed lifecycle webhook, for a request to sign in to a website the owner saved a login for: the app signs in
+   * and answers the employee, and the owner is asked only when that did not do it. False to be asked again later. */
+  async reconcileSavedSignIn(sessionId: string) {
+    const waiting = (session: AgentSession) => session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
+    const session = await this.sessionIfPresent(sessionId);
+    const { business_id, employee_id } = session?.metadata ?? {};
+    const asking = session && waiting(session);
+    if (!session?.agent.id || asking?.type !== "function_call" || !signInPage(asking.arguments) || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    try {
+      const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
+      return !owner || await this.readConversation(owner, sessionId, async (current, employee) => {
+        const pending = waiting(current), page = pending?.type === "function_call" ? signInPage(pending.arguments) : undefined;
+        if (pending?.type !== "function_call" || !page || !this.ownComputer(owner, current, employee)) return true;
+        const [saved] = await this.transaction(connection => this.store.siteLogins(owner, connection, page.origin));
+        if (!saved) return true;
+        // Signed in before, with an answer that did not reach the employee.
+        const done = saved.tried_call === pending.call_id && saved.outcome === "signed_in"
+          || (await this.signIn(owner, current, employee, pending.call_id, page, { type: "signin", saved: true }, false))?.signIn === "signed_in";
+        if (done) {
+          const output = { status: "signed_in", site: page.host };
+          await this.answerComputerRequest(owner, employee.id, sessionId, pending, output);
+          await this.answerSameSignIn(owner, pending.call_id, page.origin, output);
+        }
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof DesktopFailure) return false;
+      if (error instanceof AccessError) return error.status !== 409;
+      // The owner's card is there either way. An error's own words can hold what was typed.
+      console.warn("aicafe.saved_sign_in.unavailable", { error: error instanceof Error ? error.name : "unknown" });
+      return true;
+    }
+  }
+
   desktopRequest(owner: Owner, id: string, body: unknown, signal?: AbortSignal) {
     const input = z.object({ action: z.object({ type: z.string() }).passthrough(), callId: z.string().optional() }).safeParse(body);
     if (!input.success) throw new AccessError(400, "Invalid browser operation.");
     const { action, callId } = input.data;
     const note = typeof action.note === "string" ? action.note.trim().slice(0, 4000) : undefined;
     return this.readConversation(owner, id, async (session, employee) => {
-      // A conversation or the employee's Ongoing work: an unattended routine's request reaches the owner in Work.
-      if (session.metadata.requester !== owner.userId || !["conversation", "work"].includes(session.metadata.kind) ||
-          session.metadata.aicafe_archived === "true" || session.metadata.aicafe_hosted_parent || employee.authorized_by !== owner.userId) throw missing();
+      if (!this.ownComputer(owner, session, employee)) throw missing();
       const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
       // The owner can start private control even when there was no working
       // connector or agent handoff. Never resume a tool call on this path.
@@ -5709,9 +5876,20 @@ export class Workforce {
       if ((callId || pending && ["allow", "done", "release", "stop", "decline", "forget"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
         throw new AccessError(409, "This browser request has already changed.");
+      const page = pending?.type === "function_call" && callId ? signInPage(pending.arguments) : undefined;
+      if (action.type === "login") return page && callId ? this.savedSignIn(owner, page.origin, callId) : {};
       let result: Record<string, unknown>;
+      if (action.type === "signin") {
+        const login = signInInput.safeParse(action);
+        if (!login.success || !page || pending?.type !== "function_call") throw new AccessError(400, "Enter the email or username and the password.");
+        result = await this.signIn(owner, session, employee, pending.call_id, page, login.data, true).catch((error: unknown) => {
+          if (!(error instanceof DesktopFailure)) throw error;
+          // The screen is open on another device: that is where this request is now.
+          if (error.message.startsWith("The owner has private control")) return { locked: true };
+          throw new AccessError(409, error.message);
+        }) as Record<string, unknown>;
       // Neither touches the computer. Done says what the owner did; it never lets a page send anything, which only Allow does.
-      if ((action.type === "decline" || action.type === "done") && callId) {
+      } else if ((action.type === "decline" || action.type === "done") && callId) {
         result = action.type === "done" ? { done: true } : { declined: true };
       } else {
         // A café without access does not start its computer; one that is on can still be handed back or turned off.
@@ -5729,18 +5907,16 @@ export class Workforce {
           if (start.success) result = { ...result, restart: start.data.url };
         }
       }
-      if (pending?.type === "function_call" && (result.allowed || result.released || result.stopped || result.done || result.declined || result.forgotten)) {
-        await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
-          const fresh = await this.agents.session(id);
-          this.verifyNativeSession(owner, current, fresh);
-          if (fresh.metadata.requester !== owner.userId || !fresh.required_actions.some(a =>
-            a.type === "function_call" && a.name === desktopHandoffTool.name &&
-            a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
-          await revalidate();
-          await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
-            output: JSON.stringify(withNote({ status: result.allowed ? "allowed" : result.done ? "done" : result.released ? "control_returned" : "cancelled" }, note)) },
-            this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
-        });
+      // Giving the computer back, turning it off or erasing it says nothing about what was asked: the request waits until the
+      // website is signed in, or the owner says that it is done, allows it or declines.
+      if (result.released && action.done === true) result = { ...result, done: true };
+      const status = result.signIn === "signed_in" ? "signed_in" : result.allowed ? "allowed" : result.done ? result.released ? "control_returned" : "done" : result.declined ? "cancelled" : undefined;
+      if (pending?.type === "function_call" && status) {
+        const output = withNote({ status, ...(status === "signed_in" ? { site: page!.host } : {}) }, note);
+        await this.answerComputerRequest(owner, employee.id, id, pending, output);
+        // What a page may send is about that page alone.
+        const also = page && status !== "allowed" ? await this.answerSameSignIn(owner, pending.call_id, page.origin, output) : [];
+        if (also.length) result = { ...result, also };
       }
       return result;
     }, signal);
@@ -6268,7 +6444,7 @@ export class Workforce {
     if (review) {
       const {aim:_aim,who,due,period,...measure} = review;
       if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
-      const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
+      const at = period ? reviewAt(period,await this.cafeZone(employee.business_id)) : due;
       if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
       // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.
       const outside = !who || who.trim().toLowerCase() === "outside", team = outside ? [] : await people(), person = outside ? undefined : whoActs({name:who},team);
@@ -6364,7 +6540,7 @@ export class Workforce {
           await this.verifyOwner(connection, { businessId: desktopOwner.businessId, userId: desktopOwner.ownerId });
         });
       };
-      return vercelDesktop({ ...desktopOwner, employeeId: admitted.id, sessionId: session.id,
+      return vercelDesktop({ ...desktopOwner, timeZone: await this.cafeZone(desktopOwner.businessId), employeeId: admitted.id, sessionId: session.id,
         authorizationVersion: admitted.authorization_version }, this.grantSecret, authorize, this.computerMeter(desktopOwner.businessId));
     } : undefined;
     const desktopTools: DesktopTools | undefined = desktop ? {
@@ -6377,6 +6553,7 @@ export class Workforce {
       owner: async (action, id) => (await desktop()).owner(action, id),
     } : undefined;
     return {
+      timeZone: () => this.cafeZone(admitted.business_id),
       ...(desktopTools ? { desktop: desktopTools } : {}),
       ...(history ? { ownerPhotos: async () => {
         const employee = await current(), photos = attachedPhotos((await history()).data).slice(-photoLimit);
@@ -6531,7 +6708,7 @@ export class Workforce {
         // A staff member gets the text in their staff chat; their reply comes back to this session.
         const staff = (await this.store.staffMembers(owner.businessId)).find(member => member.user_id.toLowerCase() === target);
         // A status inquiry in owner chat cannot authorize a duplicate open request.
-        const ownerPresent = binding.kind === "conversation";
+        const ownerPresent = binding.kind === "conversation", zone = await this.cafeZone(owner.businessId);
         const bodyDigest = this.digest(messageText(body));
         const unchanged = async (connection: Parameters<WorkforceStore["sinceLastMessage"]>[0], depth: number, reply: boolean): Promise<{ since: Date; why: string; note?: string } | undefined> => {
           const duplicate = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target, bodyDigest, replyTo);
@@ -6542,7 +6719,7 @@ export class Workforce {
           // a matched reply has independent evidence and can reach the originating session.
           const shared = reply ? undefined : await this.sharedWait(connection, owner, [sender.id, target]);
           if (shared && await this.store.messagesSince(connection, owner.businessId, sender.id, target, shared.since) > 0) {
-            const at = new Date(shared.since).toISOString();
+            const at = noteTime(shared.since, zone);
             return { since: new Date(shared.since), why: "", note: `Not sent: nothing has changed since ${at}. The team is waiting on ${shared.what}, and the requests are still open; you have already written to this colleague since then. The answer reaches whoever asked on its own, the app reminds the owner and staff without you, and you can write again once a person answers.` };
           }
           const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
@@ -6553,7 +6730,7 @@ export class Workforce {
         };
         const held = (name: string, h: { since: Date; why: string; note?: string }) => (console.info("colleague message held", { from: sender.id, to: target, since: h.since.toISOString(), shared: !!h.note }), {
           messageId: requestId.toLowerCase(), status: "held", employeeId: target,
-          note: h.note ?? `Not sent: nothing has changed since you wrote at ${h.since.toISOString()}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
+          note: h.note ?? `Not sent: nothing has changed since you wrote at ${noteTime(h.since, zone)}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
         if (staff) {
           if (sender.id !== generalManagerId(owner)) throw new ToolFailure("Staff are reached through the general manager. Message her instead.");
           // The pending check and staff text share the same critical section.

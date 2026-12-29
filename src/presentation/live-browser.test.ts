@@ -23,6 +23,8 @@ describe("café computer controls in the Computer panel", () => {
     // A computer that is still starting is checked again shortly, never shown as a lost connection (PR 163, F7).
     expect(nextCheck({ starting: true }, false, now)).toBe(startingCheck);
     expect(startingCheck).toBeLessThan(checkInEvery);
+    // So is one that is being signed in with the owner's login.
+    expect(nextCheck({ private: true, signingIn: true }, false, now)).toBe(startingCheck);
   });
 });
 
@@ -30,6 +32,7 @@ describe("Take control pressed on a request in chat", () => {
   it("waits while the café computer starts and takes control once it runs, so the request is never dropped", () => {
     expect(takeoverAction({ starting: true })).toBeUndefined();
     expect(takeoverAction({ starting: true, expired: true }, "https://fixture.test")).toBeUndefined();
+    expect(takeoverAction({ private: true, signingIn: true })).toBeUndefined();
     expect(takeoverAction({ private: false })).toEqual({ type: "take" });
     expect(takeoverAction({ expired: true }, "https://fixture.test")).toEqual({ type: "reopen", url: "https://fixture.test" });
     expect(takeoverAction({ expired: true, restart: "https://site.test/page" }, "https://fixture.test")).toEqual({ type: "reopen", url: "https://site.test/page" });

@@ -12,7 +12,7 @@ import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 // A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
 type Viewer = { url: string; token: string; scope: "watch" | "control"; expiresAt: number };
-export type View = { private?: boolean; locked?: boolean; expired?: boolean; starting?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
+export type View = { private?: boolean; locked?: boolean; expired?: boolean; starting?: boolean; signingIn?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
 type Item = ManagedConversation["history"]["items"][number];
 /** What the viewer needs of a conversation: its computer, and whether it is connected. */
 export type ComputerAccess = Pick<ManagedConversation, "desktop" | "connected"> & {
@@ -47,7 +47,8 @@ export const cardShows = 10 * 60_000;
 export function nextCheck(view: View, holding: boolean, now = Date.now()) {
   if (view.expired) return undefined;
   // A computer that is still starting is checked again shortly; it answers once it is ready.
-  if (view.starting) return startingCheck;
+  // So is one that is being signed in with the owner's login.
+  if (view.starting || view.signingIn) return startingCheck;
   const renew = view.viewer ? Math.max(5_000, view.viewer.expiresAt - now - 30_000) : undefined;
   return holding || view.locked ? Math.min(checkInEvery, renew ?? checkInEvery) : renew;
 }
@@ -90,7 +91,7 @@ export function SourceHelp({ managed, employee }: { managed: ManagedConversation
 /** What Take control on a request does once the panel knows the computer's state: start it again at the waiting
  * page when it is off, take control when it is running, and nothing yet while it starts or without a page to reopen. */
 export function takeoverAction(view: View, restart?: string): { type: "take" | "reopen"; url?: string } | undefined {
-  if (view.starting) return undefined;
+  if (view.starting || view.signingIn) return undefined;
   if (view.expired) return (view.restart ?? restart) ? { type: "reopen", url: view.restart ?? restart } : undefined;
   return { type: "take" };
 }
@@ -196,7 +197,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
       {src && !paused ? <iframe key={viewer.token} className="desktop-viewer" src={src} title="Café computer, live" allow="fullscreen" />
         : <div className="computer-empty" role="status">{paused ? <button type="button" className="btn" onClick={() => { shownSince.current = Date.now(); setPaused(false); }}>Show the screen</button>
           : error ? <button type="button" className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>
-          : view?.starting ? "Starting the café computer…" : view?.expired ? "The café computer is off. Taking over starts it again."
+          : view?.starting ? "Starting the café computer…" : view?.signingIn ? "Signing in with your login…" : view?.expired ? "The café computer is off. Taking over starts it again."
           : view?.locked ? "You're in control on another screen." : "Connecting to the café computer…"}</div>}
     </ComputerUse>
     {notes}
@@ -214,11 +215,11 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
     <ComputerUse className="max-w-none" url={url ?? (control ? "Private control" : employee + "'s computer")} steps={[]} activeIndex={-1}>
       {src ? <iframe key={viewer.token} className={"desktop-viewer" + (control ? " control" : "")} src={src}
         title={control ? "Café computer, you're in control" : "Café computer, live"} allow="fullscreen; clipboard-read; clipboard-write" />
-        : <div className="computer-empty" role="status">{error ? "Not connected." : view?.starting ? "Starting the café computer…" : view?.expired ? restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
+        : <div className="computer-empty" role="status">{error ? "Not connected." : view?.starting ? "Starting the café computer…" : view?.signingIn ? "Signing in with your login…" : view?.expired ? restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
           : "The café computer is off. Its sign-ins and files are kept." : view?.locked ? "Take control here to continue on this screen." : "Connecting to the café computer…"}</div>}
     </ComputerUse>
     {notes}
-    {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in. Only sign-ins carry over, so submit anything you typed first.</p>}
+    {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in. Only sign-ins carry over, so submit anything you typed first.{callId && " Giving it back leaves the request waiting for you, until you say you’re done."}</p>}
     <div className="btnrow">
       {error && <button className="btn" disabled={!!busy} onClick={() => {
         setError("");
@@ -236,13 +237,14 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
       {!lease && restart && <button className="btn primary" disabled={!!busy} onClick={() => void act("reopen", { url: restart })}>{label("reopen", "Take control")}</button>}
       {!lease && (viewer || view?.locked) && !view?.expired && <button className="btn primary" disabled={!!busy} onClick={() => void act("take")}>{label("take", "Take control")}</button>}
       {lease && <>
-        <button className="btn primary" disabled={!!busy} onClick={() => void act("release")}>{label("release", "Give control back to " + employee)}</button>
+        {callId && <button className="btn primary" disabled={!!busy} onClick={() => void act("release", { done: true })}>{label("release", "I’m done")}</button>}
+        <button className={"btn" + (callId ? "" : " primary")} disabled={!!busy} onClick={() => void act("release")}>{callId ? "Give control back to " + employee : label("release", "Give control back to " + employee)}</button>
         <button className="btn" disabled={!!busy} onClick={() => void act("stop")}>{label("stop", "Turn off computer")}</button>
       </>}
       {callId && !lease && <button className="btn primary" disabled={!!busy} onClick={() => void act(held ? "allow" : "done")}>{held ? label("allow", "Allow sending") : label("done", "I’m done")}</button>}
       {callId && !lease && <button className="btn" disabled={!!busy} onClick={() => void act("decline")}>{label("decline", "Decline")}</button>}
       {lease && <button className="btn" disabled={!!busy} onClick={() => {
-        if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");
+        if (confirm("Erase the café computer? Its sign-ins and saved files are deleted. Logins you saved stay in Connections.")) void act("forget");
       }}>Erase sign-ins</button>}
     </div>
   </div>;

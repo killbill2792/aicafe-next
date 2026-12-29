@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import { connect as dialDirect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 // The café computer (docs/cafe-computer-plan.md). Two accounts:
@@ -44,6 +45,9 @@ export const EMPLOYEE_DISPLAY = ":1", OWNER_DISPLAY = ":2";
 export const SCREEN = { width: 1280, height: 720 };
 const CHROME = "/usr/bin/google-chrome";
 const WRAPPER = "/usr/local/bin/aicafe-chrome";
+// Starts Chrome as `cafeowner` on the owner's screen, for a sign-in the worker types there (toSignIn).
+export const OWNER_WRAPPER = "/usr/local/bin/aicafe-owner-chrome";
+const OWNER_COOKIE = "/home/" + OWNER + "/.Xauthority";
 const POLICY = "/etc/opt/chrome/policies/managed/aicafe.json";
 const SUDOERS = "/etc/sudoers.d/aicafe";
 // Chrome machine policy. Extensions are refused in both Chromes. Developer tools are refused only in the owner's
@@ -55,6 +59,9 @@ const cafePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
 // also stops Chrome fetching tens of megabytes of its own models in the background.
 export const employeePolicy = { ...cafePolicy, TranslateEnabled: false };
 export const ownerPolicy = { ...cafePolicy, DeveloperToolsAvailability: 2 };
+// For the Chrome a login is typed in (toSignIn): it opens no connection of its own accord, such as looking up the address of
+// a link before anyone follows it, because the request routes do not see those.
+export const signInPolicy = { ...employeePolicy, NetworkPredictionOptions: 2, WebRtcIPHandling: "disable_non_proxied_udp" };
 // Copies one sign-in file ($1) over another ($2) for account $3. The destination is replaced only by a valid source,
 // in one rename, so a missing or half-made source never costs the sign-ins already there. Only a plain file at
 // exactly that path is read, and the destination folder is a real folder, so a link the employee planted in its
@@ -112,7 +119,254 @@ export function pngSize(bytes) {
   return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
 }
 
-// One-time, idempotent machine setup, as root. The wrapper starts Chrome as `cafe` for Playwright, keeping the
+// ---- Signing in with a login the owner typed on the card or saved (docs/cafe-computer-plan.md, section 4a) ----
+// It is typed on the owner's clean screen, in a new Chrome of `cafeowner`, while the employee's programs are paused and
+// its Chrome is closed. Only cookies go back. No answer, error or log holds what was typed.
+export const SIGN_IN_WAITS = { open: 20_000, form: 10_000, submit: 2_000, refused: 4_000, settled: 2_000, answer: 25_000 };
+const NAMES_USER = /user|e-?mail|log-?_?in|phone|mobile|account|member|identifier/i;
+const NAMES_CODE = /\b(otp|totp|2fa|mfa)\b|one.?time|passcode|verification|security.?code|auth\w*.?code|log.?in.?code|digit.?code/i;
+const ASKS_MORE = /challenge|checkpoint|verif|two.?factor|two.?step|2fa|mfa|\botp\b/i;
+const SIGN_IN_PAGE = /sign.?in|log.?in|logon|auth|account|session|sso/i;
+const SAYS_NO = /lock(ed|out)|suspend|disabled|deactivat|denied|forbidden|too many|try again|went wrong|expired|unavailable|maintenance|\berror\b|not (found|allowed|authori[sz]ed)|unable|couldn.?t|invalid|incorrect|failed/i;
+/** What a page says about itself, and whether it offers to sign out, which only someone signed in is offered. Runs in the page. */
+const readPage = () => ({
+  words: [document.title, ...[...document.querySelectorAll("h1, h2, [role=alert]")].map(el => el.textContent)].join(" "),
+  blank: !document.body?.innerText.trim(),
+  out: !!document.querySelector(["logout", "log-out", "log_out", "logoff", "signout", "sign-out", "sign_out", "signoff"].map(way => `a[href*="${way}" i], form[action*="${way}" i]`).join(", "))
+    || [...document.querySelectorAll("a, button, [role=menuitem]")].some(el => /^\s*(log|sign)[\s-]?(out|off)\s*$/i.test(el.textContent)),
+});
+// Checks that a person is there. An invisible one draws no frame that can be seen.
+const CHECKS_PEOPLE = /recaptcha|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs|funcaptcha/i;
+const HUMAN_CHECK = ["recaptcha/api2/bframe", "recaptcha/enterprise/bframe", "hcaptcha.com", "challenges.cloudflare.com", "arkoselabs", "funcaptcha"]
+  .map(part => 'iframe[src*="' + part + '"]:visible').join(", ");
+/** The usual ways a page writes the password, to tell the owner that it was sent and to keep it out of an answer. What may
+ * leave never depends on them: a page can write it in any way it likes. */
+const written = secret => [...new Set([secret, encodeURIComponent(secret), new URLSearchParams({ s: secret }).toString().slice(2),
+  JSON.stringify(secret).slice(1, -1), Buffer.from(secret).toString("base64").replace(/=+$/, "")])];
+/** The fields a person sees in the page itself. One inside a frame is not the page's, whoever the frame belongs to. */
+async function fieldsOf(page) {
+  const seen = [];
+  for (const handle of await page.locator("input:visible").elementHandles())
+    seen.push({ handle, ...await handle.evaluate(el => ({ type: el.type, auto: el.autocomplete ?? "", usable: !el.disabled && !el.readOnly,
+      hint: [el.name, el.id, el.placeholder, el.getAttribute("aria-label"), ...[...el.labels ?? []].map(label => label.textContent)].join(" ") })) });
+  return seen;
+}
+/** Where a login goes: one password field and the name before it, or the name alone when the password has its own step.
+ * A page with two password fields sets a new password, so nothing is typed there. */
+function loginForm(fields) {
+  const passwords = fields.filter(field => field.type === "password" && field.usable);
+  if (passwords.length > 1 || passwords[0]?.auto.includes("new-password")) return undefined;
+  const [password] = passwords;
+  const texts = (password ? fields.slice(0, fields.indexOf(password)) : fields)
+    .filter(field => ["text", "email", "tel"].includes(field.type) && field.usable && !field.auto.includes("one-time-code") && !NAMES_CODE.test(field.hint));
+  const names = texts.filter(field => /username|email/.test(field.auto) || field.type === "email" || NAMES_USER.test(field.hint));
+  if (password) return { password, user: names.at(-1) ?? (texts.length === 1 ? texts[0] : undefined) };
+  const user = names.find(field => field.auto.includes("username")) ?? (names.length === 1 ? names[0] : undefined);
+  return user && { user };
+}
+/** The one way out of the Chrome a login is typed in: a proxy on this computer that every connection of that Chrome goes
+ * through, whatever opens it, such as a page, a frame, a worker, a socket or an upload that is still running. `limit` cuts
+ * every connection to another place than `site` at once, and opens no new one for as long as `holds` says so. */
+export async function openGate(dial = (port, host) => dialDirect({ port, host })) {
+  const tunnels = new Map();
+  // Never to this computer itself, where the worker's own services answer.
+  let limited = () => true;
+  const may = place => !/^(localhost|127\.|0\.0\.0\.0|\[::)/i.test(place) && limited(place);
+  const track = (to, socket) => { tunnels.set(socket, to); socket.on("error", () => {}); socket.on("close", () => tunnels.delete(socket)); };
+  // A page without encryption, on its way to one that has it. No login is ever typed on one.
+  const server = createServer((req, res) => {
+    const to = URL.parse(req.url);
+    if (to?.protocol !== "http:" || !may(to.hostname + ":" + (to.port || 80))) return void req.socket.destroy();
+    track(to.hostname + ":" + (to.port || 80), req.socket);
+    const on = httpRequest({ createConnection: () => dial(Number(to.port || 80), to.hostname), method: req.method, path: to.pathname + to.search, headers: { ...req.headers, connection: "close" } },
+      answer => { res.writeHead(answer.statusCode, answer.headers); answer.pipe(res); });
+    on.on("error", () => req.socket.destroy());
+    req.pipe(on);
+  });
+  server.on("connect", (req, socket, head) => {
+    const to = URL.parse("https://" + req.url), port = Number(to?.port || 443), place = to?.hostname + ":" + port;
+    socket.on("error", () => {});
+    if (!to || !may(place)) return void socket.destroy();
+    const out = dial(port, to.hostname.replace(/^\[|\]$/g, ""));
+    track(place, socket);
+    out.on("error", () => socket.destroy());
+    out.on("close", () => socket.destroy());
+    socket.on("close", () => out.destroy());
+    out.once("connect", () => { if (socket.destroyed) return; socket.write("HTTP/1.1 200 Connection established\r\n\r\n"); if (head.length) out.write(head); out.pipe(socket); socket.pipe(out); });
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  return {
+    server: "http://127.0.0.1:" + server.address().port,
+    limit(site, holds) {
+      const at = new URL(site), own = at.hostname + ":" + (at.port || 443);
+      limited = place => place === own || !holds();
+      for (const [socket, place] of tunnels) if (!may(place)) socket.destroy();
+    },
+    close() { limited = () => false; for (const socket of tunnels.keys()) socket.destroy(); server.close(); },
+  };
+}
+/** Signs in at `url` with a login that belongs to `site`, and says only how it went:
+ * signed_in (the website itself showed it); refused (the page asks again); more (a code, a passkey, a check for people, or
+ * nothing that shows how it went); elsewhere (the login page is on
+ * another site, which `page` names, and nothing was typed); blocked (the page tried to send the login to another site,
+ * and could not); no_form; unreachable. */
+export async function signInto(context, { url, site, username, password }, waits = SIGN_IN_WAITS, gate = undefined) {
+  const forms = written(password), carries = text => !!text && forms.some(form => text.includes(form));
+  let astray = false, onward = false, checking = false, kept = false, pending = 0, sent = 0, answered = 0, broken = false;
+  // From when the password is typed, nothing leaves its site for another one, whatever it holds: what a page has hidden in a
+  // request can't be read, and even which address it asks for can spell it. `gate` holds that for every connection. The routes
+  // here hold it for each request too, and see what was tried. What the page already had from other sites, such as
+  // its scripts, is answered from here instead. It ends once the site itself has sent the browser on, because the next site's
+  // page never had the password.
+  let typed = false;
+  const had = new Map();
+  const holdsIt = () => typed && context.pages().some(open => !/^https?:$/.test(URL.parse(open.url())?.protocol ?? "") || open.frames().some(frame => URL.parse(frame.url())?.origin === site));
+  // A new window's first request has no frame yet.
+  const inFrame = request => { try { return !!request.frame().parentFrame(); } catch { return false; } };
+  await context.route("**/*", route => {
+    const request = route.request(), address = request.url(), plain = request.method() === "GET";
+    if (URL.parse(address)?.origin === site) return route.fallback();
+    const said = carries(address) || carries(request.postData());
+    if (!said && !holdsIt()) return route.fallback();
+    if (!said && plain && had.has(address)) return had.get(address).then(saved => saved ? route.fulfill(saved) : route.abort("aborted"));
+    if (said || !plain && request.isNavigationRequest()) astray = true;
+    else if (CHECKS_PEOPLE.test(address)) checking = true;
+    else if (request.isNavigationRequest() && !inFrame(request)) onward = true;
+    else if (!plain) kept = true;
+    // As if the page had changed its mind: it stays where it is, and shows no error page in its place.
+    return route.abort("aborted");
+  });
+  // A socket stays open, so one to another site is never opened: the login could follow on it.
+  await context.routeWebSocket("**/*", socket => URL.parse(socket.url())?.host === new URL(site).host ? socket.connectToServer() : socket.close());
+  // Two ways out that no route sees.
+  await context.addInitScript(() => { for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) delete window[name]; });
+  const page = context.pages()[0] ?? await context.newPage();
+  const now = () => URL.parse(page.url());
+  const atSite = () => now()?.origin === site;
+  // Counts what the page asks its site for: a form that was sent, and whether its answer has come.
+  const asks = new Set();
+  page.on("request", request => {
+    if (request.method() === "GET" && !(request.isNavigationRequest() && request.frame() === page.mainFrame())) return;
+    if (URL.parse(request.url())?.origin === site) { sent++; asks.add(request); pending = asks.size; }
+  });
+  const over = request => { if (asks.delete(request)) { pending = asks.size; answered = Date.now(); } };
+  page.on("response", response => {
+    const request = response.request(), other = request.method() === "GET" && !request.isNavigationRequest() && URL.parse(request.url())?.origin !== site;
+    // The body arrives unpacked, so the headers about its packing no longer fit.
+    if (!typed && other && response.ok()) had.set(request.url(), response.body().then(body => ({ status: response.status(), body,
+      headers: Object.fromEntries(Object.entries(response.headers()).filter(([name]) => !/^content-(encoding|length)$/i.test(name))) })).catch(() => undefined));
+  });
+  page.on("response", response => { if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) broken = response.status() >= 400; });
+  page.on("requestfinished", over);
+  page.on("requestfailed", over);
+  // A page that is changing answers later. Its error can hold what was typed, so it goes no further.
+  const read = async work => { try { return await work(); } catch { return undefined; } };
+  const until = async (wait, work) => {
+    for (const end = Date.now() + wait; ;) {
+      const found = await read(work);
+      if (found || Date.now() >= end) return found;
+      await delay(200);
+    }
+  };
+  // The answer names a page without its query, and never one that repeats the password.
+  const result = (outcome, at = now()) => {
+    let read = at?.pathname ?? "";
+    try { read = decodeURIComponent(read); } catch {}
+    return { outcome, ...(at?.protocol === "https:" && !carries(at.pathname) && !carries(read) ? { page: at.origin + at.pathname } : {}) };
+  };
+  // A field is typed into only while it belongs to the page itself, at the login's own site. The document a field is in
+  // never changes its site, and a field of a page that has gone takes nothing.
+  async function type(field, value) {
+    const frame = await field.handle.ownerFrame();
+    if (frame !== page.mainFrame() || URL.parse(frame.url())?.origin !== site
+      || !await field.handle.evaluate((el, own) => el.ownerDocument.defaultView === window && window.top === window && location.origin === own, site)) throw Error("site");
+    await field.handle.fill(value, { timeout: 5_000 });
+  }
+  // Enter first, as a person does. A page that only listens to its button gets one press of it.
+  async function submit(field) {
+    const before = sent;
+    await field.handle.press("Enter", { timeout: 5_000 }).catch(() => {});
+    if (await until(waits.submit, () => sent > before || astray || field.handle.isVisible().then(seen => !seen))) return;
+    const own = await field.handle.evaluateHandle(el => el.form?.querySelector('button[type="submit"], input[type="submit"]')
+      ?? [...el.form?.querySelectorAll("button:not([type])") ?? []].at(-1) ?? null);
+    const button = own.asElement() ?? await page.getByRole("button", { name: /^\s*(sign|log)\s?-?in\s*$|^\s*(continue|next|submit)\s*$/i }).first().elementHandle({ timeout: 500 }).catch(() => null);
+    await button?.click({ timeout: 2_000 }).catch(() => {});
+  }
+  if (!await read(() => page.goto(url, { waitUntil: "domcontentloaded", timeout: waits.open }).then(() => true))) return { outcome: "unreachable" };
+  let strangers = 0;
+  let form = await until(waits.form, async () => {
+    const found = loginForm(await fieldsOf(page));
+    if (!found) return undefined;
+    if (atSite()) return found;
+    // Another site's login page counts once it has stayed: a sign-in can pass through one on its way.
+    return ++strangers > 4 ? "elsewhere" : undefined;
+  });
+  if (form === "elsewhere") return result("elsewhere");
+  if (!form) return result("no_form");
+  // The name alone is asked for on many pages for other reasons, such as a newsletter.
+  const twoSteps = !form.password, first = now()?.pathname;
+  if (twoSteps && !SIGN_IN_PAGE.test(page.url() + " " + await read(() => page.title()))) return result("no_form");
+  try {
+    if (form.user) await type(form.user, username);
+    if (twoSteps) {
+      await submit(form.user);
+      form = await until(waits.form, async () => { const next = loginForm(await fieldsOf(page)); return next?.password && atSite() ? next : undefined; });
+      if (!form) return result(atSite() && await read(async () => loginForm(await fieldsOf(page))?.user) && now()?.pathname === first ? "refused" : "more");
+    }
+    typed = true;
+    gate?.limit(site, holdsIt);
+    await type(form.password, password);
+    answered = Date.now();
+  } catch { return result("no_form"); }
+  // Whether it was sent shows in what the page does next.
+  const asked = sent;
+  await read(() => submit(form.password));
+  const began = Date.now();
+  let calm;
+  while (Date.now() - began < waits.answer) {
+    await delay(250);
+    const fields = await read(() => fieldsOf(page));
+    if (!fields || pending || await read(() => page.evaluate(() => document.readyState)) !== "complete") { calm = undefined; continue; }
+    const again = fields.some(field => field.type === "password") || twoSteps && now()?.pathname === first && !!loginForm(fields)?.user;
+    const more = fields.some(field => field.auto.includes("one-time-code") || ["text", "tel", "number"].includes(field.type) && NAMES_CODE.test(field.hint))
+      || !again && ASKS_MORE.test(now()?.pathname ?? "") || !!await read(() => page.locator(HUMAN_CHECK).count());
+    // A page that failed says nothing about the login, so the owner looks at the screen.
+    const state = more ? "more" : again ? "refused" : broken || now()?.protocol !== "https:" ? "unclear" : "signed_in";
+    if (calm?.state !== state) calm = { state, since: Date.now() };
+    if (Date.now() - calm.since < (state === "refused" ? waits.refused : waits.settled) || Date.now() - answered < waits.settled) continue;
+    const end = ending(state), place = now();
+    return result(end === "signed_in" && !await shown(place) ? "more" : end, place);
+  }
+  return result(ending(calm?.state === "refused" ? "refused" : "unclear"));
+  // No password field is no proof: a page about a locked account has none either. The website shows that someone is signed in
+  // when it offers to sign out, or when its own sign-in page, opened again, no longer asks for a login.
+  async function shown(place) {
+    const own = await read(() => page.evaluate(readPage));
+    if (!own || SAYS_NO.test(place.pathname + " " + own.words)) return false;
+    if (own.out === true) return true;
+    broken = false;
+    if (!await read(() => page.goto(url, { waitUntil: "domcontentloaded", timeout: waits.open }).then(() => true))) return false;
+    let still;
+    for (const end = Date.now() + waits.form; Date.now() < end;) {
+      await delay(250);
+      const fields = await read(() => fieldsOf(page));
+      if (!fields || await read(() => page.evaluate(() => document.readyState)) !== "complete") { still = undefined; continue; }
+      const asks = fields.some(field => field.type === "password") || !!loginForm(fields)?.user && SIGN_IN_PAGE.test(page.url() + " " + await read(() => page.title()));
+      if (still?.asks !== asks) still = { asks, since: Date.now() };
+      if (Date.now() - still.since < waits.settled) continue;
+      const again = await read(() => page.evaluate(readPage));
+      return !asks && !broken && !onward && !!again && !again.blank && !SAYS_NO.test(now()?.pathname + " " + again.words);
+    }
+    return false;
+  }
+  // What was held back can be why a page stands still, so then it is no word on the login: the owner finishes on the screen.
+  function ending(state) {
+    if (["refused", "unclear"].includes(state) && (astray || kept && sent === asked)) return "blocked";
+    return state === "unclear" || onward || state === "refused" && checking ? "more" : state;
+  }
+}
+
+// One-time, idempotent machine setup, as root. The wrappers start Chrome as another account for Playwright, keeping the
 // control pipe (file descriptors 3 and 4) that sudo would otherwise close.
 export function setupScript(worker) {
   if (!/^[a-z_][a-z0-9_-]*$/.test(worker) || worker === CAFE) throw Error("worker");
@@ -126,6 +380,7 @@ export function setupScript(worker) {
     "install -d -o " + CAFE + " -g " + CAFE + " -m 700 " + PROFILE + " " + DOWNLOADS,
     "printf 'Defaults:" + worker + " closefrom_override\\n' > " + SUDOERS + ".new && chmod 440 " + SUDOERS + ".new && visudo -cqf " + SUDOERS + ".new && mv " + SUDOERS + ".new " + SUDOERS,
     "printf '#!/bin/sh\\nexec sudo -n -C 5 -u " + CAFE + " -H -- env DISPLAY=" + EMPLOYEE_DISPLAY + " XAUTHORITY=/home/" + CAFE + "/.Xauthority " + CHROME + " \"$@\"\\n' > " + WRAPPER + " && chmod 755 " + WRAPPER,
+    "printf '#!/bin/sh\\nexec sudo -n -C 5 -u " + OWNER + " -H -- env DISPLAY=" + OWNER_DISPLAY + " XAUTHORITY=" + OWNER_COOKIE + " " + CHROME + " \"$@\"\\n' > " + OWNER_WRAPPER + " && chmod 755 " + OWNER_WRAPPER,
     "install -d -m 755 " + POLICY.slice(0, POLICY.lastIndexOf("/")),
   ].join("\n");
 }
@@ -137,7 +392,7 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
   const sudo = (args, input) => run("sudo", ["-n", ...args], input === undefined ? {} : { input });
   const cookieDir = state + "/x";
   const cookie = display => cookieDir + "/" + (display === OWNER_DISPLAY ? "owner" : "employee");
-  const ownerCookie = "/home/" + OWNER + "/.Xauthority";
+  const ownerCookie = OWNER_COOKIE;
   const quiet = fn => { try { fn(); } catch {} };
   async function waitFor(check, what, tries = 50) {
     for (let i = 0; i < tries; i++) { if (check()) return; await delay(100); }
@@ -247,6 +502,21 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
     carry(OWNER_PROFILE + "/Default/Cookies", PROFILE + "/Default/Cookies", CAFE);
     sudo(["rm", "-rf", "--", OWNER_PROFILE]);
   }
+  // The employee's Chrome ends, its programs pause, and a new screen and a new profile are made for `cafeowner`.
+  async function cleanScreen(rules) {
+    await endChrome();
+    pause();
+    // An owner profile left by a give-back that failed part-way still holds the owner's sign-in: it comes home
+    // before a new one is made.
+    await bringHome();
+    ownerPage = undefined;
+    policy(rules);
+    await display(OWNER_DISPLAY);
+    sudo(["install", "-o", OWNER, "-g", OWNER, "-m", "600", cookie(OWNER_DISPLAY), ownerCookie]);
+    // A new profile with only the café's sign-in cookies (bringHome above removed any earlier one).
+    sudo(["install", "-d", "-o", OWNER, "-g", OWNER, "-m", "700", OWNER_PROFILE, OWNER_PROFILE + "/Default"]);
+    carry(PROFILE + "/Default/Cookies", OWNER_PROFILE + "/Default/Cookies", OWNER);
+  }
   function relayOn(name) {
     relayDown();
     run(relay, ["up", "-d", "--display", name, "--bind", "0.0.0.0", "--public", publicUrl, "--audio-output", "off", "--mic", "off", "--json"],
@@ -294,26 +564,21 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
         return DOWNLOADED + "/" + files.read(kept);
       } finally { quiet(() => run("rm", ["-f", kept])); }
     },
-    // The owner's clean screen (plan section 4).
+    // The owner's clean screen (plan section 4), where the owner signs in themselves.
     async toOwner(url) {
-      await endChrome();
-      pause();
-      // An owner profile left by a give-back that failed part-way still holds the owner's sign-in: it comes home
-      // before a new one is made.
-      await bringHome();
-      ownerPage = undefined;
-      policy(ownerPolicy);
-      await display(OWNER_DISPLAY);
-      sudo(["install", "-o", OWNER, "-g", OWNER, "-m", "600", cookie(OWNER_DISPLAY), ownerCookie]);
-      // A new profile with only the café's sign-in cookies (bringHome above removed any earlier one).
-      sudo(["install", "-d", "-o", OWNER, "-g", OWNER, "-m", "700", OWNER_PROFILE, OWNER_PROFILE + "/Default"]);
-      carry(PROFILE + "/Default/Cookies", OWNER_PROFILE + "/Default/Cookies", OWNER);
+      await cleanScreen(ownerPolicy);
       // Not automated: no control pipe or debugging port, so nothing can attach to the browser the owner types in.
       start("sudo", ["-n", "-u", OWNER, "-H", "--", "env", "DISPLAY=" + OWNER_DISPLAY, "XAUTHORITY=" + ownerCookie, CHROME,
         "--user-data-dir=" + OWNER_PROFILE, "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--hide-crash-restore-bubble",
         "--window-position=0,0", "--window-size=" + SCREEN.width + "," + SCREEN.height, url ?? "about:blank"]);
       await waitFor(() => alive("/opt/google/chrome/", OWNER), "chrome");
       return relayOn(OWNER_DISPLAY);
+    },
+    // The same clean screen for a login typed on the card or saved: the worker types it, so this Chrome has a control pipe.
+    // Only the worker holds that pipe, and the relay keeps showing the employee's paused screen, never this one.
+    async toSignIn(proxy) {
+      await cleanScreen(signInPolicy);
+      return launch(OWNER_WRAPPER, OWNER_PROFILE, undefined, proxy);
     },
     // Back to the employee: every step is repeatable, and the employee stays paused until all have succeeded.
     async toEmployee() {
@@ -400,7 +665,7 @@ export const DOWNLOAD_WAIT = 8_000;
 // One process owns the café computer. All callers (different Vercel functions and conversations) cross this
 // queue before touching it. `machine` provides the screens and Chrome; `connect({base, token})` returns the
 // relay's {grants, screen} for whichever screen it serves.
-export async function desktopController(machine, connect, { checkInWait = OWNER_CHECK_IN, now = Date.now } = {}) {
+export async function desktopController(machine, connect, { checkInWait = OWNER_CHECK_IN, now = Date.now, signInWaits = SIGN_IN_WAITS } = {}) {
   let relay = connect(machine.relay);
   let context, page;
   // seen: when the tab holding the lease last checked in (take, reclaim or view with that lease).
@@ -409,6 +674,8 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
   // part-way, the employee stays locked out and the owner's next take or give-back retries it.
   let phase = "employee";
   let stopped = false;
+  // A login is being typed on the owner's clean screen. Asked meanwhile, the computer says so without waiting its turn.
+  let signingIn = false;
   // The address the employee had when the owner took control; give-back reopens it (origin and path only).
   let handback;
   // Sends the page attempted. Reported to the employee once; shown to the owner until they allow or it is sent.
@@ -539,13 +806,15 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
   }
   // Give-back: the owner's input ends first, then their screen and browser are destroyed and the employee's programs
   // resume. Until every step has succeeded the employee stays locked out; giving back again retries.
-  async function giveBack(session) {
+  async function giveBack(session, page) {
     phase = "broken";
     await endControl().catch(() => {});
     const back = await machine.toEmployee();
     relay = connect(back);
     // The owner's last page, if their browser recorded one; otherwise the page the owner took control at.
-    const last = back.url && URL.parse(back.url);
+    // After a sign-in the worker made, it knows the page itself.
+    const last = page ? undefined : back.url && URL.parse(back.url);
+    if (page) handback = page;
     if (last && allowed(last.href)) handback = last.origin + last.pathname;
     watchers = [];
     controlGrant = undefined;
@@ -578,6 +847,33 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
       await machine.stop().catch(() => {});
     }
     return { stopped: true };
+  }
+  // Types the owner's login on their clean screen and gives the computer back at once, however it went. What went wrong
+  // inside is dropped here, because a browser's own error can repeat what was typed.
+  async function signIn(action, session) {
+    const url = URL.parse(action.url), site = URL.parse(action.site ?? action.url);
+    if ([url, site].some(at => at?.protocol !== "https:" || !allowed(at.href)) || !action.username || !action.password) throw Error("denied");
+    const from = URL.parse(address() ?? "");
+    handback = from ? from.origin + from.pathname : url.origin + url.pathname;
+    lease = randomUUID();
+    lastRelease = undefined;
+    seen = now();
+    phase = "broken";
+    signingIn = true;
+    let done = { outcome: "unreachable" }, gate;
+    try {
+      await closeEmployee();
+      gate = await openGate();
+      const clean = await machine.toSignIn(gate.server);
+      try { done = await signInto(clean, { url: url.href, site: site.origin, username: action.username, password: action.password }, signInWaits, gate); }
+      catch {} finally { await clean.close().catch(() => {}); }
+    } catch {}
+    gate?.close();
+    seen = now();
+    // The employee goes on where the sign-in ended, or is still at the page it was on.
+    try { await giveBack(session, ["signed_in", "more"].includes(done.outcome) && done.page || handback); }
+    finally { signingIn = false; }
+    return { signIn: done.outcome, ...(done.outcome === "elsewhere" && done.page ? { site: new URL(done.page).origin } : {}) };
   }
   async function perform(actor, action, session) {
     // Turning off is answered the same way when it is asked again (a response lost to a time-out), so the
@@ -614,6 +910,12 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
       // The tab's grace period starts once it has the lease: the switch can take most of a minute.
       seen = now();
       return { lease, viewer };
+    }
+    if (owner && action.type === "signin") {
+      // The owner's own control comes first. A saved login does not interrupt another conversation's work.
+      if (lease) throw Error("private");
+      if (action.saved && holder && holder.session !== session && Date.now() - holder.at < 300_000) throw Error("busy");
+      return signIn(action, session);
     }
     if (owner && action.type === "view") {
       const pending = waiting.map(what => what.split(" ").at(-1));
@@ -698,7 +1000,11 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     return result;
   }
   setInterval(() => void enqueue(lapse), Math.min(5_000, checkInWait)).unref?.();
-  const control = async (actor, action, session) => (await workspace(actor, action)) ?? enqueue(() => perform(actor, action, session));
+  const control = async (actor, action, session) => {
+    if (signingIn && actor === "agent") throw Error("private");
+    if (signingIn && action.type === "view") return { running: true, private: true, signingIn: true };
+    return (await workspace(actor, action)) ?? enqueue(() => perform(actor, action, session));
+  };
   // The computer is ending, at its idle deadline or turned off by Vercel: the same turn-off as when it is asked for.
   return Object.assign(control, { turnOff: () => enqueue(turnOff) });
 }

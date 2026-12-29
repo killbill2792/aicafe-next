@@ -1,3 +1,4 @@
+import { inCafeTime } from "./cafe-clock";
 import { createHash } from "node:crypto";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import type { CafeKnowledge } from "../business/workforce-store";
@@ -80,13 +81,13 @@ export function foundIn(amount: number, items: readonly AgentSessionItem[], read
 }
 
 /** `kinds` are every way a café can sell an item, in words. */
-export type CafeRecords = { cafe: string; kinds: readonly string[]; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string> };
+export type CafeRecords = { cafe: string; kinds: readonly string[]; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string>; zone?: string };
 /** `kinds` are the ways of selling the idea is about, so an idea for sweet snacks is never counted with one for savory snacks. */
 export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; atMost: boolean; reached: number; target: string; amount: number; how: string; byOwner: boolean; found: string[] };
 
 /** Results a café's own plans reached or missed, in general words. Only a plan the owner accepted, that was carried out and
  * then measured, counts, and only while that finding stands. */
-export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: CafeRecords, find: (finding: CafeKnowledge, about: readonly string[]) => string[]): CafeResult[] {
+export function cafeResults({ cafe, kinds: allKinds, records, menu, names, zone }: CafeRecords, find: (finding: CafeKnowledge, about: readonly string[]) => string[]): CafeResult[] {
   const decisions = new Map(records.map(row => [row.id, row]));
   return records.flatMap(finding => {
     const { outcome, measurement } = finding.evidence ?? {}, decision = outcome && decisions.get(outcome.decision.id), review = decision?.evidence?.review;
@@ -97,7 +98,7 @@ export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: Caf
     const general = (text: string) => inGeneralWords(text, menu, names);
     const text = general(decision.lesson), kinds = allKinds.filter(kind => text.toLowerCase().includes(kind)).sort();
     return [{ id: decision.id, cafe, kinds, playbook: decision.evidence.basis.find(ref => decisions.get(ref.id)?.kind === "playbook")?.id,
-      text, at: new Date(finding.recorded_at).toISOString(), met: outcome.result === "met", amount: measurement.amount,
+      text, at: inCafeTime(new Date(finding.recorded_at).toISOString(), zone), met: outcome.result === "met", amount: measurement.amount,
       metric: general(review.metric), atMost: review.direction === "at_most", how: general(measurement.method), byOwner: measurement.limitations !== employeeMeasured, reached: review.target ? Math.round(measurement.amount / review.target * 100) : 0,
       target: general(`${review.metric}: ${review.direction === "at_most" ? "at most" : "at least"} ${review.target} ${review.unit}`), found: find(finding, about) }];
   });
@@ -111,7 +112,7 @@ const sameKinds = (a: CafeResult, b: CafeResult) => !a.kinds.length || !b.kinds.
  * from its opposite, so none of them counts until that person says so. Cafés are numbered, never named. */
 export function universalLessons(results: readonly CafeResult[], meanings: readonly (readonly number[])[], shared: ReadonlySet<string>): UniversalLesson[] {
   const groups: { meaning: readonly number[]; results: CafeResult[] }[] = [], cafes = [...new Set(results.map(result => result.cafe))];
-  results.map((result, i) => ({ result, meaning: meanings[i] })).sort((a, b) => a.result.at.localeCompare(b.result.at)).forEach(({ result, meaning }) => {
+  results.map((result, i) => ({ result, meaning: meanings[i] })).sort((a, b) => Date.parse(a.result.at) - Date.parse(b.result.at)).forEach(({ result, meaning }) => {
     const own = groups.find(group => result.playbook && group.results.some(other => other.cafe === result.cafe && other.playbook === result.playbook));
     const [closest] = groups.filter(group => group.results.every(other => sameKinds(other, result)))
       .map(group => ({ group, score: alike(group.meaning, meaning) })).filter(({ score }) => score >= readsAlike).sort((a, b) => b.score - a.score);

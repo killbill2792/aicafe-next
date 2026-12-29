@@ -377,3 +377,55 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** The owner approves what they see, so the card is drawn from the saved request itself, and the same saved request is what is carried out. A new service brings its connection and its entry in the list. If it seems to need a card, a form, a receipt or a function of its own, the shared one is missing something, and that is what to change.
 
 **The repair.** One request, one card and one function after the yes, in `src/application/owner-actions.ts`, `ActionCard` and `decideAction`. The three copies are deleted. Facebook was the first service added this way. The tests go through every detail of every action and look for it on the card, and through actions the app has never heard of.
+
+### 2026-12-29 · Read the maker's own documentation before copying its pattern
+
+**What went wrong.** The owner asked for sign-ins like Grok Bot's. The computer's plan described them from guides by others and said that a person always types the password on the computer. Grok's own documentation has a form on a card and a vault, which is what the owner meant, and what they were told the app already had.
+
+**Why.** The plan noted that no official page had been found, and nobody looked again before it was used as the answer to "do we follow the same pattern?".
+
+**The rule.** A pattern the owner names is compared with its maker's own pages, on the day it is compared, one part at a time: what we have, what is missing. A plan written from other sources says so and is checked again before anyone relies on it.
+
+**The repair.** The plan's section on Grok Bot is rewritten from the official pages, and section 4a adds the form and the vault.
+
+### 2026-12-29 · Leaving a request is not an answer to it
+
+**What went wrong.** Giving the café computer back, turning it off or erasing it answered the employee's waiting request, also when the owner had only looked. The card was gone, and the employee had to notice and ask again.
+
+**Why.** The end of private control and the end of the request were one step, from the time when taking control was the only thing an owner could do with one.
+
+**The rule.** A request ends with what the owner said about it, or with the thing it asked for having happened. Every other step leaves it open.
+
+**The repair.** Only signed in, done, allowed and declined answer the request. The panel has a button for "done" beside the one that gives control back.
+
+### 2026-12-29 · A promise about where something goes is kept by the destination, not by recognising it
+
+**What went wrong.** The card says that the password goes only to the website it names. The browser kept that by looking for the password in each request, in the five ways a page usually writes it. A page that wrote it any other way, such as JSON inside base64 or in hex, could send it anywhere. Codex found it before release. It also found that saving a login while the website still wanted a code was recorded as signed in, and that any page without a password field, such as one about a locked account, counted as signed in.
+
+**Why.** Each new way of writing it had been added as one more case, and the tests tried the ways that were in the list. The saved outcome was written as a fixed word in the statement that saves, not taken from what had happened.
+
+**The rule.** A limit on where something may go is checked against where it goes. If a check has to understand the content to be right, somebody can write content that it does not understand. And it is checked in the one place that everything passes: the next review found a connection opened before the password was typed, which a check on each new request never sees. A record says what was seen, passed in by the code that saw it, and success is something that was seen, never that nothing went wrong.
+
+**The repair.** From when the password is typed, nothing leaves the website for another address until the website itself has sent the browser on. That Chrome has one way out, `openGate`, which cuts every connection to anywhere else. The tests hide the password in ways no list has. A saved login keeps how its sign-in went. Signed in needs the website to offer to sign out, or its sign-in page to stop asking; without either the owner looks.
+
+### 2026-12-29 · One sign-in is one card, whoever asks
+
+**What went wrong.** Two employees who needed the same website, or one employee in two chats, gave the owner two cards for one sign-in, and signing in on one left the other asking. An employee who asked twice in one breath got two cards in one chat. With the login form open on one device and the screen on another, both ways were offered at once, and with the computer open beside the chat the card and the panel had the same buttons. The owner asked for this before release.
+
+**Why.** Each card was checked by itself. Questions already had a rule for several people asking the same thing, and it was not carried over to the computer, which the whole team shares.
+
+**The rule.** What the owner does once is asked once. Before a new kind of request is ready, look at two of them at the same time: two employees, two chats, two devices, twice in one turn. A card offers one way at a time, and the place where it is being done has the buttons.
+
+**The repair.** Home and Work show one card for a website and say who else asked, and one answer goes to all of them. A chat shows one computer request at a time. The card follows the owner to the screen and has no buttons while the panel has them. The form uses the same two buttons as every other decision.
+
+### 2026-12-29 · The café's time for the café, the device's for the person holding it
+
+**What went wrong.** On December 27 at 7:28 PM, Maya took it for December 28, noticed, and eight minutes later still saved a note about "the owner's Dec 28 request". Other evenings, Alex, Leo and Maya saved notes with the next day's date. On screens, some times followed the café and others followed the phone or computer in the owner's hand.
+
+**Why.** OpenAI gives its models the date in UTC, which in California is already the next day from 4 PM in winter and 5 PM in summer. The app put a UTC time at the top of each session as well, sent the owner's messages with no time at all, and wrote its notes, questions and knowledge in UTC. Each place that needed a date had its own few lines for it. Five of them were helpers, about forty more formatted a date where they stood, and when the time zone was missing some fell back to UTC and some to California. Correcting the top of a session would not have been enough: Maya's was from that day and right, and by the evening it was nineteen hours old.
+
+The first repair then put every screen on café time. Before release the owner pointed out that some times belong to the device: a greeting, or when they last had a chat, is about the person reading.
+
+**The rule.** Everything an employee is told, and everything that happens at the café, is on the café's clock. What is about the person reading is on their device's. Only `src/application/cafe-clock.ts` works out either, and each screen says which one it means. What is saved stays an exact moment. Whatever goes to an employee says what time it is at the café when it is sent.
+
+**The repair.** The helpers are one file, which grew out of the one Toast's business day already used, and the copies are gone. A session starts with the café's date, time and time zone. Each message and each answer carries them too, as a last part that `managed-agents.ts` adds and takes out again wherever saved items are read, so no screen, title, search or copied text meets it. A screen uses `cafeWords` or `deviceWords`, and a café time names its zone when the device's clock shows another time. A message sent again carries the time of the first attempt, because OpenAI takes a retry only when it is the same to the letter. Tool results give the café's own records in café time, each still the same exact moment, and leave what Toast sent as it is. The tests stand at 7:28 PM in California, on both days the clocks change, and in three other zones, and one of them fails when a date is formatted anywhere else or a screen does not say whose time it shows.

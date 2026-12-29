@@ -23,6 +23,7 @@ function fixture() {
     pendingStaff: async () => [{ id: "older", employee_session_id: "first" }, { id: "newer", employee_session_id: "second" }],
     addStaffMessage: vi.fn(async () => true), reserveColleagueMessage: vi.fn(async () => true),
     reserveRequest: vi.fn(async () => true),
+    admitInput: async () => new Date(), cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }),
     peopleWaits: async () => ({ staff: [{ at: Date.now(), staffUserId: staff.id }], questions: [] }),
   };
   const result = vi.fn();
@@ -49,6 +50,19 @@ function fixture() {
   };
   return { workforce, session, store, routines, agents, timer, result };
 }
+
+it("reads a café's time zone once for many messages, and again after a while", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { workforce, store } = fixture(), read = vi.spyOn(store, "cafeProfile");
+  for (let i = 0; i < 20; i++) expect(await workforce.cafeZone(owner.businessId)).toBe("America/Los_Angeles");
+  expect(read).toHaveBeenCalledTimes(1);
+  read.mockResolvedValueOnce({ name: "Café", timezone: "Asia/Aden", currency: "USD" });
+  expect(await workforce.cafeZone("another café")).toBe("Asia/Aden");
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  await workforce.cafeZone(owner.businessId);
+  expect(read).toHaveBeenCalledTimes(3);
+});
 
 it("keeps intentional pauses and budget limits untouched when a standing target fails", async () => {
   const { workforce, session, routines, agents } = fixture();
@@ -106,7 +120,6 @@ it("keeps one standing work session per café day and closes it on the first che
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T20:00:00Z") });
   onTestFinished(() => { vi.useRealTimers(); });
   const { workforce, session, store, agents } = fixture();
-  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
   Object.assign(agents, { turns: async function* () { yield { status: "completed" }; } });
   const renewed = vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession")
     .mockRejectedValue(new Error("renewed"));
@@ -125,8 +138,7 @@ it("moves standing work that already ran today to a successor when the owner swi
   onTestFinished(() => { vi.useRealTimers(); });
   const { workforce, session, store, agents } = fixture();
   const switched: { card_id: string; active: boolean; title: null; instructions: null; changed_at: string }[] = [];
-  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }),
-    responsibilitySwitches: async () => switched });
+  Object.assign(store, { responsibilitySwitches: async () => switched });
   Object.assign(agents, { turns: async function* () { yield { status: "completed" }; } });
   const renewed = vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession")
     .mockRejectedValue(new Error("renewed"));
@@ -151,7 +163,6 @@ it("moves standing work still on OpenAI's retired hosted computer to an environm
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T20:00:00Z") });
   onTestFinished(() => { vi.useRealTimers(); });
   const { workforce, session, store, agents } = fixture();
-  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
   Object.assign(agents, { turns: async function* () { yield { status: "completed" }; },
     hasCurrentEnvironment: (s: { environment?: { type: string } }) => s.environment?.type === "none" });
   const renewed = vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession")
@@ -172,7 +183,6 @@ it("moves standing work still on OpenAI's retired hosted computer to an environm
 
 it("fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails", async () => {
   const { workforce, session, store, agents, routines } = fixture();
-  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
   Object.assign(agents, { turns: async function* () { yield { status: "completed" }; }, hasCurrentEnvironment: () => true });
   routines.push({ ...routines[0], id: "owner-paused", status: "paused", metadata: { aicafe_managed_routine: "true" } });
   const order: string[] = [];
@@ -230,7 +240,7 @@ it("leaves a check a colleague already does then to them, even in other words, a
   const listed=[theirs("daily",{type:"periodic"}),theirs("stopped",{status:"paused"}),theirs("next-week",{run_at:schedule.run_at+7*86_400}),theirs("evening",{run_at:schedule.run_at+8*3600}),theirs("hours")];
   const repeats=vi.fn(async()=>({at:[0],usage:undefined}));
   const spendLeft=vi.fn(async()=>1);
-  Object.assign(store,{employees:async()=>[employee,peer],cafeKnowledge:async()=>[],cafeProfile:async()=>({timezone:"America/Los_Angeles"}),
+  Object.assign(store,{employees:async()=>[employee,peer],cafeKnowledge:async()=>[],
     spendLeft,recordSpend:async()=>({left:1}),forgetMeter:async()=>{}});
   Object.assign(agents,{repeats,routines:async function*(session:string){ if(session===peer.work_session_id)yield* listed; else yield* routines; }});
   await timer("scheduled_work","Find out when we open over the holidays");

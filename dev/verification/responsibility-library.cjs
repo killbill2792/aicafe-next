@@ -34,7 +34,7 @@ assert.deepEqual = (actual, expected, message) => assert(JSON.stringify(actual) 
       const native = app.agents.api.sessions.get(session);
       assert.ok(native?.instructions, "session instructions recorded");
       // A note's load time is the only part that changes from one session to the next.
-      return native.instructions.replace(/Loaded \d{4}-\d\d-\d\dT[\d:.]+Z/g, "Loaded <time>");
+      return native.instructions.replace(/Loaded [^()]+ \([^)]+\)/g, "Loaded <time>");
     };
     const same = (actual, expected, message) => {
       if (actual === expected) return;
@@ -83,7 +83,7 @@ assert.deepEqual = (actual, expected, message) => assert(JSON.stringify(actual) 
     console.log("All cards on at once: each employee carried only its own; all off: every prompt byte-identical to before");
     // Standing work that already ran today moves to a successor that carries the change, both ways.
     const standing = async name => (await call("/api/workforce")).employees.find(e => e.name === name).conversationId;
-    const normalized = text => text.replace(/Loaded \d{4}-\d\d-\d\dT[\d:.]+Z/g, "Loaded <time>");
+    const normalized = text => text.replace(/Loaded [^()]+ \([^)]+\)/g, "Loaded <time>");
     const before = await standing("Olivia");
     assert.ok(app.agents.api.sessions.get(before).turns.some(t => t.status === "completed"), "Olivia's standing work has already run today");
     const card = libraryIds.get("Olivia")[0];
