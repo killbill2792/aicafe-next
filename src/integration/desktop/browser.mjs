@@ -126,6 +126,14 @@ const NAMES_USER = /user|e-?mail|log-?_?in|phone|mobile|account|member|identifie
 const NAMES_CODE = /\b(otp|totp|2fa|mfa)\b|one.?time|passcode|verification|security.?code|auth\w*.?code|log.?in.?code|digit.?code/i;
 const ASKS_MORE = /challenge|checkpoint|verif|two.?factor|two.?step|2fa|mfa|\botp\b/i;
 const SIGN_IN_PAGE = /sign.?in|log.?in|logon|auth|account|session|sso/i;
+const SAYS_NO = /lock(ed|out)|suspend|disabled|deactivat|denied|forbidden|too many|try again|went wrong|expired|unavailable|maintenance|\berror\b|not (found|allowed|authori[sz]ed)|unable|couldn.?t|invalid|incorrect|failed/i;
+/** What a page says about itself, and whether it offers to sign out, which only someone signed in is offered. Runs in the page. */
+const readPage = () => ({
+  words: [document.title, ...[...document.querySelectorAll("h1, h2, [role=alert]")].map(el => el.textContent)].join(" "),
+  blank: !document.body?.innerText.trim(),
+  out: !!document.querySelector(["logout", "log-out", "log_out", "logoff", "signout", "sign-out", "sign_out", "signoff"].map(way => `a[href*="${way}" i], form[action*="${way}" i]`).join(", "))
+    || [...document.querySelectorAll("a, button, [role=menuitem]")].some(el => /^\s*(log|sign)[\s-]?(out|off)\s*$/i.test(el.textContent)),
+});
 // Checks that a person is there. An invisible one draws no frame that can be seen.
 const CHECKS_PEOPLE = /recaptcha|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs|funcaptcha/i;
 const HUMAN_CHECK = ["recaptcha/api2/bframe", "recaptcha/enterprise/bframe", "hcaptcha.com", "challenges.cloudflare.com", "arkoselabs", "funcaptcha"]
@@ -156,17 +164,19 @@ function loginForm(fields) {
   return user && { user };
 }
 /** Signs in at `url` with a login that belongs to `site`, and says only how it went:
- * signed_in; refused (the page asks again); more (a code, a passkey or a check for people); elsewhere (the login page is on
+ * signed_in (the website itself showed it); refused (the page asks again); more (a code, a passkey, a check for people, or
+ * nothing that shows how it went); elsewhere (the login page is on
  * another site, which `page` names, and nothing was typed); blocked (the page tried to send the login to another site,
  * and could not); no_form; unreachable. */
 export async function signInto(context, { url, site, username, password }, waits = SIGN_IN_WAITS) {
   const forms = written(password), carries = text => !!text && forms.some(form => text.includes(form));
   let astray = false, onward = false, checking = false, kept = false, pending = 0, sent = 0, answered = 0, broken = false;
   // From when the password is typed, nothing leaves its site for another one, whatever it holds: what a page has hidden in a
-  // request can't be read. The one exception is an address the page had already asked for, which can say nothing new. It ends
-  // once the site itself has sent the browser on, because the next site's page never had the password.
+  // request can't be read, and even which address it asks for can spell it. What the page already had from other sites, such as
+  // its scripts, is answered from here instead. It ends once the site itself has sent the browser on, because the next site's
+  // page never had the password.
   let typed = false;
-  const before = new Set();
+  const had = new Map();
   const holdsIt = () => typed && context.pages().some(open => !/^https?:$/.test(URL.parse(open.url())?.protocol ?? "") || open.frames().some(frame => URL.parse(frame.url())?.origin === site));
   // A new window's first request has no frame yet.
   const inFrame = request => { try { return !!request.frame().parentFrame(); } catch { return false; } };
@@ -174,8 +184,8 @@ export async function signInto(context, { url, site, username, password }, waits
     const request = route.request(), address = request.url(), plain = request.method() === "GET";
     if (URL.parse(address)?.origin === site) return route.fallback();
     const said = carries(address) || carries(request.postData());
-    if (!said && !holdsIt()) { if (plain && !typed) before.add(address); return route.fallback(); }
-    if (!said && plain && before.has(address)) return route.fallback();
+    if (!said && !holdsIt()) return route.fallback();
+    if (!said && plain && had.has(address)) return had.get(address).then(saved => saved ? route.fulfill(saved) : route.abort("aborted"));
     if (said || !plain && request.isNavigationRequest()) astray = true;
     else if (CHECKS_PEOPLE.test(address)) checking = true;
     else if (request.isNavigationRequest() && !inFrame(request)) onward = true;
@@ -196,6 +206,12 @@ export async function signInto(context, { url, site, username, password }, waits
     if (URL.parse(request.url())?.origin === site) { sent++; asks.add(request); pending = asks.size; }
   });
   const over = request => { if (asks.delete(request)) { pending = asks.size; answered = Date.now(); } };
+  page.on("response", response => {
+    const request = response.request(), other = request.method() === "GET" && !request.isNavigationRequest() && URL.parse(request.url())?.origin !== site;
+    // The body arrives unpacked, so the headers about its packing no longer fit.
+    if (!typed && other && response.ok()) had.set(request.url(), response.body().then(body => ({ status: response.status(), body,
+      headers: Object.fromEntries(Object.entries(response.headers()).filter(([name]) => !/^content-(encoding|length)$/i.test(name))) })).catch(() => undefined));
+  });
   page.on("response", response => { if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) broken = response.status() >= 400; });
   page.on("requestfinished", over);
   page.on("requestfailed", over);
@@ -209,8 +225,7 @@ export async function signInto(context, { url, site, username, password }, waits
     }
   };
   // The answer names a page without its query, and never one that repeats the password.
-  const result = outcome => {
-    const at = now();
+  const result = (outcome, at = now()) => {
     let read = at?.pathname ?? "";
     try { read = decodeURIComponent(read); } catch {}
     return { outcome, ...(at?.protocol === "https:" && !carries(at.pathname) && !carries(read) ? { page: at.origin + at.pathname } : {}) };
@@ -274,9 +289,31 @@ export async function signInto(context, { url, site, username, password }, waits
     const state = more ? "more" : again ? "refused" : broken || now()?.protocol !== "https:" ? "unclear" : "signed_in";
     if (calm?.state !== state) calm = { state, since: Date.now() };
     if (Date.now() - calm.since < (state === "refused" ? waits.refused : waits.settled) || Date.now() - answered < waits.settled) continue;
-    return result(ending(state));
+    const end = ending(state), place = now();
+    return result(end === "signed_in" && !await shown(place) ? "more" : end, place);
   }
   return result(ending(calm?.state === "refused" ? "refused" : "unclear"));
+  // No password field is no proof: a page about a locked account has none either. The website shows that someone is signed in
+  // when it offers to sign out, or when its own sign-in page, opened again, no longer asks for a login.
+  async function shown(place) {
+    const own = await read(() => page.evaluate(readPage));
+    if (!own || SAYS_NO.test(place.pathname + " " + own.words)) return false;
+    if (own.out === true) return true;
+    broken = false;
+    if (!await read(() => page.goto(url, { waitUntil: "domcontentloaded", timeout: waits.open }).then(() => true))) return false;
+    let still;
+    for (const end = Date.now() + waits.form; Date.now() < end;) {
+      await delay(250);
+      const fields = await read(() => fieldsOf(page));
+      if (!fields || await read(() => page.evaluate(() => document.readyState)) !== "complete") { still = undefined; continue; }
+      const asks = fields.some(field => field.type === "password") || !!loginForm(fields)?.user && SIGN_IN_PAGE.test(page.url() + " " + await read(() => page.title()));
+      if (still?.asks !== asks) still = { asks, since: Date.now() };
+      if (Date.now() - still.since < waits.settled) continue;
+      const again = await read(() => page.evaluate(readPage));
+      return !asks && !broken && !onward && !!again && !again.blank && !SAYS_NO.test(now()?.pathname + " " + again.words);
+    }
+    return false;
+  }
   // What was held back can be why a page stands still, so then it is no word on the login: the owner finishes on the screen.
   function ending(state) {
     if (["refused", "unclear"].includes(state) && (astray || kept && sent === asked)) return "blocked";

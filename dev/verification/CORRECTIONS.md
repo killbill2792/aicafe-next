@@ -400,13 +400,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 
 ### 2026-12-29 · A promise about where something goes is kept by the destination, not by recognising it
 
-**What went wrong.** The card says that the password goes only to the website it names. The browser kept that by looking for the password in each request, in the five ways a page usually writes it. A page that wrote it any other way, such as JSON inside base64 or in hex, could send it anywhere. Codex found it before release. It also found that saving a login while the website still wanted a code was recorded as signed in.
+**What went wrong.** The card says that the password goes only to the website it names. The browser kept that by looking for the password in each request, in the five ways a page usually writes it. A page that wrote it any other way, such as JSON inside base64 or in hex, could send it anywhere. Codex found it before release. It also found that saving a login while the website still wanted a code was recorded as signed in, and that any page without a password field, such as one about a locked account, counted as signed in.
 
 **Why.** Each new way of writing it had been added as one more case, and the tests tried the ways that were in the list. The saved outcome was written as a fixed word in the statement that saves, not taken from what had happened.
 
-**The rule.** A limit on where something may go is checked against where it goes. If a check has to understand the content to be right, somebody can write content that it does not understand. A record says what was seen, passed in by the code that saw it.
+**The rule.** A limit on where something may go is checked against where it goes. If a check has to understand the content to be right, somebody can write content that it does not understand. A record says what was seen, passed in by the code that saw it, and success is something that was seen, never that nothing went wrong.
 
-**The repair.** From when the password is typed, nothing leaves the website for another address until the website itself has sent the browser on. The tests hide the password in ways no list has. A saved login keeps how its sign-in went.
+**The repair.** From when the password is typed, nothing leaves the website for another address until the website itself has sent the browser on. The tests hide the password in ways no list has. A saved login keeps how its sign-in went. Signed in needs the website to offer to sign out, or its sign-in page to stop asking; without either the owner looks.
 
 ### 2026-12-29 · One sign-in is one card, whoever asks
 

@@ -12,7 +12,7 @@ const hostOf = (site: string) => URL.parse(site)?.host ?? site;
 export function signInWords(outcome: SignInOutcome | undefined, host: string, saved = false): string | undefined {
   switch (outcome) {
     case "refused": return host + (saved ? " didn’t accept the saved login. Type the one that works now." : " didn’t accept that email or password.");
-    case "more": return host + " asks for one more step, such as a code. Open the screen to finish it.";
+    case "more": return host + " may need one more step, such as a code. Open the screen to check, then say that you’re done.";
     case "elsewhere": return host + " sends you to another website to sign in. Nothing was typed there. If you know it, sign in there.";
     case "blocked": return "This page tried to send your login to another website, so it was stopped. Check the address on the screen before you go on.";
     case "no_form": return "There was no place to type it on " + host + ". Open the screen to sign in there.";

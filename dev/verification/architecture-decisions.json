@@ -40553,7 +40553,7 @@
         {
           "id": "architecture-proposal:docs/cafe-computer-plan.md",
           "before": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
-          "after": "6d714aaecc52932dcf09e1bc5d4f843f1b150d2a94fe6eb70af15155b27a2aed",
+          "after": "04a7411e61b7a90a41179b25b8d7e7f8b3a947aed274ad20c13e3ac96d89bf79",
           "locations": [
             "docs/cafe-computer-plan.md"
           ]
@@ -40585,7 +40585,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9a017308f327f05dadd53fecdf1d4445b33c9f41816c16a614636b643ad20a1c",
-          "after": "4afca169ff1361be4d84bafb03cd08a6cd3da6ac1038709373538ea1137eb91b",
+          "after": "681a2bed4fa9a930696383febf6754466ea513994a3ada5a842cbfa119fe33c4",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -40625,7 +40625,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "f8fbfb1b3853bc65a0de5a74ae6e18036c453f54df20c9b547acefe52c9047f9",
+          "after": "8c919c86b4d58b8bec7997c5ac2ed03fdd263e8cde6a12ace5b93ab24a196d0d",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -40641,7 +40641,7 @@
         {
           "id": "artifact:docs/cafe-computer-plan.md",
           "before": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
-          "after": "6d714aaecc52932dcf09e1bc5d4f843f1b150d2a94fe6eb70af15155b27a2aed",
+          "after": "04a7411e61b7a90a41179b25b8d7e7f8b3a947aed274ad20c13e3ac96d89bf79",
           "locations": [
             "docs/cafe-computer-plan.md"
           ]
@@ -40881,7 +40881,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "49d4c518af9255f1b7d4fde165d8737f3bb1c5ae67027a00aec55a6176d63ddc",
-          "after": "fb766e636a1a5b571b67d56743b9e64e2ad14c5a2ccdb38075f3f9adb83ab4c9",
+          "after": "22e478dadc4b50dcf94e7195c710c5dd2c38f2c37ea128fff83568669259c0f5",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]
@@ -41025,7 +41025,7 @@
         {
           "id": "artifact:src/presentation/sign-in.tsx",
           "before": null,
-          "after": "94026425474b3beea2c10cd671cfd32086dcac97bf0e20d587913e51220dc034",
+          "after": "7fb0979d7a82e9227ffd6da3576a86ef0dab70fb438a78f802f80564f94a1b0b",
           "locations": [
             "src/presentation/sign-in.tsx"
           ]
@@ -41632,7 +41632,7 @@
         {
           "id": "transport:src/integration/desktop/browser.mjs",
           "before": "f519fd515c2ec0a55f9065d796f0e04ae5e7219d12a4d9c7d5d885c03947b20c",
-          "after": "95723b7b796f5040b56e03e63a9733870c85e113b0833605f0ce15b5f27c727b",
+          "after": "256e4031cdafa37cf0730a09324985d421310752a53392795a0db2472a4bb1ce",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]
