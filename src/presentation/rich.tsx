@@ -449,6 +449,8 @@ function usePlanLink(id:string|undefined,active:boolean) {
 }
 
 type ActionProps = RequestProps & { toolName: string;
+  /** The conversation that asked. */
+  conversationId: string | undefined;
   /** Controls the approval brings of its own. */
   controls?: ReactNode };
 const noPlaces: ActionPlace[] = [];
@@ -456,13 +458,13 @@ const noPlaces: ActionPlace[] = [];
 /** Whatever an employee wants to do in the owner's name, or a connected tool waits for, drawn from the request itself: the
  * action as one question, then exactly what goes out. One card for every service and every action (docs/owner-requests.md):
  * an action the app has no words for shows all of its details too, and only what is on the card can be approved. */
-export function ActionCard({ toolName, args, result, approval, respondToApproval, controls }: ActionProps) {
+export function ActionCard({ toolName, conversationId, args, result, approval, respondToApproval, controls }: ActionProps) {
   const own = actionTools.includes(toolName), body = JSON.stringify(args ?? {}), id = approval?.id ?? toolName;
   const asker = useAsker(), nav = useNav(), { employees, request, business } = useWorkspace();
   const read = useMemo(() => own ? readAction(toolName, JSON.parse(body)) : nativeAction(toolName, JSON.parse(body)), [own, toolName, body]);
   const { known } = read, words = actionWords(read), waiting = isWaiting(approval);
   const view = useMemo(() => actionView(read, value => employees.find(employee => employee.id === value)?.name), [read, employees]);
-  const { original, places = noPlaces, failed, reload } = useActionPlaces(own && waiting && !!known, id, toolName, body);
+  const { original, places = noPlaces, failed, reload } = useActionPlaces(own && waiting && !!known, conversationId, id, toolName, body);
   const link = usePlanLink(id, waiting && !!known?.spec.plan && !known.decision);
   const now = useClock(waiting && known ? [known.validFrom, known.expiresAt] : []);
   // Each picture reports once it is on the screen.
@@ -539,18 +541,18 @@ const shownAnyway = () => {};
 const moment = (value?: string, timeZone?: string | null) => new Date(value!).toLocaleString(undefined, { ...(timeZone ? { timeZone } : {}), month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 
 /** Where a waiting request goes: the account behind each place, the words a reply answers, and what stands in the way. */
-function useActionPlaces(active: boolean, id: string, tool: string, body: string) {
+function useActionPlaces(active: boolean, session: string | undefined, id: string, tool: string, body: string) {
   const { request } = useWorkspace(), of = id + body;
   const [found, setFound] = useState<{ of: string; places: ActionPlace[] }>();
   const [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !session) return;
     const controller = new AbortController();
     setFailed(false);
-    request<{ places: ActionPlace[] }>(workspaceEndpoints.actionPreview, { method: "POST", json: { id, tool, arguments: JSON.parse(body) }, signal: controller.signal })
+    request<{ places: ActionPlace[] }>(workspaceEndpoints.actionPreview, { method: "POST", json: { id, session, tool, arguments: JSON.parse(body) }, signal: controller.signal })
       .then(({ places }) => { if (!controller.signal.aborted) setFound({ of: id + body, places }); }, () => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [active, id, tool, body, request, attempt]);
+  }, [active, session, id, tool, body, request, attempt]);
   const places = found?.of === of ? found.places : undefined;
   return { places, original: places?.find(place => place.original !== undefined)?.original, failed: failed && !places, reload: () => setAttempt(n => n + 1) };
 }
@@ -570,7 +572,8 @@ function useClock(moments: (string | undefined)[]) {
 /** The card in its conversation, where an answer goes through the conversation's own part. */
 export const ActionPart: import("@assistant-ui/react").ToolCallMessagePartComponent = props => {
   const { approval, interrupt } = props, own = !!approval?.options?.length || !!approval?.questions?.length || !!interrupt;
-  return <ActionCard toolName={props.toolName} args={props.args} result={props.result} approval={approval} respondToApproval={response => props.respondToApproval(response as never)}
+  const conversationId = useAuiState(s => s.threadListItem.remoteId);
+  return <ActionCard conversationId={conversationId} toolName={props.toolName} args={props.args} result={props.result} approval={approval} respondToApproval={response => props.respondToApproval(response as never)}
     controls={own ? <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={interrupt} approval={approval}
       respondToApproval={props.respondToApproval} status={{ type: "requires-action", reason: "tool-calls" }} /> : undefined}/>;
 };

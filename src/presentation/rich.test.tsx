@@ -116,7 +116,7 @@ it("shows every detail of an action the app does not know, and offers no yes the
   const own = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);
   for (const text of [...said, "AI Cafe can’t do this for you yet."]) expect(own).toContain(text);
   // The platform's own approval of a connected tool has the same card, with every argument, and can be answered.
-  const native = shown(<ActionCard toolName="some_service/set_ad_budget" args={args.request.details as never} result={undefined} approval={{ id: "native" }} respondToApproval={vi.fn()} />);
+  const native = shown(<ActionCard conversationId="chat" toolName="some_service/set_ad_budget" args={args.request.details as never} result={undefined} approval={{ id: "native" }} respondToApproval={vi.fn()} />);
   for (const text of said) expect(native).toContain(text);
   expect(native).not.toContain("can’t do this");
 });

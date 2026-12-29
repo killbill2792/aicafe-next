@@ -2513,13 +2513,13 @@ export class Workforce {
   }
 
   /** What the card needs before a yes: where the request goes, the words it answers, and what stands in the way. */
-  async actionPreview(owner: Owner, { id, tool, arguments: args }: { id: string; tool: string; arguments: Record<string, unknown> }): Promise<{ places: ActionPlace[] }> {
+  async actionPreview(owner: Owner, { id, session, tool, arguments: args }: { id: string; session: string; tool: string; arguments: Record<string, unknown> }): Promise<{ places: ActionPlace[] }> {
     const { known, account } = readAction(tool, args);
     if (!known) throw new AccessError(400, "This request is incomplete.");
     return this.withOwnerRead(owner, async c => {
       const version = await this.ownerVersion(c, owner), places: ActionPlace[] = [];
-      const [kind, turn, call] = id.split(":");
-      for (const { service, receipt } of await this.actionPlaces(owner, known, [kind, turn, call].join(":"), c)) {
+      const [, turn_id, call_id] = id.split(":");
+      for (const { service, receipt } of await this.actionPlaces(owner, known, actionKey({ name: tool, turn_id, call_id, arguments: args }, session), c)) {
         if (happened(receipt)) { places.push({ service, state: "done" }); continue; }
         try {
           const place = await this.placeFor(owner, service, known, c, { account });

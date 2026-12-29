@@ -141,7 +141,7 @@ export async function workforceRequest(request: Request, path: string[]) {
     if(id==="publication-metrics" && !operation && request.method==="POST")
       return json(await workforce.publicationMetrics(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
     if(id==="action-preview" && !operation && request.method==="POST")
-      return json(await workforce.actionPreview(owner,await input(request,z.object({id:z.string().min(1).max(512),tool:z.string().min(1).max(64),arguments:z.record(z.string(),z.unknown())}).strict())));
+      return json(await workforce.actionPreview(owner,await input(request,z.object({id:z.string().min(1).max(512),session:z.string().min(1).max(256),tool:z.string().min(1).max(64),arguments:z.record(z.string(),z.unknown())}).strict())));
     if (!id) {
       const activity = request.method === "GET" ? await workforce.workspaceActivity(owner) : undefined;
       if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({

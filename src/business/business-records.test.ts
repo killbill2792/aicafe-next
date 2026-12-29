@@ -2875,7 +2875,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // What the owner's card does: it shows the saved request with where it goes, and answers for exactly that.
       type Answer = { name?: string; session?: string; bindings?: Record<string, string>; confirmed?: boolean; note?: string; saved?: object; linkedPlan?: { id: string; revision: number } };
       const approvalOf = (callId: string, args: object, name = requestActionName) => actionId({ name, turn_id: "turn", call_id: callId, arguments: args as Record<string, unknown> });
-      const shown = async (callId: string, args: object, name = requestActionName) => (await workforce.actionPreview(principal, { id: approvalOf(callId, args, name), tool: name, arguments: args as Record<string, unknown> })).places;
+      const shown = async (callId: string, args: object, name = requestActionName) => (await workforce.actionPreview(principal, { id: approvalOf(callId, args, name), session: first.id, tool: name, arguments: args as Record<string, unknown> })).places;
       const seenBy = async (callId: string, args: object, name = requestActionName): Promise<Record<string, string>> =>
         Object.fromEntries((await shown(callId, args, name)).flatMap(({ service, binding }) => binding ? [[service, binding]] : []));
       const decide = async (callId: string, args: object, decision: "approve" | "deny" = "approve", { name = requestActionName, session = first.id, saved = args, bindings, ...answer }: Answer = {}) =>
@@ -4388,7 +4388,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
     const answer = async (callId: string, decision: "approve" | "deny", note?: string) => {
       const request=open.find(item=>item.call_id===callId)??ownerRequest(callId,periodic), approval=actionId(request);
-      const {places}=await workforce.actionPreview(owner,{id:approval,tool:request.name,arguments:request.arguments});
+      const {places}=await workforce.actionPreview(owner,{id:approval,session:sessionId,tool:request.name,arguments:request.arguments});
       return workforce.decideAction(owner,id,sessionId,approval,decision,async()=>open,{note,bindings:Object.fromEntries(places.flatMap(({service,binding})=>binding?[[service,binding]]:[]))});
     };
     await expect(workforce.answerApproval(owner,id,sessionId,"routine:turn:approve","approve")).rejects.toMatchObject({status:409});
@@ -4424,6 +4424,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const {instructions:_words,...timing} = periodic;
     await legacy("legacy-added",[timing,periodic.instructions],"native-auto-earlier");
+    // The card is told as well, so nothing else stands in the way of passing the result on.
+    expect(await workforce.actionPreview(owner,{id:actionId(open[0]),session:sessionId,tool:"request_routine",arguments:{schedule:periodic}})).toEqual({places:[{service:"aicafe",state:"done"}]});
     await expect(answer("legacy-added","deny")).rejects.toMatchObject({status:409,message:expect.stringContaining("already approved")});
     await answer("legacy-added","approve");
     expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier"});

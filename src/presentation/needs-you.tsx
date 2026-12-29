@@ -96,7 +96,7 @@ function PendingCard({ item }: { item: PendingItem }) {
     card = approval.id.startsWith("desktop:") ? <ComputerRequest {...props} access={{ connected: true,
         desktop: (action, callId, signal) => data.computer(conversationId, approval, action, callId, signal),
         takeOver: () => { nav.go({ name: "thread", id: conversationId }); nav.openPanel({ kind: "computer", conversationId, take: Date.now() }); } }} />
-      : <ActionCard {...props} toolName={approvalTool(approval)} />;
+      : <ActionCard {...props} conversationId={conversationId} toolName={approvalTool(approval)} />;
   }
   return card;
 }

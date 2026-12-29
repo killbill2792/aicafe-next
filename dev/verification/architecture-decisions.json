@@ -39695,7 +39695,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "5aaa8afb9b6ace80af96a82fc820fce725b10c2cb11a667b3aafbcf7a31eb719",
-          "after": "7b7e98135ad1911e05e87c485e1f2c9d7956af308851726c4855368eb62cf696",
+          "after": "7b23cc20138d790c97d6bf170c4b1bda8ecbad5ba6a3b9ce8828a9fe88ad1f0b",
           "locations": [
             "src/application/workforce-http.ts"
           ]
@@ -39703,7 +39703,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
-          "after": "84105194c10d9e9e192f184e1cb8669cad86c2001e8cf1e8be5c085709eca38b",
+          "after": "0f2118ed97aa96cc1fcc33e6a452d4c1f6ebb584ad697ce4da8eaf7218baed14",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -39719,7 +39719,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
-          "after": "98dcc45b2e93d3c85fa1f4b1ff1966ca92ded3bec6f9aa34c31288b635b72bad",
+          "after": "96bdd13398779d59af32488ab76503f845139cbb083703ed8a863b2411a7b8cb",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -39839,7 +39839,7 @@
         {
           "id": "artifact:src/presentation/needs-you.tsx",
           "before": "ae34be7059bebe786923989bd57c4f9faeea56066491f0f33cb4f467d4cf4304",
-          "after": "6d031a3fe50d60da81716a34e8f8042d04d353e712ca4d206f1eac6b7d228f05",
+          "after": "451d84af161b7687d22448546e676d9bf6185325ec9f310def3bc1fb4097d892",
           "locations": [
             "src/presentation/needs-you.tsx"
           ]
@@ -39855,7 +39855,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "ba4b9283adf0828ffa060d2a7b7fb95288b653466ae4f538e44269142e829712",
-          "after": "bca7fec0e5a6a9bc5a1b2fe274c3b472de69f3edc3f5fe47413c66370bdacd7d",
+          "after": "83b4151277d225a25a6823e12db5aa7bb3748ca64678a47be46d40d594ff5c80",
           "locations": [
             "src/presentation/rich.test.tsx"
           ]
@@ -39863,7 +39863,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "002539495b530aee04f491a66f35e0f737b79e3f6bde99480b5a37e97f50b079",
-          "after": "d5d06d8c26b68db6ac9edc50e800188d65f71c27516d2a5019e76bd284bfbdb9",
+          "after": "bcae4bd5d79795e99532f9dc226571188452c35fec1ed7a3daca75ff15b3598f",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -40419,7 +40419,7 @@
         {
           "id": "transport:src/presentation/rich.tsx",
           "before": "dc4ccfd946683df1f5db5d59c5e161f875552f21500bda9c530a0de77a643f49",
-          "after": "7d71bf3dcbaea1d98556ed4450984e2c8fe20445bf9f8711fe7500affb2f8555",
+          "after": "3f5317e27903dca996eaa2aa0fdb4686638cd9f12e35d1c012222bcc022d9c30",
           "locations": [
             "src/presentation/rich.tsx"
           ]
