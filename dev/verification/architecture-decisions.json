@@ -38068,7 +38068,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "ab150d51bd162aa39b6dfab44eb214a8493fc97b765d2e3dabbf5d2993f9c408",
+          "after": "c2e130270b9e6395d5e91ddfc2c4f43fc25ad53e73a898dc10889896f8876133",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38084,7 +38084,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "0b2d62a0d380afd4347273a71d39059b1fcd03e8cbaa8fab7a3421de6e19014c",
+          "after": "d20a2aa667aa6c36fd9a3f01b5098af28828c2043b3d243d06abf95e7fe9170a",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38092,7 +38092,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
-          "after": "16db914a0a86e413601a5e444636e1ff108afeb0042ecff4a89b3b38729d803e",
+          "after": "bc8bbad9b2a1a5e0a7f01a399bd01085575302c9bd4a75fe820cf58b88b706df",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -38140,7 +38140,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
-          "after": "893e8c11b1a8a77b964ed5c4ae13cc87d94410c482d132e64bcfa5b17a9c36be",
+          "after": "1360065f2147eddc6c1cd35371796f1aceb74e64858c19a20bde5c94b10ebc4f",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -38148,7 +38148,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "ab362ebfec3a7baeb8a1b0ebf2cdf30be09d9c0c4b8f2e05effb5c80d8f3695c",
-          "after": "55a78a8d3df32aa9793dced2f3756c418196df8b2ce67829f5c7cfc50e90658e",
+          "after": "8821edff932336bc8465cc1f5df843b427a6040ad38cf57fe736761e2ee3a998",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -38180,7 +38180,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "16ddb4a49246ee7b287568c4f6a77975b86d9155580917b1a4895461253bd315",
-          "after": "e09c7e05d16ba2ae9a9e296f51e370a50d6b257c2b7d98a1669912cf1b452005",
+          "after": "13316c0e20e938b9dcfe3b55e5bfe0e67f428baf0001f0b0724344dadb044cea",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -38212,7 +38212,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "a2cb5ac9d41847dcd0874da70f2d2a7074fd180374970ff1539eb370549ee3d0",
-          "after": "30de9ce7e56ff9a4332826dd0a0e68ae536e4313931f58235d40a489249e3354",
+          "after": "19fe3ab461e187d2bb6436714e2fb264564da831621e9a3f3a47832f078470bb",
           "locations": [
             "src/presentation/managed-conversation-adapter.test.ts"
           ]
@@ -38228,7 +38228,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "3f6121ad360dd217248617edaafbd56e2bce9360005f6a8a547497276adfadb4",
-          "after": "71a23b3b6b953fe3706a26e78e5565dd4d92270db2bfe53e8d7fb0a21579f499",
+          "after": "218b5b39da400d87fe50dfcd0ce8d501581ef09bc346b31b5bce4e80150f17bc",
           "locations": [
             "src/presentation/team.tsx"
           ]
@@ -38258,14 +38258,6 @@
           ]
         },
         {
-          "id": "artifact:src/presentation/workspace.tsx",
-          "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
-          "after": "7e04f3a847e0c3dad4a2de98fc2f7bd8f8faab9142127c4bc3ebb12e44ee3bd1",
-          "locations": [
-            "src/presentation/workspace.tsx"
-          ]
-        },
-        {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": "e068db05e7cc97406740cac6b0186af56425c64e8cc65f2e23bc9ad86cd5542e",
           "after": "cbc365759f3d36359f50fe30f2f7653da425bed9ba6594a8037a46038d17152b",
@@ -38276,7 +38268,7 @@
         {
           "id": "cross-block-use:application->src/integration/business-mcp.ts",
           "before": "32ec366c51e3aa7aa3daba621c3bb3eb1bcc1c7ade7a2f08e8b1daeb14a84285",
-          "after": "d6bb1d1ec86a152111180c19557c47557a05331ecab5f00289f6bef9c5d28c48",
+          "after": "c981fd2146c1ce62889468a56a0b333eb53fdc3817d282ffd8d1c946f2fd1ff3",
           "locations": [
             "app/api/employee-mcp/route.ts",
             "src/application/decision-review.ts",
@@ -38362,7 +38354,7 @@
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": "5eccb7e1578974d3fd6102cb6203ab504fa16044912090c33133835819605e2b",
-          "after": "440f9ddc2c8338bbe2f422c034edb9cde62a8162e8baf4baed5ddc64c20c9591",
+          "after": "de4313ccfd739e0463ec3766466c8048e39a4f8967f6888cfda95066c5681f03",
           "locations": [
             "src/presentation/admin.tsx",
             "src/presentation/cafe-opening.tsx",
@@ -38396,6 +38388,102 @@
           ]
         },
         {
+          "id": "external-interface:application:vitest",
+          "before": "658520700be3ff1ad152e0f38d36be5716007123d0a238981169d2f09a2b395c",
+          "after": "798a90511733f0d16b607f31ff9879f6f3b77664ab0853fd2ff2e6926587d20e",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-access.test.ts",
+            "src/application/cafe-opening.test.ts",
+            "src/application/charge.test.ts",
+            "src/application/conversation-contract.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/plan-words.test.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/toast-http.test.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "9e847b89157b2bbecdfaf3a9881b465cd828bc3d8884a0c74068c9332700890e",
+          "after": "4bb1b4e2d9ea949b8ccca2a41401fe68a6b83eca8fd3f9ee370e1c9b33de768f",
+          "locations": [
+            "src/application/cafe-access.ts",
+            "src/application/cafe-opening.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/square-http.ts",
+            "src/application/staff-http.ts",
+            "src/application/toast-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:@supabase/supabase-js",
+          "before": "7f40fe6bf8daf9f20b76f510d31dbfd678630dcbf722561024103d09e1dc6161",
+          "after": "46f0e220096f11115917a96fb88a111f143b32ee216363ccccdb770d385e35b9",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts",
+            "src/integration/pos/toast/account.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:server-only",
+          "before": "7dbb0b7cea7195c9211c9453fb20566ceaa322f2bbf6b083545d214382105d0d",
+          "after": "d3a4727a9b840b3688a8c380e8f29420b86e9700095db1855cd89bf44f6af203",
+          "locations": [
+            "src/integration/pos/security/tokenCrypto.ts",
+            "src/integration/pos/toast/account.server.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "0a82fdacface056871a70f30be5e6142abefaa99e9deaf06090255ecfa21a160",
+          "after": "fdcb80257373ff5807e9b44c2e4a83d4ca695f1ba51957c09ec012246169093a",
+          "locations": [
+            "src/integration/composio-instagram.test.ts",
+            "src/integration/desktop-viewer.test.ts",
+            "src/integration/google-workspace.test.ts",
+            "src/integration/pos/externalData/retainPayload.test.ts",
+            "src/integration/pos/security/tokenCrypto.test.ts",
+            "src/integration/pos/toast/account.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/live-read.test.ts",
+            "src/integration/square-mcp.test.ts",
+            "src/integration/square-sandbox-bridge.test.ts"
+          ]
+        },
+        {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "15ac6b372f98b4fc157bcd1a6ebbc52408e1807e20e424345eb0bf045ceaa3fd",
           "after": "b15bcd4042804c83001489f2d509ea3b0c52bcd028a8fa10a15b5964beb89e8b",
@@ -38406,7 +38494,7 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "60b2bfb003812788072a3e4904008c56c87d93626eb716930231c5aec98bcf76",
-          "after": "7e9a6bcb75fda8fa8a2d453d78e8a966788162f01fc275156067341f2b09df4d",
+          "after": "84272b3be9c3129635e2a2af1c712fe64d23fa3a8ca29a6cd415394fd77393b1",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -38422,17 +38510,18 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "844b58553ddad1756a2aa016c25868096c5312608374f7a7dfeaff83e91143c4",
-          "after": "f4071006d8e79917d6e8c7bd996ce662ecd2101ceea510b0aa5d283cae55b066",
+          "after": "914761281ab8835c3fcaf2528e0e4ba217b91a80f5a664742f947bf8996b3c86",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
         },
         {
-          "id": "public-interface:src/presentation/workspace.tsx",
-          "before": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1",
-          "after": "881f636b6038f528531b99c928f74794c538509ed5cfd851829f943fed5dfcc3",
+          "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
+          "before": "b746ec7973d95c80d8c6832e5863329bce359b2338104448b893ec55e61219d4",
+          "after": "bc7e2a891b221669763531c244b0e53489655a5d7e7b31e911fe0ee7062788d7",
           "locations": [
-            "src/presentation/workspace.tsx"
+            "src/integration/pos/toast/account.server.ts",
+            "src/integration/pos/toast/client.ts"
           ]
         },
         {
@@ -38441,6 +38530,14 @@
           "after": "79033c9815e9f75db4666ba59c7e7fe385cb351a5a3b13a39048624f9f4385e5",
           "locations": [
             "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "22ffbefad594a1cd2afc01769823d5b90c7a6ad027c3ccf4f25afe5ddc032dfc",
+          "after": "5021ca1a5ff7d4e51ab2fe4d669d2aa2e08069e12466ab8eeee80b39634e0ba8",
+          "locations": [
+            "src/application/workforce.ts"
           ]
         },
         {
@@ -38680,7 +38777,7 @@
         {
           "id": "artifact:src/integration/pos/toast/client.ts",
           "before": "9bf9789968cd74283eba1f2659643712491b6b0798ade9cac693e18cda712aa6",
-          "after": "79a1f9c43836a2418da324b1dcaea8566432ddf383f98fb9a3e8d607de1f486e",
+          "after": "518bd247a97fa71e0b01c6adbf06518f9ce732dc5bb2aa6121f7cae5941efd9e",
           "locations": [
             "src/integration/pos/toast/client.ts"
           ]
@@ -38688,9 +38785,25 @@
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
           "before": "c1c634a49ae7a079de656cb985591a117d15aac3dc515da5683ee3bd1615a446",
-          "after": "29442e5c755bcd7f751c03ec963ee24050f9cde4a91d89646f54304522d6b800",
+          "after": "a7b3cbb41c8bfca0fabb0116a8e398e7e04fcd97e71949c8b3fd629aa662d9a8",
           "locations": [
             "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.ts",
+          "before": "ca1517ff1ef3cb64a9dcde1ab645ce412af4b5fd5754a0ca6fe96bb0d49635a8",
+          "after": "99163b85b7aa4bb4283d5b3023937827af3faeb2cb22bd66f8be74a937c71baa",
+          "locations": [
+            "src/integration/pos/toast/client.ts"
+          ]
+        },
+        {
+          "id": "wire-format:src/integration/pos/toast/client.ts",
+          "before": "e680bbd4f21740269355cb72f5dde077cd4e92e564ed8b9cbad1b8b03564227e",
+          "after": "8f8665f42678e4a01ae4ce4d0f9c97dfe7d15700710eb8d3af6a850fe0f5c65e",
+          "locations": [
+            "src/integration/pos/toast/client.ts"
           ]
         }
       ]
@@ -38808,6 +38921,188 @@
           "after": "e9305f477488759440f434d687bfdf3f3d830748c7fc8ece0a2b339bcbe354cf",
           "locations": [
             "supabase/migrations/20270102000000_close_internal_database_doors.sql"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast-connection-is-the-owners-20261229",
+      "title": "Toast is shown with its real state, and its owner connects and disconnects it",
+      "owner": "application",
+      "necessity": "The till stood on the Connections page under the café's name with a fixed 'Connected' that nothing checked, and the app had no way to connect or disconnect it: the saved keys came from the older app.",
+      "nativeAlternatives": [
+        {
+          "name": "Toast Standard API access",
+          "reference": "https://doc.toasttab.com/doc/devguide/devApiAccessCredentials.html",
+          "result": "Used. Toast's documented way for a café's own use: the owner makes read-only keys in Toast Web. Toast documents no sign-in page or consent that an app could send the owner to, so the keys are entered once."
+        },
+        {
+          "name": "Toast partner API: list of connected restaurants",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiPartnersGettingAccessibleRestaurants.html",
+          "result": "Not available: only partner accounts can use it. So the owner enters the location GUID from Toast's e-mail."
+        },
+        {
+          "name": "OpenAI vault and native MCP, as for Square and Google",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Not used. Employees read Toast through the app's own server, which already keeps the keys encrypted, so there is no session to attach or detach."
+        }
+      ],
+      "ownership": "Integration asks Toast and changes the rows every read already uses (toastAccount over createToastClient). The database's existing toast_save_configuration stays the one writer of keys and locations. Application allows it to the café's owner, one change at a time. Presentation shows Toast like Square.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Removed: the row and page of the café's records. New: one owner route in the shape of Square's. No table, migration, environment variable or dependency. A disconnect keeps the encrypted keys so that the owner has a way back, and the page says so before.",
+      "authorization": "Owner request in the project chat, Dec 29, 2026: Toast shown as Toast, as Square is, with connect and disconnect, and asking whether they are sure before anything is disconnected.",
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/account.test.ts",
+          "observation": "Connected, refused and not reached are told apart. A disconnect ends reads, wrong keys or another café's location change nothing, new keys are saved encrypted after Toast accepts them, and a café that never connected is not called connected."
+        },
+        {
+          "path": "src/application/toast-http.test.ts",
+          "observation": "Only the signed-in owner reads or changes it, and no answer repeats the secret."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app on desktop and phone sizes: real state, the question before Google, Instagram and Toast are disconnected, connecting again, and Toast's own refusal."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/workspace/toast/route.ts",
+          "before": null,
+          "after": "6828c2f7c44bb61bbf5202b682f00c11be6430f3479f2b1c195c808bfabaabf8",
+          "locations": [
+            "app/api/workspace/toast/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:docs/toast-connection.md",
+          "before": null,
+          "after": "359c1d58fd923e03c2167ca50a51aaf754e86f6daaeda82216a4fcc3d00c521d",
+          "locations": [
+            "docs/toast-connection.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/toast-http.test.ts",
+          "before": null,
+          "after": "9877592e46e91699aeb704c8c4498c884a80d26ba13614db4e3bf3f9c314068c",
+          "locations": [
+            "src/application/toast-http.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/toast-http.ts",
+          "before": null,
+          "after": "e4da029b921700ff5b3ae9efac97ec60a774140d980c4edc3c2d08c358295dc1",
+          "locations": [
+            "src/application/toast-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/account.server.ts",
+          "before": null,
+          "after": "15d37b5394eb0d34cc56766d5ce6ee976cb07c605455eb7024065377d0e283c5",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/account.test.ts",
+          "before": null,
+          "after": "56dfb9d5884e7fb5820fe9c33a0f990c1cf53b8d945ef74b9389410dadc9af26",
+          "locations": [
+            "src/integration/pos/toast/account.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
+          "after": "1038cecd19a509751071b7182bc2c4dbc6df8ca48225483577bece58fdc92f4f",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:integration->src/application/workspace-contract.ts",
+          "before": null,
+          "after": "88f5d9706801c4c4b43ee2ef5a1952fe623841b74f4852ddc25c161992b83438",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/toast/route.ts",
+          "before": null,
+          "after": "2c05ca4916824f1dcfa9744f4a712bf33c8cf5ce27f5b1dce6040dbc6b672000",
+          "locations": [
+            "app/api/workspace/toast/route.ts"
+          ]
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/toast/route.ts",
+          "before": null,
+          "after": "331799febd3d6adf31e230a1e9f9fa237f0e247432af0f71e7769b87b7e2b4fb",
+          "locations": [
+            "app/api/workspace/toast/route.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/account.server.ts",
+          "before": null,
+          "after": "6b8ea863960058fe8ccb19d038551ed46b278306f61f1805ea8d496f431ebe3c",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1",
+          "after": "cc282b70b07e00c387c9a9810d567023337ae219bd63e8cbf85fd996eec5658a",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/application/toast-http.test.ts",
+          "before": null,
+          "after": "74df20643084121b0a0b2da42a9591d5258040d78838bb01d943735fd0943ec0",
+          "locations": [
+            "src/application/toast-http.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/account.server.ts",
+          "before": null,
+          "after": "3c8a1d3d6a81aab3784c87412934f7c603e1037172d27a92c47c1876f8a54063",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/account.test.ts",
+          "before": null,
+          "after": "c9889d07fbc5bb7df06272a48d5c400f7177354750a4d17536c704c07d660cec",
+          "locations": [
+            "src/integration/pos/toast/account.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/workspace.tsx",
+          "before": "8f81a1abc0164385b9500aec2899e43fc5c0020aced55480613424078ee2b02e",
+          "after": "7b49a6665728265c2d9ec6de0c91ef14b58b5a8512aec9aba4d781ee052b37ec",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:docs/toast-connection.md",
+          "before": null,
+          "after": "ddccd4e8cc1687a70a814e433e0d3b6e5649c1c38625649abe89172df7a28bb4",
+          "locations": [
+            "docs/toast-connection.md"
           ]
         }
       ]

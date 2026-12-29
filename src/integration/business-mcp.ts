@@ -11,9 +11,11 @@ import { colleagueReads } from "../application/conversation-contract";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
+import type { ToastAccount } from "./pos/toast/account.server";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
 export { toastReadToolName };
+export type { ToastAccount };
 /** What an employee can read from Toast, by tool name. */
 export const toastReads = ["toast_locations", ...TOAST_LIVE_READ_OPERATIONS.map(operation => toastReadToolName(operation.endpoint))];
 
@@ -47,6 +49,12 @@ export type ToastLiveTools = {
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
   const { configuredToastLiveRead } = await import("./pos/toast/live-read.server");
   return configuredToastLiveRead(businessId);
+}
+
+/** The café's Toast connection for its owner: what it is now, and to connect or disconnect it. */
+export async function connectToastAccount(businessId: string): Promise<ToastAccount> {
+  const { configuredToastAccount } = await import("./pos/toast/live-read.server");
+  return configuredToastAccount(businessId);
 }
 
 /** Toast connections are saved for 30 minutes in the shared Runtime Cache. Returns the cafés

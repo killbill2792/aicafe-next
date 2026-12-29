@@ -273,7 +273,7 @@ it("shows the owner their own words about a plan, not what the app wrote around 
   const plan = "Sundays are slow.\nOffer half-price samosas on Sunday.", decision = { id: "p1", revision: 2 };
   const shown = (text: string) => {
     const [message] = toAssistantMessages({ ...initial, kind: "work", items: [{ id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text }] }] });
-    return [message.content, message.metadata?.custom?.quote];
+    return [(message.content as { type: string; text: string }[]).map(({ type, text: words }) => ({ type, text: words })), message.metadata?.custom?.quote];
   };
   // The shapes saved conversations already hold.
   expect(shown(planReply + plan + "\n" + JSON.stringify({ decision, ownerWords: "try Tuesday\nnot \"Sunday\"" })))

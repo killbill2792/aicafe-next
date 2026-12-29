@@ -238,6 +238,15 @@ export type InstagramConnectionSummary = { state: "unavailable" | "disconnected"
 export type SquareConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
   environment?: "production" | "sandbox"; sessionsPending?: boolean };
 
+/** `unreachable`: Toast, or the app's own saved connection, did not answer just now, which says nothing about whether it is connected. */
+export type ToastConnectionSummary = { state: "unavailable" | "disconnected" | "connected" | "needs-reconnect" | "unreachable";
+  /** The café's locations, to say which Toast location each one is. */
+  locations?: { id: string; name: string }[];
+  /** Keys from before a disconnect are still kept, so it can be connected again without new ones. */
+  saved?: boolean };
+/** The keys the owner made in Toast, with the Toast location each of the café's own is. A café without a location of its own sends an empty one. */
+export type ToastConnectionInput = { action: "reconnect" } | { action: "connect"; clientId: string; clientSecret: string; locations: { id: string; restaurantId: string }[] };
+
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
   access: "/api/workspace/access",
@@ -247,6 +256,7 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   square: "/api/workspace/square",
+  toast: "/api/workspace/toast",
   employees: "/api/workforce",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",

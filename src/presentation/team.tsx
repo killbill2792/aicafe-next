@@ -472,7 +472,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       <div className="cap">Works with</div>
       <div className="group">
         <Row ic="users" label="Colleagues" value={colleagues.length ? <span className="mini-stack">{colleagues.slice(0, 4).map((c) => <EmployeeMark key={c.id} employee={c} size={22} />)}</span> : "None"} onClick={() => open("team")} />
-        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Business records<Icon n="right" sm /></span></button>
+        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Connections<Icon n="right" sm /></span></button>
       </div>
       <div className="group" style={{ marginTop: 24 }}>
         {employee.state === "paused"

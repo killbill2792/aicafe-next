@@ -297,3 +297,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** Whoever adds an input that the app writes also says how the owner reads it, in the same place that defines it.
 
 **The repair.** `planMessage`, beside the two sentences it reads, gives the owner's own words over the plan they are about. What the employee receives is unchanged, so conversations saved before read properly too.
+
+### 2026-12-29 · A label that says "Connected" has checked it
+
+**What went wrong.** The Connections page showed a row with the café's name and "records", always marked "Connected". It stood for the till, named neither Toast nor anything the owner knows, and nothing checked it. It said the same during an outage and for a café without a till, and there was no way to connect or disconnect it.
+
+**Why.** The row was made when the app still copied the till's records into its own database, which was always there. The copy was retired on December 22 and the row stayed, with its words.
+
+**The rule.** When what a label stands for is retired, the label goes with it. A state on a page comes from the thing it names, at the moment it is shown.
+
+**The repair.** The row is Toast, beside Square and in the same shape, with what Toast answers now. The owner can connect and disconnect it, and every connection asks before it is taken away. The label never reached employees, so it did not cause what they said about the outage.

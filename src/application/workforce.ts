@@ -22,14 +22,14 @@ import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunc
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
-import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
+import { connectLiveToast, connectToastAccount, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastAccount, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
-import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary } from "./workspace-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
 import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
@@ -426,6 +426,7 @@ export class Workforce {
     private readonly googleConfig?: GoogleOAuthConfig,
     private readonly instagram?: ComposioInstagram,
     private readonly square?: SquareConfig,
+    private readonly toastAccount?: (businessId: string) => Promise<ToastAccount>,
   ) {}
 
   private token(id: string) {
@@ -2879,6 +2880,27 @@ export class Workforce {
     const binding = await this.readSquareBinding(owner, version, vault.id);
     await this.transaction(async connection => { if (await this.ownerVersion(connection, owner) !== version) throw conflict(); });
     return { state: binding.tools.length ? "connected" : "needs-reconnect", environment };
+  }
+
+  async toastConnection(owner: Owner): Promise<ToastConnectionSummary> {
+    if (!this.toastAccount) return { state: "unavailable" };
+    await this.transaction(connection => this.verifyOwner(connection, owner));
+    return (await this.toastAccount(owner.businessId)).status();
+  }
+
+  connectToast(owner: Owner, input: ToastConnectionInput) { return this.changeToast(owner, account => account.connect(input)); }
+  disconnectToast(owner: Owner) { return this.changeToast(owner, account => account.disconnect()); }
+
+  /** One change at a time for the café: employees read Toast through the app, so unlike Square no session has to let go of it. */
+  private async changeToast(owner: Owner, change: (account: ToastAccount) => Promise<ToastConnectionSummary>) {
+    const open = this.toastAccount;
+    if (!open) throw new AccessError(503, "The Toast connection is being configured.");
+    const result = await this.store.lock("toast-account:" + owner.businessId, async connection => {
+      await this.store.transaction(connection, () => this.verifyOwner(connection, owner));
+      return change(await open(owner.businessId)).catch(error => { throw error instanceof ToolFailure ? new AccessError(409, error.message) : error; });
+    });
+    if (!result) throw conflict();
+    return result;
   }
 
   private squareStateSignature(payload: string) {
@@ -6606,6 +6628,7 @@ export function configuredWorkforce() {
         ? new ComposioInstagram(env.COMPOSIO_API_KEY,fetch,env.OPENAI_WEBHOOK_SECRET ? env.COMPOSIO_OAUTH_CALLBACK_VERIFIER_URL : undefined) : undefined,
       // Like Google, revocation reaches running sessions through the signed native idle webhook.
       env.OPENAI_WEBHOOK_SECRET ? squareConfig(env) : undefined,
+      env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY && env.TOAST_ALLOWED_API_HOSTS ? connectToastAccount : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };

@@ -1309,10 +1309,75 @@ test("one Google account connection returns through the existing owner workspace
   await expect(google.getByText("Connected",{exact:true})).toBeVisible();
   expect(completions).toBe(1);
   await google.click();
+  // Asked first. The answer that comes first to hand keeps it.
+  const sure=page.getByRole("alertdialog");
   await page.getByRole("button",{name:"Disconnect Google"}).click();
+  await expect(sure).toContainText("Are you sure you want to disconnect Google?");
+  await sure.getByRole("button",{name:"Keep it connected"}).click();
+  await expect(sure).toHaveCount(0);
+  expect(disconnects).toBe(0);
+  await page.getByRole("button",{name:"Disconnect Google"}).click();
+  await sure.getByRole("button",{name:"Disconnect",exact:true}).click();
   await expect(connect.getByText("Connect",{exact:true})).toBeVisible();
   expect(disconnects).toBe(1);
   await capture(page,"google-disconnected",testInfo);
+});
+
+test("Toast is shown as Toast with its real state, asks before it is disconnected, and can be connected again", async ({ page }, testInfo) => {
+  // Synthetic provider only. What Toast and the saved rows answer is covered by the account and HTTP tests.
+  await signIn(page);
+  const locations = [{ id: "00000000-0000-4000-8000-0000000000a1", name: "Main Street" }];
+  let summary = { state: "connected", locations }, refuse = true; const sent = [];
+  await page.route("**/api/workspace/toast", async route => {
+    const request = route.request();
+    if (request.method() === "DELETE") { sent.push("disconnect"); summary = { state: "disconnected", locations, saved: true }; }
+    if (request.method() === "POST") {
+      sent.push(request.postDataJSON());
+      if (refuse) { refuse = false; return route.fulfill({ status: 409, json: { error: "Toast didn't accept this client ID and client secret. Check both and try again." } }); }
+      summary = { state: "connected", locations };
+    }
+    return route.fulfill({ json: summary });
+  });
+  await page.goto(url() + "/#connections");
+  const connected = page.getByRole("region", { name: "Connected", exact: true }), available = page.getByRole("region", { name: "Available connections" });
+  const panel = page.locator("aside.panel"), sure = page.getByRole("alertdialog");
+  await expect(connected.getByRole("button", { name: "Toast", exact: true })).toContainText("Connected", { timeout: 20_000 });
+  await expect(page.getByText(/records$/)).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await capture(page, "toast-connected", testInfo);
+  await connected.getByRole("button", { name: "Toast", exact: true }).click();
+  await panel.getByRole("button", { name: "Disconnect Toast" }).click();
+  await expect(sure).toContainText("Are you sure you want to disconnect Toast?");
+  await capture(page, "toast-are-you-sure", testInfo);
+  await sure.getByRole("button", { name: "Keep it connected" }).click();
+  expect(sent).toEqual([]);
+  await panel.getByRole("button", { name: "Disconnect Toast" }).click();
+  await sure.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Connect again" })).toBeVisible();
+  // New keys: what Toast refuses is said, and what was typed stays.
+  await panel.getByLabel("Client ID").fill("client-1");
+  await panel.getByLabel("Client secret").fill("fixture-value");
+  await panel.getByLabel("Location GUID").fill("00000000-0000-4000-8000-000000000002");
+  await expect(panel.getByLabel("Client secret")).toHaveAttribute("type", "password");
+  await noHorizontalScroll(page);
+  await capture(page, "toast-connect", testInfo);
+  await panel.getByRole("button", { name: "Connect Toast" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Toast didn't accept");
+  await expect(panel.getByLabel("Client ID")).toHaveValue("client-1");
+  await panel.getByRole("button", { name: "Connect again" }).click();
+  await expect(panel.locator(".kv")).toContainText("Connected");
+  expect(sent).toEqual(["disconnect", { action: "connect", clientId: "client-1", clientSecret: "fixture-value", locations: [{ id: locations[0].id, restaurantId: "00000000-0000-4000-8000-000000000002" }] }, { action: "reconnect" }]);
+  // Not reached is not disconnected: it stays where it was, and nobody is asked to connect it.
+  summary = { state: "unreachable", locations };
+  await page.reload();
+  await expect(connected.getByRole("button", { name: /^Toast/ })).toContainText("Can’t be reached", { timeout: 20_000 });
+  await expect(available.getByRole("button", { name: /Toast/ })).toHaveCount(0);
+  await capture(page, "toast-not-reached", testInfo);
+  // A café on another till is offered Toast and never told that it is connected.
+  summary = { state: "disconnected", locations, saved: false };
+  await page.reload();
+  await expect(available.getByRole("button", { name: "Connect Toast", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Connected", exact: true }).getByRole("button", { name: /Toast/ })).toHaveCount(0);
 });
 
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {
@@ -2874,6 +2939,7 @@ test("Instagram uses the existing shared connection row and native owner callbac
   await linkedRow.click();
   await expect(page.getByRole("button",{name:"Disconnect Instagram"})).toBeVisible();
   await page.getByRole("button",{name:"Disconnect Instagram"}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"Disconnect",exact:true}).click();
   await expect(row).toBeVisible();
   await noHorizontalScroll(page);
 });

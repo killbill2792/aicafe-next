@@ -17,6 +17,18 @@ export class ToastApiError extends Error {
 // Toast identifiers are RFC-4122-formatted UUIDs of more than one version.
 export const GUID=z.uuid();
 const tokenSchema=z.object({token:z.object({accessToken:z.string().min(1),expiresIn:z.number().positive()})});
+const restaurantSchema=z.looseObject({guid:GUID,general:z.looseObject({timeZone:z.string().min(1),
+  closeoutHour:z.number().int().min(0).max(12),
+  name:z.string().nullish()})});
+async function login(origin:string,clientId:string,clientSecret:string):Promise<Response> {
+  try {
+    return await fetch(origin+"/authentication/v1/authentication/login",{
+      method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({clientId,clientSecret,userAccessType:"TOAST_MACHINE_CLIENT"}),
+    });
+  }catch {throw new ToastApiError("timeout");}
+}
 const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 /** Toast requires a numeric timezone offset without the ISO colon; query-string
  * plus signs must be percent-encoded. The existing UTC-offset convention is safe. */
@@ -124,6 +136,31 @@ export function toastNextPageQuery(
     throw new ToastApiError("invalid_response");
 
   return Object.fromEntries(nextEntries);
+}
+
+/** What Toast itself says about keys an owner gives, asked before anything of the café's connection changes:
+ * whether it accepts them, and each location's own name, time zone and closing hour. */
+export async function checkToastKeys(origin:string,clientId:string,clientSecret:string,restaurantGuids:readonly string[]) {
+  const trusted=trustedToastOrigin(origin),answer=await login(trusted,clientId,clientSecret);
+  // A login Toast can't read (400) is a mistyped ID or secret, like one it doesn't know.
+  if(!answer.ok)throw answer.status===400?new ToastApiError("authentication",400):failure(answer.status,"authentication");
+  const parsed=tokenSchema.safeParse(await answer.json().catch(()=>null));
+  if(!parsed.success)throw new ToastApiError("invalid_response");
+  const found:{guid:string;name?:string|null;timeZone:string;closeoutHour:number}[]=[];
+  for(const guid of restaurantGuids){
+    if(!GUID.safeParse(guid).success)throw new ToastApiError("unauthorized_location");
+    let res:Response;
+    try {
+      res=await fetch(trusted+"/restaurants/v1/restaurants/"+guid,{redirect:"error",signal:AbortSignal.timeout(12000),
+        headers:{"Authorization":"Bearer "+parsed.data.token.accessToken,"Toast-Restaurant-External-ID":guid,"Accept":"application/json"}});
+    }catch {throw new ToastApiError("timeout");}
+    if(!res.ok)throw [400,401,403,404].includes(res.status)?new ToastApiError("unauthorized_location",res.status):failure(res.status);
+    const restaurant=restaurantSchema.safeParse(await res.json().catch(()=>null));
+    if(!restaurant.success)throw new ToastApiError("invalid_response");
+    const {name,timeZone,closeoutHour}=restaurant.data.general;
+    found.push({guid,name,timeZone,closeoutHour});
+  }
+  return found;
 }
 
 type Credential={api_origin:string;client_id:string;client_secret_enc:string;configuration_version:number|string;
@@ -283,16 +320,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
           const latest=await row(expected),already=validCached(latest);
           if(already){await connection(true);return already;}
           const origin=trustedToastOrigin(latest.api_origin);
-          let res:Response;
-          try {
-            res=await fetch(origin+"/authentication/v1/authentication/login",{
-              method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
-              headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({clientId:latest.client_id,
-                clientSecret:decryptToken(latest.client_secret_enc),
-                userAccessType:"TOAST_MACHINE_CLIENT"}),
-            });
-          }catch {throw new ToastApiError("timeout");}
+          const res=await login(origin,latest.client_id,decryptToken(latest.client_secret_enc));
           if(!res.ok){
             if(res.status===429){
               const retryAt=toastRetryAt(res);
@@ -463,9 +491,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
   }
   async function fetchRestaurantInfo(restaurantGuid:string,allowUnverified=false,deadlineAt?:number) {
     return request("/restaurants/v1/restaurants/"+restaurantGuid,restaurantGuid,
-      z.looseObject({guid:GUID,general:z.looseObject({timeZone:z.string().min(1),
-      closeoutHour:z.number().int().min(0).max(12),
-      name:z.string().nullish()})}),{allowUnverified,deadlineAt});
+      restaurantSchema,{allowUnverified,deadlineAt});
   }
   return {request,fetchRestaurantInfo,assertSourceAccess,verifiedLocations,forget};
 }

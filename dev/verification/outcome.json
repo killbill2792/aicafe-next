@@ -1,12 +1,12 @@
 {
-  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again. What the owner writes on a plan shows in the chat as their own words, and what only the database itself runs is closed to everyone outside",
+  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again. What the owner writes on a plan shows in the chat as their own words, and what only the database itself runs is closed to everyone outside. Toast is shown as Toast with its real state, and the owner can connect it and, once asked if they are sure, disconnect it",
   "base": "9e1e21d2d6f615e7fc75d5770bb04d80cf47026d",
   "prior": "01be2595ecc373584c32e60b66c6c27da676f27d",
-  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job. The chat drew the whole message the app sends an employee about a plan, though only part of it is the owner's. Nine trigger functions and one view of the older app kept the access Supabase gives to everything new.",
-  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost. An owner who wrote two words on a plan saw them inside a line of code. Supabase's security check of December 29 had one critical entry and nine functions open without signing in.",
-  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed. A café that has connected nothing is still told what it can connect and who does it. A plan's check keeps its rule, and what is left of a refused job is never done twice. An employee still receives the whole message about a plan. Triggers still fire, and who may read which table does not change.",
-  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card. The profile no longer offers to connect a service whose check failed. The older app's view of staged clock times is no longer open to signed-in people, since no app reads it.",
-  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none. Supabase's security check after the migration, which should have no critical entry.",
+  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job. The chat drew the whole message the app sends an employee about a plan, though only part of it is the owner's. Nine trigger functions and one view of the older app kept the access Supabase gives to everything new. The row for the till was made when its records were copied into the app, and kept its fixed words after the copy was retired.",
+  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost. An owner who wrote two words on a plan saw them inside a line of code. Supabase's security check of December 29 had one critical entry and nine functions open without signing in. The till was listed under the café's name as always connected, also while it could not be reached.",
+  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed. A café that has connected nothing is still told what it can connect and who does it. A plan's check keeps its rule, and what is left of a refused job is never done twice. An employee still receives the whole message about a plan. Triggers still fire, and who may read which table does not change. The live café's Toast connection works as it did, and a café on Square or without a till is never told that Toast is connected.",
+  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card. The profile no longer offers to connect a service whose check failed. The older app's view of staged clock times is no longer open to signed-in people, since no app reads it. The row called records is gone.",
+  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none. Supabase's security check after the migration, which should have no critical entry. Cafés that connect Toast by themselves, and whether each that disconnects can connect again.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -27,7 +27,7 @@
       ]
     },
     "connector": {
-      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean. A read from any connected service is named under the answer, and one that failed is not. A service whose check failed says so, and only one known not to be connected points to the owner. The database's own functions cannot be called from outside, and its triggers still fire.",
+      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean. A read from any connected service is named under the answer, and one that failed is not. A service whose check failed says so, and only one known not to be connected points to the owner. The database's own functions cannot be called from outside, and its triggers still fire. The till is named Toast, its state is what Toast answers now, and new keys replace the saved ones only once Toast accepts them.",
       "negative": "src/application/workforce-reliability.test.ts::says a service could not be reached instead of offering to connect it, and points to the owner only for one known not to be connected",
       "positive": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client tells a fault in AI Cafe's own database from an answer by Toast",
       "postgres": [
@@ -36,8 +36,8 @@
       ]
     },
     "owner": {
-      "expected": "A plan the owner was asked about shows once with its goal. What nobody asked about has no Approve or Decline.",
-      "negative": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
+      "expected": "A plan the owner was asked about shows once with its goal. What nobody asked about has no Approve or Decline. Only the café's signed-in owner reads or changes its Toast connection.",
+      "negative": "src/application/toast-http.test.ts::reads, connects and disconnects the café's Toast for its signed-in owner only",
       "positive": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
@@ -55,6 +55,11 @@
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
+    },
+    "staff": {
+      "expected": "Nothing about staff changes. A café on Square or without a till sees Toast offered and never as connected.",
+      "negative": "src/integration/pos/toast/account.test.ts::shows a café that never connected Toast, such as one on Square, as not connected",
+      "positive": "src/integration/pos/toast/account.test.ts::says what Toast answers now: connected, refused, or not reached, which is never called disconnected"
     },
     "unmapped": {
       "expected": "The design guide lists the source line among the parts of an answer. A quote of the owner's own still shows as before.",
@@ -75,9 +80,9 @@
       "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back"
     },
     "recovery": {
-      "expected": "A one-time job that the AI service refused is found again after days without any finished work. One that may have acted, was stopped, was set again or is more than a week late is not repeated.",
+      "expected": "A one-time job that the AI service refused is found again after days without any finished work. One that may have acted, was stopped, was set again or is more than a week late is not repeated. A Toast connection that was disconnected comes back with the keys that were kept, after Toast accepts them again.",
       "negative": "src/application/workforce-reliability.test.ts::never repeats an own job that may have done something, that somebody stopped, or that was set again",
-      "positive": "src/application/workforce-reliability.test.ts::still finds a refused job after days in which the service refused all work"
+      "positive": "src/integration/pos/toast/account.test.ts::ends every read on a disconnect, and connects again with the kept keys after asking Toast"
     },
     "coworker": {
       "unaffected": "Colleague messages are sent, held and answered as before. No message is read to decide what is a chore."
@@ -87,9 +92,6 @@
     },
     "meetings": {
       "unaffected": "A plan proposed in a meeting uses the same form and rule. Nothing else about a meeting changes."
-    },
-    "staff": {
-      "unaffected": "The staff screen and its messages are unchanged. A plan that names a staff member always reaches the owner."
     },
     "zero-staff": {
       "unaffected": "A café without staff follows the same path. Nothing here needs a staff member to exist."

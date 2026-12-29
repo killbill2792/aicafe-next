@@ -3,6 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {ToolFailure,type ToastLiveInput,type ToastLiveTools} from "../../business-mcp";
 import {retainProviderPayload} from "../externalData/retainPayload";
+import {toastAccount,toastSignInOrigin,type ToastAccount} from "./account.server";
 import {createToastClient,GUID,reconcileSavedToastConnections,ToastApiError} from "./client";
 import {TOAST_GENERATED_TOOLS,TOAST_KITCHEN_SPEC_GAPS,TOAST_LIVE_READ_OPERATIONS} from "./readOperations";
 import {sourceBusinessDay} from "./sourceDates";
@@ -112,6 +113,11 @@ export function toastFailureText(error:ToastApiError) {
   if(error.category==="saved_connection_unavailable")
     return "AI Cafe could not read its own saved Toast connection just now. This is not an answer from Toast, and it does not mean Toast is disconnected.";
   return "Toast API "+error.category+(error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:"");
+}
+
+/** The owner's side of the same connection. */
+export function configuredToastAccount(businessId:string):ToastAccount {
+  return toastAccount(serviceDatabase(),businessId,toastSignInOrigin());
 }
 
 export function configuredToastLiveRead(businessId:string):ToastLiveTools {
