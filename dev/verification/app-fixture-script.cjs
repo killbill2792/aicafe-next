@@ -65,8 +65,14 @@ function answered(output) {
   return `Thanks. I'll go ahead with **${chosen ?? answer?.text ?? "that"}** and update you here once it's done.`;
 }
 
+const menuPhotos = ["1", "2", "3"].map(n => `a1b2c3d4-0000-4000-8000-00000000000${n}`);
+const winterPost = "Our winter menu is here.\n\nGingerbread latte, orange mocha and warm cinnamon buns, from Monday at 7 AM.\n\n#wintermenu #latte";
+
 function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, preview, document, approve }) {
   const name = agent?.name;
+  const request = (action, services, details, rest = {}) => document("request_action", { request: { action, details }, services, ...rest });
+  const open = () => ({ validFrom: new Date(Date.now() - 60_000).toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const settled = (call, output) => [call, { type: "function_call_output", id: call.id + "-result", call_id: call.call_id, turn_id: call.turn_id, status: "completed", error: null, output: JSON.stringify(output) }];
   if(input==="Fixture sign-in history evidence") {
     const request=(origin)=>{
       const {id,turn_id}=text("assistant","");
@@ -135,9 +141,9 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/label",value:"Updated native bound result"})},{ok:true,title:"fixture_bound_result",version:4,elementCount:1,issues:[],feedback:""}),
     text("assistant","Fixture native presentation revised.")
   ];
-  // An email the employee proposes is sent only by the owner's Send; Discard drops it.
-  if (answer?.output?.status === "discarded") return [text("assistant", "Discarded. Nothing was sent.")];
-  if (answer?.output?.status === "sent") return [text("assistant", "Sent from your Gmail.")];
+  // What the owner decided about a request, in the words for that kind of action.
+  const asked = answer?.callId && session.items.find(item => item.type === "function_call" && item.name === "request_action" && item.call_id === answer.callId);
+  if (asked && answer.output.status === "declined") return [text("assistant", JSON.parse(asked.arguments).request.action === "add_routine" ? "No recurring routine was created." : "Declined. Nothing was sent.")];
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {
     return [text("assistant", answer.approval === "approve"
@@ -148,16 +154,15 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
   if (answer?.output?.dismissed === true) return [text("assistant", "Understood, I'll leave that question for now.")];
-  if (answer?.output?.status === "created" && answer.output.routine?.name?.startsWith("Fixture approved routine")) {
+  if (answer?.output?.status === "done" && answer.output.routine?.name?.startsWith("Fixture approved routine")) {
     return [text("assistant", "Your recurring routine is active.")];
   }
-  if (answer?.output?.status === "declined") return [text("assistant", "No recurring routine was created.")];
   if (input.startsWith("Fixture propose recurring routine ")) {
-    if (!session.tools.some(tool => tool.type === "function" && tool.name === "request_routine" && tool.async) || session.tools.some(tool => tool.type === "automations"))
-      throw new Error("Expected the async owner routine request");
-    const schedule = { type: "periodic", name: "Fixture approved routine " + input.split(" ").at(-1),
+    if (!session.tools.some(tool => tool.type === "function" && tool.name === "request_action" && tool.async) || session.tools.some(tool => tool.type === "automations"))
+      throw new Error("Expected the async owner request");
+    const details = { name: "Fixture approved routine " + input.split(" ").at(-1),
       expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review delivery receipts every Monday." };
-    return [text("assistant", "A weekly review could help."), document("request_routine", { schedule })];
+    return [text("assistant", "A weekly review could help."), request("add_routine", ["aicafe"], details)];
   }
   if (answer) return [text("assistant", answered(answer.output))];
   if (input === "Check whether we have enough oat milk for tomorrow") {
@@ -170,15 +175,36 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
   if(input==="Draft an Instagram reply about hours."){
-    return [text("assistant","Here’s a draft."),document("request_instagram",{accountId:"390",
-      validFrom:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),
-      content:{type:"reply",mediaId:"391",commentId:"392",message:"We are open today."}})];
+    return [text("assistant","Here’s a draft."),request("reply",["instagram"],{postId:"391",commentId:"392",text:"We are open today."},open())];
   }
   if (input === "Email supplier@example.test that we can meet at 8 pm tomorrow.") {
-    if (!session.tools.some(tool => tool.type === "function" && tool.name === "send_email" && tool.async)) throw new Error("Expected the async owner email request");
-    return [text("assistant", "Here's the email for you to send."), document("send_email", { to: ["supplier@example.test"], subject: "Meeting tomorrow",
+    if (!session.tools.some(tool => tool.type === "function" && tool.name === "request_action" && tool.async)) throw new Error("Expected the async owner request");
+    return [text("assistant", "Here's the email for you to send."), request("send_email", ["gmail"], { to: ["supplier@example.test"], subject: "Meeting tomorrow",
       body: "Hi,\n\nWe can meet at 8 pm tomorrow. I'll share the Zoom link soon.\n\nThanks" })];
   }
+  // One of every kind of request: they all wait on the same card, in the chat, on Home and in Work.
+  if (input === "Prepare everything for the winter menu.") return [
+    text("assistant", "The winter menu is ready to go out. Here is each piece for your yes."),
+    request("post", ["instagram", "facebook"], { photos: menuPhotos, text: winterPost }, open()),
+    request("send_email", ["gmail"], { to: ["orders@dairy.example.test"], cc: ["kitchen@example.test"], subject: "More oat milk for the winter menu",
+      body: "Hi,\n\nOur winter menu starts on Monday, so we expect to need more oat milk. Could you add two more cases to our Monday delivery?\n\nPlease tell us if the price changes.\n\nThank you" }),
+    request("reply", ["facebook"], { postId: "391", commentId: "392", text: "Yes! The gingerbread latte is lovely with oat milk. See you soon." }, open()),
+    request("add_routine", ["aicafe"], { name: "Winter menu check", expression: "0 8 * * 1", timezone: "America/Los_Angeles",
+      instructions: "Every Monday, compare what each winter drink sold with the week before, and tell me which one to feature next." }),
+  ];
+  if (input === "Set our winter opening hours.") return [
+    text("assistant", "I'm ready to change the hours on the booking site.", "commentary"),
+    approve({ name: "set_opening_hours", message: "Change the café's opening hours.", arguments: { location: "Harbor Street", hours: { weekdays: "7:00 AM to 4:00 PM", weekends: "8:00 AM to 5:00 PM" },
+      closed: ["December 25", "January 1"], notify_guests: false, message: "We open an hour later on weekends this winter.\nSee you soon!" } }),
+  ];
+  // How each looks once it is answered: done, done in one place only, and not done.
+  if (input === "Show me what you decided about the winter menu.") return [
+    ...settled(request("post", ["instagram", "facebook"], { photos: menuPhotos, text: winterPost }, open()), { status: "done", places: { instagram: { status: "done" }, facebook: { status: "done" } } }),
+    ...settled(request("send_email", ["gmail"], { to: ["orders@dairy.example.test"], subject: "More oat milk for the winter menu", body: "Could you add two more cases?" }), { status: "done" }),
+    ...settled(request("post", ["instagram", "facebook"], { photos: menuPhotos.slice(0, 2), text: "Gingerbread week starts today." }, open()), { status: "partly", places: { instagram: { status: "done" }, facebook: { status: "not done" } } }),
+    ...settled(request("reply", ["facebook"], { postId: "391", commentId: "392", text: "We close at 5 PM." }, open()), { status: "declined" }),
+    text("assistant", "That is everything you decided."),
+  ];
   // Recorded native approval for an authorized business handoff, not memory.
   if (input === "Ask a colleague to review Saturday staffing.") {
     return [

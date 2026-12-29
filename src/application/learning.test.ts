@@ -6,7 +6,8 @@ import { colleaguePrefix, planPrefix, planReply, promptUserName, standingHandove
 import { answerSource, checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, namedProof, proofLater, recordTopic, repeatedEntries, savedEntries, withProof, workRecord, type LearningAnswer } from "./learning";
 import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { toastReads } from "../integration/business-mcp";
-import { instagramLabel, instagramReads } from "../integration/composio-instagram";
+import { toolkitLabel } from "../integration/composio";
+import { socialToolkits } from "../integration/social";
 import { googleScopes, googleTools } from "../integration/google-workspace";
 import { squareGuides, squareLabel } from "../integration/square-mcp";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
@@ -99,14 +100,14 @@ it("names where an answer's reads came from, for every connected service, and no
   const call = (server_label: string, name: string, more = {}) => answerSource(item({ type: "mcp_call", turn_id: "now", server_label, name, arguments: "{}", output: { content: [{ type: "text", text: "[]" }] }, ...more }));
   // Every service the app connects, each by its own list of reads.
   expect(toastReads.map(name => call("aicafe", name))).toEqual(toastReads.map(() => "toast"));
-  const services: [string, readonly string[]][] = [[squareLabel, ["make_api_request"]], [instagramLabel, instagramReads], ...googleTools(googleScopes).map(({ serverLabel, names }): [string, string[]] => [serverLabel, names])];
+  const services: [string, readonly string[]][] = [[squareLabel, ["make_api_request"]], ...Object.values(socialToolkits).map((toolkit): [string, readonly string[]] => [toolkitLabel(toolkit), toolkit.reads]), ...googleTools(googleScopes).map(({ serverLabel, names }): [string, string[]] => [serverLabel, names])];
   for (const [server, names] of services) expect(names.map(name => call(server, name))).toEqual(names.map(() => server));
   expect([call("aicafe", "computer"), answerSource(item({ type: "web_search_call", turn_id: "now" }))]).toEqual(["computer", "web"]);
   // A read that failed or is not finished, the café's own notes and guides, a card, a command, and what was sent or posted.
   expect([call("aicafe", toastReads[0], { output: { isError: true, content: [{ type: "text", text: "No access" }] } }), call("aicafe", toastReads[0], { status: "in_progress" }),
     call(squareLabel, "make_api_request", { error: "Down" }), answerSource(item({ type: "web_search_call", turn_id: "now", status: "in_progress" })), answerSource(says("now", "assistant", "Done."))]).toEqual(Array(5).fill(undefined));
   for (const name of ["cafe_knowledge", "universal_reference", "employee_profile", "render_spec", "shell", "create_image", "initialize"]) expect(call("aicafe", name)).toBeUndefined();
-  expect([call(instagramLabel, "INSTAGRAM_SEND_TEXT_MESSAGE"), ...[...squareGuides].map(name => call(squareLabel, name))]).toEqual([undefined, undefined, undefined]);
+  expect([call(toolkitLabel(socialToolkits.instagram), "INSTAGRAM_SEND_TEXT_MESSAGE"), ...[...squareGuides].map(name => call(squareLabel, name))]).toEqual([undefined, undefined, undefined]);
 });
 
 describe("what stands behind a save", () => {

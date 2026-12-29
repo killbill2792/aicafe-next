@@ -39387,6 +39387,1028 @@
           ]
         }
       ]
+    },
+    {
+      "id": "one-approval-path-20261229",
+      "title": "One request, one card and one set of steps for everything done in the owner's name",
+      "owner": "application",
+      "necessity": "Three services had three forms, three cards and three functions after a yes, and any other action had a card with only its name. A new service meant changing about eight places, among them the database's list of kinds, and a card could leave out part of what went out.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API async function tools",
+          "reference": "https://developers.openai.com/api/docs/guides/function-calling",
+          "result": "Used. One async tool holds every request. The provider keeps the call, the card reads it, and the owner's decision is its late result. The model is shown only some JSON Schema keywords, so the form uses anyOf and enum."
+        },
+        {
+          "name": "OpenAI Agents API native MCP approvals",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Kept for what the platform itself waits for, on the same card. Not used for these actions: an approval there lets the provider make the call at once and holds the turn, with no place for the account, the time, the plan or a receipt that prevents a second send."
+        },
+        {
+          "name": "Assistant UI tool approval parts",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Used, with the app's one decision card. The library has no part that draws arbitrary details of a request as text, facts and pictures."
+        },
+        {
+          "name": "Composio managed Facebook connection",
+          "reference": "https://docs.composio.dev/toolkits/facebook",
+          "result": "Used through the same tool router session as Instagram. The connection code no longer names a service; each service brings the tools it uses. Its list of Pages can carry their access tokens, so only the server calls it, for names."
+        },
+        {
+          "name": "Composio tool execution without a card",
+          "reference": "https://docs.composio.dev/docs/tool-router",
+          "result": "Rejected as for Instagram: employees get the read tools only, and the server writes after the owner's yes."
+        }
+      ],
+      "ownership": "Application owns the list of services and actions (owner-actions), what a yes does (decideAction) and how earlier requests are read (earlier-requests). Integration owns each service's connection and its toolkit. Business owns the receipts, under one general kind. Presentation draws the request (ActionCard) in the chat, on Home and in Work.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync",
+        "business-mcp"
+      ],
+      "replacementImpact": "Removed: email.ts and publication.ts, the routine, email and Instagram request tools, the four cards, decideEmailRequest, decidePublication and decideRoutineRequest, the Instagram-only route and its preview. New: one tool, one route for the social connections, one read tool for the photos the owner attached and one migration that adds a receipt kind. Requests saved before keep their approval and receipt. No dependency, environment variable, scheduler or worker.",
+      "authorization": "Owner requests in the project chat, Dec 29, 2026: one path for all actions and future ones, the card shows exactly what goes out, delete the old ones, and the same cards in the chat. Applying the migration and merging wait for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/application/owner-actions.test.ts",
+          "observation": "Every value of every known action is on its card. New opening hours, a text to staff and an ad with a budget, which the app does not know, show every detail and cannot be approved. Earlier requests read as the same request under the approval and receipt they had."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: a post with two photos to two services, one of which stops answering, is published once where it worked, and the next yes sends only to the other. Orders, outreach, replies, routines, a changed account, a changed comment, an ended connection and a revoked owner behave as before."
+        },
+        {
+          "path": "src/integration/composio.test.ts",
+          "observation": "The connection serves both services. One photo is a post, several are one post to swipe through, and two shared Pages are never guessed between."
+        },
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "The card shows an email, a post, a routine, an unknown action and requests saved in the old form."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app on desktop and phone sizes, a post with three photos, an email, a reply, a routine and an action the app has no entry for show everything they hold in the chat, on Home and in Work, and can be answered there."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
+          "before": "9033d37fc14d4b4405060a5c8eb3c596b2fae154259fbae6ce29f50cc070557d",
+          "after": "b0f2a28839f9c71ebb41a8773099966fcca0a14fa9d0c565bac183da314a9e23",
+          "locations": [
+            "docs/assistant-ui-capabilities.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "ccb35c3ecba963f70085dee734ab417933f95e6be414eb9692977682682e397d",
+          "after": "4fe98d272d0c2ef956179925eb246568bcb6428b59ff670a6c1ef89de8510be0",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:app/api/workspace/instagram/callback/route.ts",
+          "before": "48f6351ef800ddfae366a6de78c75e371c9b3a0ecd330f31e22dca1fa4754ec6",
+          "after": "969898d2e1a4b220fa5e9a2f4f860dcab48dcf4a3394157eb9de605dcd499312",
+          "locations": [
+            "app/api/workspace/instagram/callback/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:app/api/workspace/instagram/route.ts",
+          "before": "552f469284f1062567bb0b76edc5e5fa8df56577cf0ea62b1a68afa8e4116de1",
+          "after": null,
+          "locations": [
+            "app/api/workspace/instagram/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:app/api/workspace/social/[service]/route.ts",
+          "before": null,
+          "after": "ad641ed64ce17df36eaf0bb968d058eca00126d67dde32d5ad7ff620efe7c14a",
+          "locations": [
+            "app/api/workspace/social/[service]/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "d89e8943c4f029d5a50e521f3f62875e0fd886c896c7424104e250dfabb3c625",
+          "after": "9a017308f327f05dadd53fecdf1d4445b33c9f41816c16a614636b643ad20a1c",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "ccf01712cf57b29f40da65a7613276b5ba2537e1b735a7f8fd04a0927bcb123e",
+          "after": "ab4c832cac9aa7b99848f416c282869eef2ba706b89a824d048ee04065d8d8ea",
+          "locations": [
+            "dev/verification/app-fixture-script.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "cbcc064c5cbcc889c4f26f94d38697f75d4076d33e25af1d023adfcbc1d18f6d",
+          "after": "a4f25b3d5fa569ee8552578295add6aaafa047885e1f28453efaa6c988a2db39",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "254beac316f74ebd28299a603686e20063b8b84c4427731b3ac7073e7b2edd28",
+          "after": "9d026c7ac706eb31e6e3d13df7f0a8358d0bb69ede46c51d787ae81ca249fa34",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "c67e1365d400b50a507e1cf84bb2617254cd5fd77e74cdbf8b3f31c304386eeb",
+          "after": "a9c9601e5094cdeeb9f11481d80a8b3e245a300df9fe998cbf6e0cd3c1a4f46b",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/assistant-ui-capabilities.md",
+          "before": "9033d37fc14d4b4405060a5c8eb3c596b2fae154259fbae6ce29f50cc070557d",
+          "after": "b0f2a28839f9c71ebb41a8773099966fcca0a14fa9d0c565bac183da314a9e23",
+          "locations": [
+            "docs/assistant-ui-capabilities.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "ccb35c3ecba963f70085dee734ab417933f95e6be414eb9692977682682e397d",
+          "after": "4fe98d272d0c2ef956179925eb246568bcb6428b59ff670a6c1ef89de8510be0",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:lib/luna/workforce/responsibility-library.ts",
+          "before": "de130453babda6d0822614107390f14e8173dd24c4c87ba997a1e8334be5a960",
+          "after": "7d5bfb1cb851471ee2f5d6cb376156137ab6c48c46f504343c162f886294303b",
+          "locations": [
+            "lib/luna/workforce/responsibility-library.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "1852f512c01854e88972e029af76f55df69b067ab128521c32b2a7ee3c0a40a1",
+          "after": "b2addd1af3df15167b97e40027eb309b075bf64f6cb938f09fa3c2900017dde7",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "7e23398c61985fa857121ecb449f4abf7cc8b24bf148bfeeaac1aebb74450623",
+          "after": "19e54318c2bd93eb33c7826a361dbd202a5e95da8175d08d8a38cee1297a13dd",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "78bdeaf16bf20c78c034f015bae50ba191c2bfa67a827253b54d83653b764bcb",
+          "after": "f31286b60e432e3bc5dfbdfaafe1d6f930a6470116981ad8ba1c8bda8cf8ffd1",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "a47d28de57a085f32361ad51c22c973da093056793a9bb61a9465bd143f30d16",
+          "after": "54084ddf5bc9325e5aa0fdc45ab04de860fc01643be74cb628e99f6e25b73395",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/earlier-requests.ts",
+          "before": null,
+          "after": "8e53fca183b788337d58f3276798fd72cf4734da45d8642f1dae33c0278bfe38",
+          "locations": [
+            "src/application/earlier-requests.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/email.ts",
+          "before": "9c1da1dbdfdce45aef122a884ce94a121821e935266cdd2e5286bfb6be422050",
+          "after": null,
+          "locations": [
+            "src/application/email.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/follow-up.test.ts",
+          "before": "3ce99ff2cb130eca4c93b2990bd3bdb5c3a7a774c00f77cc8338e9f6d9e64320",
+          "after": "5ecc78ed3179ab70267bab6552a17d438d60e3c75c39dda01f1cbdf53125bee9",
+          "locations": [
+            "src/application/follow-up.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "7f55b38940eae0f3b3ff9f758a4e38813297a98ceb630ff00a992e0de342ff29",
+          "after": "5901c50d2f502fe7976f928a7eefcf4f3d35e5f26475243fa867a40a7f658a25",
+          "locations": [
+            "src/application/google-session.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/instagram-http.ts",
+          "before": "e2c1871d40a944c2bd0cb36532caed239efcdf917c13a03deb6a3e2bdedb6a38",
+          "after": null,
+          "locations": [
+            "src/application/instagram-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "da4e88cf368da8eda32aa648fe5f6c2c5ca3315dc17d2714b8043f91d11482d3",
+          "after": "b5174947877d15787b802dd94aa16747a1dbad2420d7fbd37b100aa67130abdc",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "68cb6ca2c506f248889724811c487361fb3c65ae7462cda75b264c003c0ef40e",
+          "after": "a3ba352bbae5dc6fdda104f2f98d683e2fcf6a835749e2a7eec14aa38b2af99c",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/owner-actions.test.ts",
+          "before": null,
+          "after": "8314ca6a2eaabb7890968d7f87d865cd3b65d8837f13c6f8bc206c2b1f44c36f",
+          "locations": [
+            "src/application/owner-actions.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/owner-actions.ts",
+          "before": null,
+          "after": "09993d616468cfc7c35b11e618d6e401a7661854a68f96a51e5d06447b6e2636",
+          "locations": [
+            "src/application/owner-actions.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/publication.ts",
+          "before": "4d647785b80e0176f6440c2f44b8f8e9f9358ac2222722575119c6b9c93a22d5",
+          "after": null,
+          "locations": [
+            "src/application/publication.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/responsibility-library.test.ts",
+          "before": "32be5d61f09c5e9b3e0a7254f184881609f21d4bada5ee4a9dc8d835725011a1",
+          "after": "9897ca88d85f23a79ddf8f1a2c65286774928b8dac49d62077ecdb400f7bda65",
+          "locations": [
+            "src/application/responsibility-library.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "955da92c98f96eb1d524fe4dfce73dc98112247cd0c7884afa596fe675162651",
+          "after": "d5fe35a9bc3ecc2d9d0c31cd5d25ac9b077a604636df4ad8080519341d85788a",
+          "locations": [
+            "src/application/routines.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/social-http.ts",
+          "before": null,
+          "after": "b38bfcdc1cc9680de45130a5a5ec8176cff7d1d0b6e49bd4629509b87db12df6",
+          "locations": [
+            "src/application/social-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "5aaa8afb9b6ace80af96a82fc820fce725b10c2cb11a667b3aafbcf7a31eb719",
+          "after": "7b7e98135ad1911e05e87c485e1f2c9d7956af308851726c4855368eb62cf696",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
+          "after": "b425167068e30e6621ff346775c3e2055094fa803e9ab1fc96a35152cc83caf3",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "8821edff932336bc8465cc1f5df843b427a6040ad38cf57fe736761e2ee3a998",
+          "after": "69661c858e18945de71c35f4ce3eec73dc95ec9c3f6987c508b708130c4f97dc",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
+          "after": "a97718c1803b3a2da31ad840dc3e2ba9dad735016588ab8d1810414511fc55b2",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "d08c62efddf78905cfa755fd02e63694076efe17e5f79f7e5ba499bf80beb391",
+          "after": "2dcd4556b41a6aca0d74dfada9af7840db1fc01e7d8b91a9d2af2bba95aceb1f",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "0b18914ef267a619ff5940edde37bfd9a77e4364bb4b95089c54ded19bf8a598",
+          "after": "0a8561a4c2f6e10b9f183b6b5a3497e5806f5fbe7087e66f598dc7e0a48e937e",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "13316c0e20e938b9dcfe3b55e5bfe0e67f428baf0001f0b0724344dadb044cea",
+          "after": "029c432ca17ce83ad6d86c0e7a846363f3947eeacfe69d3d0ed0ae764bacd5b5",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/composio-facebook.ts",
+          "before": null,
+          "after": "30ec137db3fe368d3fb91ca60b249a4f2508d8621934e5270cb6977527d107b9",
+          "locations": [
+            "src/integration/composio-facebook.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/composio-instagram.test.ts",
+          "before": "4e0fb228d1bf7ed9b28c60ca27b72b66a698fa2732fc6259b86f43dc85fbfb5a",
+          "after": null,
+          "locations": [
+            "src/integration/composio-instagram.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/composio-instagram.ts",
+          "before": "9b505837c752c2e740cdad22b3e252ef54032eae45d021677ec462811987c989",
+          "after": "91e120c1cf447afc4cf803b6d090535245b2adfcb632c7b8748dd6d5a032302e",
+          "locations": [
+            "src/integration/composio-instagram.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/composio.test.ts",
+          "before": null,
+          "after": "a180dfa28bfd8b4eac80ec0dfad586194edfbefe5ed0aecd1112eda3a0e53d01",
+          "locations": [
+            "src/integration/composio.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/composio.ts",
+          "before": null,
+          "after": "a746f424647e673b3838137e0004d7acdbd0caed572e0578beb95bf77801ce8d",
+          "locations": [
+            "src/integration/composio.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/social.ts",
+          "before": null,
+          "after": "06aa35e0d3323fa2ad057eb3027ea0c8b99a0ae84c7783f9841f35b5beff8f8b",
+          "locations": [
+            "src/integration/social.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "f2ee32ffa316eab42bb3cd9cd11e65524aa8ec6d5433220594887494e48f278e",
+          "after": "b57feba955e843a50aec40f0bc74b90b30a7eff2be81fb01ecec36a5783e9e57",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/document-attachment.ts",
+          "before": "0540b9da3c7a339b377d652bbc84470016b734d9476bb8c1b008dafa8a48e1ae",
+          "after": "4794550b9ff81b762b593875f4d659c5c795aba0d490636e3615f4668386d397",
+          "locations": [
+            "src/presentation/document-attachment.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "19fe3ab461e187d2bb6436714e2fb264564da831621e9a3f3a47832f078470bb",
+          "after": "70f4a3de8b489f79af775107176db8a4a47290391014931af294c9429733dd5f",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "4f26afab63c757874215a956191d43eab5811dfddb5434cc3d269d0fde76ff3e",
+          "after": "1c09e3430a5f21442dd32277ad2c07027b31b9f0872c64ce3075cc73b82b460c",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/needs-you.tsx",
+          "before": "ae34be7059bebe786923989bd57c4f9faeea56066491f0f33cb4f467d4cf4304",
+          "after": "6d031a3fe50d60da81716a34e8f8042d04d353e712ca4d206f1eac6b7d228f05",
+          "locations": [
+            "src/presentation/needs-you.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": "78846f8a506ab54a708f387c8127c403b2e1b5fe82542b670c5a20dee4c84b6e",
+          "after": "772a380a9b7d2d26dee1cbf87a3df2af12184dabd1a834da941a2f6629fb469c",
+          "locations": [
+            "src/presentation/responsibilities.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "ba4b9283adf0828ffa060d2a7b7fb95288b653466ae4f538e44269142e829712",
+          "after": "a2600e992e4affdd7adc1125d8b1fda0d6cf623ebe96ec211f26189b0933b9f1",
+          "locations": [
+            "src/presentation/rich.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "002539495b530aee04f491a66f35e0f737b79e3f6bde99480b5a37e97f50b079",
+          "after": "a07b047f6203a879820409ba1aa218e02ac77c0bbac1094d742b0ba18bcd5a8e",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "d15adac6044bc06936417afb8dad298f343e5ea6478c18be8ccbc957a5386d1e",
+          "after": "da9ab5fc551971b0b7521780b0916031a9b9a98f0c0a1d3267531f5e254e981e",
+          "locations": [
+            "src/presentation/thread.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.test.ts",
+          "before": "e5a385bf4c2dbfb600b71f00f4e644937568341a158eff74b9a75e0fbd816208",
+          "after": "1384ab7b5608f9c0a1fb57535f1020550ba86dda30d5a969095302accd8d619d",
+          "locations": [
+            "src/presentation/tool-labels.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "3cef6957fb406b70f937e369e59125258a89ed98e9be1f82a8baf5fd046087f6",
+          "after": "b2093520addb9ea7ade14947a33482a9470cfcaffdfc5656e28e6ede79e81a4d",
+          "locations": [
+            "src/presentation/tool-labels.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "6c53c2bc813d91e6d376816688fcdb8340c27d4ccb284861563c33beee780846",
+          "after": "8e72b425bbca10c35a349292ae83f01823e3cd7b6c53c450f79b2721392f3bb5",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "8e22675167a2c545f1022250682e96e8a56bd2cb1918bef0c17f67be44c88b8e",
+          "after": "6d56b7bbf0232455bdf9c4b7b743c2eb41a2fb45d6140012a7d381740380e397",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "d1e057fea08e0088e4a8d8c8700a97c371fe07ab1b701287281388190c0f1f4d",
+          "after": "eabdaf261bac49490b7b01628fc69d5428417b0879fa622d74b5a75e98d2b730",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "artifact:supabase/migrations/20270103000000_owner_actions.sql",
+          "before": null,
+          "after": "fdfd915cc51410cb75c92e5a64b9062829fac45ebb90bce862154d002878bc93",
+          "locations": [
+            "supabase/migrations/20270103000000_owner_actions.sql"
+          ]
+        },
+        {
+          "id": "contract:application->src/integration/composio-instagram.ts",
+          "before": "96451a3094f3e4ffe4279edd2dbec8b365d98a5f65e416907d85244b4d7784d8",
+          "after": null,
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "contract:application->src/integration/composio.ts",
+          "before": null,
+          "after": "633f542a9e620ca2487eae853a562289fc47ac9f8b1db1e3b82169fd056e9217",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/composio-instagram.ts",
+          "before": "1322ea2c20f336af9cb7babde9b8cd26da812afd7411296aa9160f2d8852e01b",
+          "after": "a43044b3fe0167a9bf826affc2310fe79433c00854ef455afee1825926979d96",
+          "locations": [
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/composio.ts",
+          "before": null,
+          "after": "5253fa7259f5ea3c4f67aa74540cc0cea3462ee30a98661e675f7aa3efdea77b",
+          "locations": [
+            "src/application/learning.test.ts",
+            "src/application/social-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/social.ts",
+          "before": null,
+          "after": "0d67a5edca1d149d22eb31239868eb2ad161339e637e0e009acf6daa5e14f7ed",
+          "locations": [
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:integration->src/application/owner-actions.ts",
+          "before": null,
+          "after": "c955912b290eef49ae4bba6b65880a55f777a9eed34dedd99dd928d032d64437",
+          "locations": [
+            "src/integration/social.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "b6aeb2aeaaa79147fdb64d249cf4bfc4d56891dd6ac53f4c294595c402680337",
+          "after": "53dc0d4a2e974ab80a16baf74aa9f587da26893d867c25a2f5f7181f06be9d2e",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/owner-actions.ts",
+          "before": null,
+          "after": "b6da6fd94047e2a5d8da5b3f6f22fa7a4562e2576180a2dbabb2ce36c899ad58",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "de4313ccfd739e0463ec3766466c8048e39a4f8967f6888cfda95066c5681f03",
+          "after": "ce0fd35f82719634f123dcf1e118c70072956f3acc6dda9d0b290ab51f4a73fd",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/instagram/callback/route.ts",
+          "before": "77e695d31694a92688c8aa5a7fdf99fab363d4df8f84fa14ad8506fb5fa680f3",
+          "after": "20419bb0113e210690423a3251d7c070339f9b3ea00544a191fcf510875a5f83",
+          "locations": [
+            "app/api/workspace/instagram/callback/route.ts"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/instagram/route.ts",
+          "before": "86a57facc67d614c9a92b2ba3f68dc8334218c9c610e6a32497567fa4b993566",
+          "after": null,
+          "locations": [
+            "app/api/workspace/instagram/route.ts"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/social/[service]/route.ts",
+          "before": null,
+          "after": "53537bef4e0dea7d2197bd30d0aca555fb89a84cb212739e301f9cbd8bffa1d0",
+          "locations": [
+            "app/api/workspace/social/[service]/route.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:uuid",
+          "before": "b3199a7dd37d0fe7faa25ba16035f5fde809a6ddbfa529b9a1ba685124142bc7",
+          "after": "26d4665ac8f0641f2a4efefe7bfb4afccd5d31550566a8ecd74d8713968d46a9",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/earlier-requests.ts",
+            "src/application/owner-actions.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "db2234644c4a564f1708fa5c6e86d58553b9dbea080493ac56a00dcb65dcd417",
+          "after": "0d84c48d55e349c4a2df8f48b9fc9527c0e266374060d513edc0009cadbf71dd",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-access.test.ts",
+            "src/application/cafe-opening.test.ts",
+            "src/application/charge.test.ts",
+            "src/application/conversation-contract.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/owner-actions.test.ts",
+            "src/application/plan-words.test.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/sign-in-words.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/toast-http.test.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "4bb1b4e2d9ea949b8ccca2a41401fe68a6b83eca8fd3f9ee370e1c9b33de768f",
+          "after": "c96edbd8270a7ae8cd40d8511350fb63a67a15f774cc6986e3006ea954f915ac",
+          "locations": [
+            "src/application/cafe-access.ts",
+            "src/application/cafe-opening.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/owner-actions.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/social-http.ts",
+            "src/application/square-http.ts",
+            "src/application/staff-http.ts",
+            "src/application/toast-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client",
+          "before": "5340ace3ae2f8f5cc759a833ecd1f70f4196e2d8423ffd19689270291cac5668",
+          "after": "445d98c7614a4490b75c452e4d7a404fc94f37bbe1748e049743fd320d55b284",
+          "locations": [
+            "src/integration/business-mcp.ts",
+            "src/integration/composio-instagram.ts",
+            "src/integration/composio.ts",
+            "src/integration/google-workspace.ts",
+            "src/integration/square-mcp.ts",
+            "src/integration/square-sandbox-bridge.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:openai/resources/beta/agents",
+          "before": "76ce3fb91fbf01a3e7f2dadbc577b531bcc21ccd48c48afba3d6997e4f13a142",
+          "after": "2ba37e79f546fa2e8b5d73df626c5cfb3f87baa5cb76ec5737c6c4abc70d18a3",
+          "locations": [
+            "src/integration/composio-instagram.ts",
+            "src/integration/composio.ts",
+            "src/integration/google-workspace.ts",
+            "src/integration/square-mcp.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "fdcb80257373ff5807e9b44c2e4a83d4ca695f1ba51957c09ec012246169093a",
+          "after": "57d6eb1035c362ad345dc2cee1245408d9c702d904d8714be143a91d013034cb",
+          "locations": [
+            "src/integration/composio-instagram.test.ts",
+            "src/integration/composio.test.ts",
+            "src/integration/desktop-viewer.test.ts",
+            "src/integration/google-workspace.test.ts",
+            "src/integration/pos/externalData/retainPayload.test.ts",
+            "src/integration/pos/security/tokenCrypto.test.ts",
+            "src/integration/pos/toast/account.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/live-read.test.ts",
+            "src/integration/square-mcp.test.ts",
+            "src/integration/square-sandbox-bridge.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "f163c83b630ac176c2ac5e8b9163aba6d400918bd98512700d3acdd26a8fe66f",
+          "after": "9f754a30839733a769a0db4faf77c1129ec4da0e18795ca1b20a523fe9c56378",
+          "locations": [
+            "src/integration/business-mcp.ts",
+            "src/integration/composio-facebook.ts",
+            "src/integration/composio-instagram.ts",
+            "src/integration/composio.ts",
+            "src/integration/google-workspace.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/live-read.server.ts",
+            "src/integration/square-mcp.ts",
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/instagram/route.ts",
+          "before": "d55d8404ba36b717a4b0d45649886a8fe47b5ee47ef44a605d3b473d71d8579d",
+          "after": null,
+          "locations": [
+            "app/api/workspace/instagram/route.ts"
+          ]
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/social/[service]/route.ts",
+          "before": null,
+          "after": "559cd23f92fe426aca0df38a2cd9e0654140a55b4c7c1a2facb7d21cfe12bd3d",
+          "locations": [
+            "app/api/workspace/social/[service]/route.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "b15bcd4042804c83001489f2d509ea3b0c52bcd028a8fa10a15b5964beb89e8b",
+          "after": "13ed146a99799d5aa9db8c6f8db6dca32cc725ff00afcc45cb15bd9c74c526d6",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/integration/composio-instagram.test.ts",
+          "before": "80d62985e3df2833736c856ea6b7fe76c19cff0be3fbf11ceb97d93a4368e22b",
+          "after": null,
+          "locations": [
+            "src/integration/composio-instagram.test.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/integration/composio.test.ts",
+          "before": null,
+          "after": "aab968b180dce86bc8f02e1c6266695a9423856a45e0b49331ef99500a671bd0",
+          "locations": [
+            "src/integration/composio.test.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "463f7b451c31c0b640cb16878fe5f53895e29f11ef6837039893284943175242",
+          "after": "60104290d6780ea0cfd50fda6c2f3e34f358d170171837b6108ddd36ab7f807b",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "395f58fcb4bd098971abc2a46d0de0a5b7834990af67620c26efdbd0bb752f74",
+          "after": "e0bb5832b4e07d88d51465d7ff1fe39785cd064f9241feacc599f61441582c18",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "84272b3be9c3129635e2a2af1c712fe64d23fa3a8ca29a6cd415394fd77393b1",
+          "after": "0b5103c72b20378c9552aaf54636ff7dae40298a58b7d8bedc809f7f654020d4",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "8469205b8abb0a3b730f21a4bb3781b8637512f7761184d260f349940ff91cae",
+          "after": "b571d12691fbe5cd4114af186d2f6e57982f544675556e821aca89d78818a511",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "914761281ab8835c3fcaf2528e0e4ba217b91a80f5a664742f947bf8996b3c86",
+          "after": "fe1092996931e6f59b20335f6340b052940b27dd2d7295f995a74e45e80ac2ba",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/composio-instagram.ts",
+          "before": "39af7f0be8a285be5992402e9cd718b1979c3a8e03ac073e1d16eed48b3a61f2",
+          "after": null,
+          "locations": [
+            "src/integration/composio-instagram.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/composio.ts",
+          "before": null,
+          "after": "ec67e07aa61e7bf21524a22b409987c0a91a86a01f94db66ff86b293d40bdede",
+          "locations": [
+            "src/integration/composio.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/social.ts",
+          "before": null,
+          "after": "4d2a9d63d4f1d79a7483fa541bf767cbd184bb4b307a6c8233ec47ff2c4c5202",
+          "locations": [
+            "src/integration/social.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "5ed0c913d49f93d5b061dad1bd79698a52b7b571c6db1842e163c0c0cb1ff9ae",
+          "after": "53b03c66b493c616deeda48689ffbe84303453599b7c150f7fa495a1ac811bba",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20270103000000_owner_actions.sql",
+          "before": null,
+          "after": "fdfd915cc51410cb75c92e5a64b9062829fac45ebb90bce862154d002878bc93",
+          "locations": [
+            "supabase/migrations/20270103000000_owner_actions.sql"
+          ]
+        },
+        {
+          "id": "transport:src/application/instagram-http.ts",
+          "before": "33aa8a956b19502b36f04e45ac70cad290d9d02f5b2cf3db5f4bf88b0c4280a9",
+          "after": null,
+          "locations": [
+            "src/application/instagram-http.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/owner-actions.ts",
+          "before": null,
+          "after": "d50cc54429292259af80c049283951200bc5a85dc80e46fa9aa1cd3075cb625a",
+          "locations": [
+            "src/application/owner-actions.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/social-http.ts",
+          "before": null,
+          "after": "3d2bcf385b314c21ac8df8b9e487447c136bd988736433a56a656df09a0351a0",
+          "locations": [
+            "src/application/social-http.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "6f56d38547f9560a92a3ee835e52d1cd8b2477582e1cd1d8ef010ac4aef18a86",
+          "after": "01fa23288a4189f2640cdff77c3b5bfbe585fd93a3a8c983c509db655f82f504",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "fb7cc9c177886e8583e2f9cb4cf4c3dc8d5565464155ff3dcc22b58c885837af",
+          "after": "500e8b3d06a5476b6b6bf6811b7277b048f354f6c9e8086d4f5ed457a7bd7ede",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/composio-instagram.ts",
+          "before": "cfe39b31cad9e2e4342958c9286392a12aaab528822d16bf49595000a6b91c09",
+          "after": null,
+          "locations": [
+            "src/integration/composio-instagram.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/composio.test.ts",
+          "before": null,
+          "after": "437ac484f2e95dcc39b18eb1ffa76f64b186a96ae8307b285a2623ab055d768b",
+          "locations": [
+            "src/integration/composio.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/composio.ts",
+          "before": null,
+          "after": "e46430f9ef7eca734fe3b937b55116cdf4238c598ea50b6c33a893cd2ab14d68",
+          "locations": [
+            "src/integration/composio.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/document-attachment.ts",
+          "before": null,
+          "after": "84cac0647ad2a0be8efa853e40f62962cf3b89ab77d6d24dfbff991cbb6b8c3d",
+          "locations": [
+            "src/presentation/document-attachment.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/rich.tsx",
+          "before": "dc4ccfd946683df1f5db5d59c5e161f875552f21500bda9c530a0de77a643f49",
+          "after": "7d71bf3dcbaea1d98556ed4450984e2c8fe20445bf9f8711fe7500affb2f8555",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "fb303ead8a59f63df6a3b5d808c8b25536e24d4bfd047d7c560ee582f14faec6",
+          "after": "d2cb343073b1bca78f5543872682ac9763cd22b918067e5ccb1b2ef4507f6998",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "wire-format:src/integration/composio-instagram.ts",
+          "before": "3beb0dcdbbae6e0a8d5edf36758834115521885891336f31f99c80439f336b31",
+          "after": null,
+          "locations": [
+            "src/integration/composio-instagram.ts"
+          ]
+        },
+        {
+          "id": "wire-format:src/integration/composio.ts",
+          "before": null,
+          "after": "995850e2813c09bcd97e6a263689a2609ac6ef55a83390048378430775d3b4fe",
+          "locations": [
+            "src/integration/composio.ts"
+          ]
+        }
+      ]
     }
   ]
 }

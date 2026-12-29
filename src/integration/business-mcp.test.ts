@@ -10,7 +10,7 @@ import { Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
 import { routineFunctions } from "../application/routines";
-import { emailFunctions } from "../application/email";
+import { actionFunctions } from "../application/owner-actions";
 import { interrupts } from "../application/mcp-calls";
 import { ownTools } from "../application/conversation-contract";
 
@@ -790,7 +790,7 @@ it("keeps each of the app's own forms small enough that the model still reads wh
     } }));
   try {
     const forms = [...(await client.listTools()).tools.map(tool => [tool.name, tool.inputSchema] as const),
-      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...emailFunctions({ kind: "conversation" })].map(tool => [tool.name, tool.parameters] as const)];
+      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...actionFunctions({ kind: "conversation" }, ["gmail", "instagram", "facebook", "aicafe"])].map(tool => [tool.name, tool.parameters] as const)];
     expect(forms.map(([name]) => name)).toEqual(expect.arrayContaining(["propose_plan", "remember_cafe_knowledge", "revise_cafe_knowledge", "render_spec", "prompt_user"]));
     expect(forms.filter(([, form]) => formBytes(form) > 4_900).map(([name, form]) => name + " " + formBytes(form))).toEqual([]);
   } finally { await client.close(); }
@@ -799,7 +799,7 @@ it("keeps each of the app's own forms small enough that the model still reads wh
 it("calls work interrupted only for a tool that does not say it only reads", async () => {
   const unused = async () => ({});
   const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused, profile: unused,
-    createImage: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
+    createImage: unused, ownerPhotos: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
     toast: { locations: unused, read: unused }, desktop: { agent: unused, owner: unused } } as unknown as EmployeeTools;
   const client = new Client({ name: "interrupts-test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {

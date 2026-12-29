@@ -149,11 +149,9 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | Request | Card while it waits | Line once settled |
 | --- | --- | --- |
 | Question (`prompt_user`) | The question and the facts to decide it, then Assistant UI's own controls (`promptControls`). One question with choices: a tap on a choice saves it, with anything typed beside it; the arrow sends words alone. Several questions, or several choices at once: Assistant UI's question card with one **Send**. **Skip this** in each. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
-| Routine (`request_routine`) | The routine's name and its schedule in words with its time zone, **Add it** and **Decline**. The employee's instructions are not shown. | Routine added, declined, not added (with the server's reason) or closed. |
-| Email (`send_email`) | From, To, Cc, subject and message as in a mail app, **Send** and **Decline**. | Email sent (with the recipients), declined, not sent (with Gmail's or the server's reason) or closed. |
-| Instagram (`request_instagram`) | Account, exact post or comment and reply, validity window, **Publish now** or **Reply now**, and **Decline**. | Provider receipt, declined or held for verification. |
+| Any action in the owner's name (`request_action`) | The action as one question, then exactly what goes out: every photo, every fact, every text in full, and the account it goes from. **Send**, **Publish**, **Reply**, **Add it** or the action's own word, and **Decline**. The one card for every service, see [One path for every action](#one-path-for-every-action). | What was done and what it was about, with where when only some places took it, declined, not done (with the reason), not confirmed or closed. |
 | Computer (`request_computer`) | The café computer's live screen in the card, **Take over**, **I'm done** and **Decline**. While a page is held back from sending, the second is **Allow sending**; only that lets it send, and "I'm done" never does. Take over opens the Computer panel in control. While the owner holds control, giving it back is the only answer. The screen in a card stops after 10 minutes and offers **Show the screen**. | Computer given back, allowed or closed. |
-| Other yes/no permissions | The action's words, **Approve** and **Decline**. | Approved, declined or closed. |
+| A connected tool's own permission | The same card: the platform's words as the question, every argument of the call, **Approve** and **Decline**. | Approved, declined or closed. |
 | Saved plan (chat, Home and Work) | The plan as a question, the problem, the goal's number, what follows a yes, **Approve** and **Decline**, and the links **Change goal** and "I need a sign". | In Work: your note, the messages with staff, what happened and the result. |
 
 The employee marks which choice says yes to a saved plan and which says no (`proposal.accept`), so the app never reads that
@@ -244,10 +242,38 @@ the question itself.
 | Tool | Used for | Result the employee receives |
 | --- | --- | --- |
 | `prompt_user` (Assistant UI question shape, async) | Questions, missing information, where something is kept, asking the owner to connect a system | The owner's answer |
-| `request_routine` (async, owner chats only) | Adding a recurring routine | `created` with the routine, `declined`, or `rejected` with a reason |
+| `request_action` (async, owner chats and the current ongoing work) | Anything done in the owner's name: an email, a post, a reply, a recurring routine (owner chats only) | `done`, `partly`, `unconfirmed`, `rejected` or `declined`, with the same for each place when there are several |
 
 `manage_routine` stays a blocking tool the server answers immediately: list, stop, reschedule and one-time
 follow-ups. Recurring creation is no longer part of it, because it needs the owner and therefore follows this lifecycle.
+
+## One path for every action
+
+An employee that wants to do something in the owner's name makes one request: an action, the services it goes to, and its
+details. The same three steps serve every service, today's and the next.
+
+1. **The request** (`src/application/owner-actions.ts`) is saved as the native call. `actions` is the one list: for each action,
+   the services it works on, the exact details it needs, its few words, and what must be true before a yes.
+2. **The card** (`ActionCard` in `src/presentation/rich.tsx`) draws the saved request, the same in the chat, on Home and in
+   Work. `drawDetails` walks the details themselves, so nothing in them is left out: photos as photos, short values as facts,
+   longer ones as text in full. An action the app has no entry for is drawn the same way, with every detail, and offers no yes
+   because nothing could carry it out. The yes waits until the photos and the accounts are on screen.
+3. **The yes** (`decideAction` in `src/application/workforce.ts`) reads the saved request again, never what the page sends. It
+   checks the owner, the employee, the plan, the time, and that each account and each customer's words are still the ones on
+   the card. Each place then has its own `work_requests` receipt of kind `action`, written before the service is called: what
+   is done stays done, what did not confirm is only ever looked up, and trying again touches only what is left. The result
+   goes to the employee as the call's native result.
+
+**Adding a service** is its connection (`src/integration`, for a social service one `Toolkit` beside Instagram's and
+Facebook's) and its entry in `services`. **Adding an action** is its entry in `actions` and what it does at its place
+(`placeFor`). The card, the approval, the receipts and the database stay as they are.
+
+A request made before there was one form (`send_email`, `request_instagram`, `request_routine`) is read as the same request by
+`src/application/earlier-requests.ts`. It keeps the approval, the receipt and the result words it had, so a card that was
+already waiting can still be answered, and nothing it did is done twice.
+
+Photos the owner attached are kept as they are, and `owner_photos` gives the employee their image IDs. A post takes up to ten.
+They are turned into JPEG when they are attached, because Instagram takes no other kind.
 
 ## Where it lives in code
 
@@ -258,13 +284,14 @@ follow-ups. Recurring creation is no longer part of it, because it needs the own
 
 ## Retired
 
+- `request_routine`, `send_email` and `request_instagram` as three forms with three cards and three functions, and the card
+  that showed only a name for anything else: one path for every action.
 - "An unanswered prompt closes when its native turn ends." (turn-bound prompts)
 - Blocking `prompt_user` via `required_actions` and the separate `promptActions` projection.
 - Recurring creation inside `manage_routine` waiting as a blocking required action.
 - `OwnerCard`: owner requests drawn as Assistant UI's collapsible tool card ("Waiting on tool", "Used tool: Email · …").
 - `prompt_user` as a generative UI form (`OwnerPrompt`) and the extra "Reply in your own words" box (`OwnerReply`):
   the question's words were dropped by the renderer, and the reply box duplicated the form's answer.
-- The routine card's free-text note and the server's `ownerNote`: the routine card is Add or Dismiss.
 
 ## How employees find `prompt_user`
 
@@ -276,15 +303,14 @@ in natural tests; they messaged colleagues or assumed an owner decision (a raise
 ## Sending email
 
 Google's Gmail MCP server has no send tool, and OpenAI's Vault never returns a stored token, so neither can send
-when the owner presses **Send**. `send_email` is therefore an owner request like `request_routine` (async, owner
-chats and the current ongoing work session). The employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
+when the owner presses **Send**. `send_email` is therefore an action on [the one path](#one-path-for-every-action). The employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
 after the owner's Send. The one Google connection grants `gmail.send` (replacing `gmail.compose`); when granted, its
 refresh token is kept encrypted (`TOKEN_ENCRYPTION_KEY`, AES-256-GCM) in `google_send_grants`, used to send and check uncertain receipts,
-deleted and revoked at Google on disconnect. A `work_requests` receipt of kind `email` makes each request send at most
+deleted and revoked at Google on disconnect. Its `work_requests` receipt makes each request send at most
 once; a send whose outcome Gmail did not confirm (including transport loss, HTTP 408 and 5xx after dispatch) keeps its receipt so it is never sent twice. Refresh failures before dispatch and definitive send refusals remain retryable.
-The card reads the signed-in owner's Google summary before showing Send. The summary includes
-an opaque version of the current grant. The existing Assistant UI approval response carries
-the displayed version back with Send. The server verifies it again under the account lock
+The card asks the server where the request goes before it takes a yes (`actionPreview`). The answer names the account
+and carries an opaque value for that owner, account and exact request. The existing Assistant UI approval response carries
+the displayed value back with Send. The server verifies it again under the account lock
 before decrypting any token. Switching accounts or reconnecting requires reopening the draft.
 The send reuses the existing native Vault connection identity and connected/current owner version under the Google account lock; the stored grant must match the Vault account and send scope. The effect runs inside a current owner-authority transaction. Retained cleanup credentials never authorize sending while disconnecting. Gmail quota and rate limits say "try again later";
 only an authorization failure asks the owner to reconnect. The tool sets no limits of its own on recipients, subject or message. Until the owner
@@ -309,16 +335,17 @@ The owner confirms audience and authorization. The system does not infer
 consent from a purchase or classify arbitrary free text as a contract.
 The shared receipt excludes private addresses, contacts and message text.
 
-### Instagram
+### Instagram and Facebook
 
-Managed employee sessions receive only the existing Composio read tools.
-The app resolves the active account and original content for each owner
-request. A post uses a café JPEG, a caption and a time window. A reply
+Both are connected through Composio's own app, so the café sets nothing up. Managed employee sessions receive only the
+read tools of each. The app resolves the active account and original content for each owner
+request. A post uses the café's photos in their order, the full words and a time window; Instagram needs at least one photo, Facebook none. A reply
 requires the exact current parent comment on the connected account's
-media. Changing the content, account or linked plan invalidates approval.
-A timer can prepare the draft. Only an authenticated owner can publish it.
+own post. Changing the content, account or linked plan invalidates approval.
+A timer can prepare the draft. Only an authenticated owner can publish it. A Facebook connection must share exactly one Page:
+with more, nobody has said which is the café's, so the card says to connect it again.
 
-Composio receives an expiring, signed URL for that one image after approval.
+Composio receives an expiring, signed URL for each photo after approval.
 The app checks the destination again before publishing the container.
 A confirmed receipt can be replayed. A lost response after dispatch stays
 on hold, including across new calls with the same content. An owner can
@@ -443,7 +470,7 @@ observation and resume with that confirmed revision. Only the original
 authorized employee receives the owner-selected fact. This cannot retry
 an external action or grant browser access.
 
-An unsent Gmail or Instagram card can link to an open, accepted plan.
+An unsent email or post can link to an open, accepted plan.
 The server checks the exact revision, grant, account, draft and current
 basis when the owner acts. A calendar event can prepare a draft. Only
 a separate owner action authorizes dispatch. Check uncertain deliveries

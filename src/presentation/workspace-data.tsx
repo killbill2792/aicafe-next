@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
+import { isActionId } from "../application/owner-actions";
 import {
   workspaceEndpoints as endpoints,
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -359,7 +360,7 @@ export function workspaceEvidence(history: ConversationHistory): ConversationHis
     approvals: history.approvals, artifacts: history.artifacts, ...(history.kind ? { kind: history.kind } : {}),
     // Owner messages and owner-request calls are the evidence for the owner-request rule.
     items: history.items.filter(item => item === first || ownerMessage(item)
-      || item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
+      || item.type === "function_call" && ownerRequestTools.includes(item.name ?? "")
       || presentedCard(item)),
   };
 }
@@ -378,7 +379,7 @@ export class LiveReconciler {
     }
     const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress" && (
-        (item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)) || ownerMessage(item) ||
+        (item.type === "function_call" && ownerRequestTools.includes(item.name ?? "")) || ownerMessage(item) ||
         presentedCard(item) ||
         (item.type === "message" && item.phase === "final_answer")
       ))
@@ -1071,7 +1072,7 @@ function useWorkspaceState(account: Account) {
     sending.then(ended => {
       if (key) markAnswer(key, ended ? { saved: Date.now() } : null);
       if (item && ended) acknowledge(item, chat.employee.id);
-      if (request.startsWith("routine:")) void changed();
+      if (isActionId(request)) void changed();
     }, (error: unknown) => { if (key) markAnswer(key, { returned: error instanceof Error ? error.message : String(error) }); }).finally(() => clearTimeout(late));
   }, [markAnswer, acknowledge, changed]);
 

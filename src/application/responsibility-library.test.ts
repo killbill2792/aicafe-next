@@ -34,6 +34,13 @@ describe("responsibilities library", () => {
     expect(responsibilityLibrary({ id: "33333333-3333-4333-8333-333333333333", business_id: owner.businessId, authorized_by: owner.userId }, [])).toBeUndefined();
   });
 
+  it("promises a post only where the café is connected, and says what to connect for the rest", () => {
+    const feature = (connected: Parameters<typeof responsibilityLibrary>[2]) => responsibilityLibrary(starter("growth"), [], connected)!.cards.find(c => c.id === "AICAFE:feature-of-the-week")!;
+    expect(feature([])).toMatchObject({ line: expect.stringContaining("posted on Instagram and Facebook,"), posts: { on: [], connect: ["Instagram", "Facebook"] } });
+    expect(feature(["instagram"])).toMatchObject({ line: expect.stringContaining("posted on Instagram,"), posts: { on: ["Instagram"], connect: ["Facebook"] } });
+    for (const card of libraryCards.filter(c => c.posts)) expect([card.line, ...card.steps, card.instructions].join(" "), card.id).not.toMatch(/Google/);
+  });
+
   it("adds nothing to an employee's instructions while nothing is on", () => {
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), []))).toBe("");
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:google-review-replies", { active: false })]))).toBe("");

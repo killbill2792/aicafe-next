@@ -510,14 +510,12 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   await signIn(page);
   // The sender shown while the card is open is bound to the approval.
   // The actual server below has no Google grant and must refuse the send.
-  await page.route("**/api/workspace/google", route => route.fulfill({json:{
-    state:"connected",account:"orders@example.test",sends:true,sendBinding:"displayed-grant",services:["gmail"],
-  }}));
+  await page.route("**/api/workforce/action-preview", route => route.fulfill({json:{places:[{service:"gmail",account:"orders@example.test",binding:"displayed-grant"}]}}));
   if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
   await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
-  const card = page.getByRole("region", { name: /wants to send an email/ }).last();
+  const card = page.getByRole("region", { name: /wants your yes/ }).last();
   const send = card.getByRole("button", { name: "Send", exact: true });
   await expect(send).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Meeting tomorrow");
@@ -533,13 +531,13 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   // The fixture café has not connected Google: Send explains, and the card stays open.
   const attempt = page.waitForRequest(r=>r.url().endsWith("/approvals") && r.method()==="POST");
   await send.click();
-  expect((await attempt).postDataJSON()).toMatchObject({decision:"approve",sendBinding:"displayed-grant"});
+  expect((await attempt).postDataJSON()).toMatchObject({decision:"approve",bindings:{gmail:"displayed-grant"}});
   await expect(card.getByRole("alert")).toContainText("Connect Google in Connections", { timeout: 20_000 });
   await expect(send).toBeEnabled();
   const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST" && r.ok());
   await card.getByRole("button", { name: "Decline", exact: true }).click();
   expect((await receipt).request().postDataJSON()).toMatchObject({ decision: "deny" });
-  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Discarded. Nothing was sent.", { timeout: 20_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Declined. Nothing was sent.", { timeout: 20_000 });
   const discarded = await ownerCard(page, "Email declined");
   await capture(page, "gmail-email-discarded", testInfo);
   await discarded.locator(".owner-line").click();
@@ -612,10 +610,10 @@ test("a recurring routine request stays open after its turn ends and creates a r
     await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
     await expect(page.getByRole("button", { name: "Add it", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Decline", exact: true })).toBeVisible();
-    // One compact card: the routine's name and its schedule in words, never the employee's instructions.
+    // One card: the routine's name, its schedule in words, and what it will do.
     const card = await ownerCard(page, name);
     await expect(card).toContainText(/Mondays at 9:00\sAM P[SD]T/);
-    await expect(card).not.toContainText("Review delivery receipts every Monday.");
+    await expect(card).toContainText("Review delivery receipts every Monday.");
     await capture(page, "routine-open-" + suffix, testInfo);
     await work();
     await expect(page.locator("section[aria-label='Regular work'] .lrow", { hasText: name })).toHaveCount(0);
@@ -2970,10 +2968,10 @@ test("native Interactables document: create, owner edit, employee update, reload
   await capture(page,"interactable-restored",testInfo);
 });
 
-test("Instagram uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
+for(const [service,title] of [["instagram","Instagram"],["facebook","Facebook"]])test(title+" uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
   await signIn(page);
   let linked=false,completed=0;
-  await page.route("**/api/workspace/instagram",async route=>{
+  await page.route("**/api/workspace/social/"+service,async route=>{
     expect(route.request().headers().authorization).toMatch(/^Bearer /);
     if(route.request().method()==="POST"){
       const body=route.request().postDataJSON();
@@ -2983,20 +2981,20 @@ test("Instagram uses the existing shared connection row and native owner callbac
     }else if(route.request().method()==="DELETE")linked=false;
     return route.fulfill({json:{state:linked?"connected":"disconnected"}});
   });
-  await page.route("https://connect.composio.dev/**",route=>route.fulfill({status:303,headers:{location:url()+"/#instagram-consent?session_uri=opaque-fixture"}}));
+  await page.route("https://connect.composio.dev/**",route=>route.fulfill({status:303,headers:{location:url()+"/#social-consent?session_uri=opaque-fixture"}}));
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.getByRole("button",{name:"Connections",exact:true}).click();
   const available=page.getByRole("region",{name:"Available connections"});
-  const row=available.getByRole("button",{name:"Connect Instagram",exact:true});
+  const row=available.getByRole("button",{name:"Connect "+title,exact:true});
   await expect(row).toHaveClass("lrow conn");
   await expect(row.getByText("Connect",{exact:true})).toBeVisible();
   await row.click();
-  const linkedRow=page.getByRole("region",{name:"Connected",exact:true}).getByRole("button",{name:"Instagram",exact:true});
+  const linkedRow=page.getByRole("region",{name:"Connected",exact:true}).getByRole("button",{name:title,exact:true});
   await expect(linkedRow).toBeVisible();
   expect(completed).toBe(1);
   await linkedRow.click();
-  await expect(page.getByRole("button",{name:"Disconnect Instagram"})).toBeVisible();
-  await page.getByRole("button",{name:"Disconnect Instagram"}).click();
+  await expect(page.getByRole("button",{name:"Disconnect "+title})).toBeVisible();
+  await page.getByRole("button",{name:"Disconnect "+title}).click();
   await page.getByRole("alertdialog").getByRole("button",{name:"Disconnect",exact:true}).click();
   await expect(row).toBeVisible();
   await noHorizontalScroll(page);
@@ -4078,13 +4076,13 @@ test("the owner's own words about a plan go to its employee and decide nothing; 
 
 test("an Instagram reply stays on the common card across reload, and the owner can ask for a change in the chat",async({page},testInfo)=>{
   await signIn(page);
-  await page.route("**/api/workforce/publication-preview",route=>route.fulfill({json:{
-    account:{id:"390",username:"fixture"},original:"Are you open?",binding:"verified-preview"}}));
+  await page.route("**/api/workforce/action-preview",route=>route.fulfill({json:{places:[
+    {service:"instagram",account:"@fixture",original:"Are you open?",binding:"verified-preview"}]}}));
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
   await page.getByRole("textbox",{name:/Message Luna/}).fill("Draft an Instagram reply about hours.");
   await page.locator(".aui-composer-root").getByRole("button",{name:/^Send(?: direction)?$/}).click();
-  const card=page.getByRole("region",{name:/wants to reply publicly/}).last();
+  const card=page.getByRole("region",{name:/wants your yes/}).last();
   await expect(card).toContainText("Are you open?",{timeout:20000});
   await page.reload();
   await expect(card).toContainText("@fixture",{timeout:20000});
@@ -4126,10 +4124,100 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   await card.getByRole("textbox").fill("Say we close at 6 PM");
   await card.getByRole("textbox").press("Enter");
   expect((await response).ok()).toBe(true);
-  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^publication:/)});
+  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^action:/)});
   await expect(page.getByText(/free-form|wasn’t sent|went wrong/i)).toHaveCount(0);
   await page.goto(url()+"/#home");
   await onHome(0);
+});
+
+// One card for every request, whatever the action and wherever the owner meets it (docs/owner-requests.md).
+test("every kind of request shows exactly what will go out on the same card in the chat, on Home and in Work", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  const drawings = { 1: ["#c98b5a", "M90 110h120v60a40 40 0 0 1-40 40h-40a40 40 0 0 1-40-40zM210 125h20a22 22 0 0 1 0 45h-20"], 2: ["#7a4b3a", "M150 90a60 60 0 1 0 .1 0M150 120a30 30 0 1 0 .1 0"], 3: ["#5d7d6a", "M80 200c0-70 140-70 140 0zM100 215h100"] };
+  await page.route(/\/api\/workforce\/images\/a1b2c3d4-0000-4000-8000-00000000000[123]/, route => {
+    const [color, drawing] = drawings[new URL(route.request().url()).pathname.at(-1)];
+    return route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="${color}"/><path d="${drawing}" fill="#fff6e8" stroke="#2b1c14" stroke-width="6"/></svg>` });
+  });
+  const accounts = { gmail: "hello@example.test", instagram: "@harborquay", facebook: "Harbor Quay" };
+  await page.route("**/api/workforce/action-preview", route => {
+    const { arguments: { request, services } } = route.request().postDataJSON();
+    return services[0] === "aicafe" ? route.continue() : route.fulfill({ json: { places: services.map(service => ({ service, account: accounts[service], binding: "seen-" + service,
+      ...(request.action === "reply" ? { original: "Can I get the gingerbread latte with oat milk?" } : {}) })) } });
+  });
+  const kinds = [
+    { name: "post", employee: "Luna", text: "Our winter menu is here.", all: ["Can I post this on Instagram and Facebook?", "On @harborquay and Harbor Quay, everyone can see it", "Gingerbread latte, orange mocha and warm cinnamon buns, from Monday at 7 AM.", "#wintermenu #latte"] },
+    { name: "email", employee: "Luna", text: "More oat milk for the winter menu", all: ["Can I send this email?", "hello@example.test", "orders@dairy.example.test", "kitchen@example.test", "Could you add two more cases to our Monday delivery?", "Please tell us if the price changes."] },
+    { name: "reply", employee: "Luna", text: "The gingerbread latte is lovely with oat milk", all: ["Can I get the gingerbread latte with oat milk?", "See you soon."] },
+    { name: "routine", employee: "Luna", text: "Winter menu check", all: ["compare what each winter drink sold with the week before"] },
+    { name: "unknown", employee: "Leo", text: "Change the café's opening hours", all: ["Harbor Street", "7:00 AM to 4:00 PM", "8:00 AM to 5:00 PM", "December 25, January 1", "Notify guests", "No", "We open an hour later on weekends this winter.", "See you soon!"] },
+  ];
+  const chats = { Luna: ["Ready for Saturday's rush?", "Prepare everything for the winter menu."], Leo: ["Tuesday and Wednesday came in", "Set our winter opening hours."] };
+  const openChat = async employee => {
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".conv-item", { hasText: chats[employee][0] }).click();
+  };
+  const say = async (employee, words) => {
+    await page.getByRole("textbox", { name: new RegExp("Message " + employee) }).fill(words);
+    await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+  };
+  const whole = async (card, { name, all }) => {
+    for (const words of all) await expect(card).toContainText(words, { timeout: 20_000 });
+    await expect(card.getByRole("img")).toHaveCount(name === "post" ? 3 : 0);
+    if (name === "post") await expect.poll(() => card.getByRole("img").evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+    await expect(card.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
+    await noHorizontalScroll(page);
+  };
+  const picture = async (card, name) => {
+    await card.evaluate(element => element.scrollIntoView({ block: "center" }));
+    await capture(page, "approval-" + name, testInfo);
+  };
+  for (const employee of ["Luna", "Leo"]) {
+    await openChat(employee);
+    await say(employee, chats[employee][1]);
+    for (const kind of kinds.filter(kind => kind.employee === employee)) {
+      const card = planCard(page, kind.text).last();
+      await whole(card, kind);
+      await picture(card, kind.name + "-chat");
+    }
+  }
+  await page.goto(url() + "/#home");
+  const stack = page.locator(".deck");
+  await expect(stack).toBeVisible({ timeout: 20_000 });
+  for (const kind of kinds) {
+    await expect(async () => expect(await (await bringUp(stack, kind.text)).count()).toBe(1)).toPass({ timeout: 20_000 });
+    const card = planCard(stack, kind.text);
+    await whole(card, kind);
+    await picture(card, kind.name + "-home");
+  }
+  await page.goto(url() + "/#work");
+  for (const kind of kinds) {
+    await openNeed(page, kind.text);
+    const card = planCard(page.locator("section[aria-label='Needs you']"), kind.text);
+    await whole(card, kind);
+    await picture(card, kind.name + "-work");
+  }
+  // Answered where the owner is, each leaves the list. Nothing here is sent: every one is declined.
+  for (const { text } of kinds) {
+    await openNeed(page, text);
+    const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
+    await planCard(page, text).getByRole("button", { name: "Decline", exact: true }).click();
+    expect((await receipt).ok()).toBe(true);
+    await expect(page.locator("section[aria-label='Needs you'] :is(.decision,.lrow)", { hasText: text })).toHaveCount(0, { timeout: 20_000 });
+  }
+  await openChat("Luna");
+  await expect(await ownerCard(page, "Routine declined")).toBeVisible();
+  await say("Luna", "Show me what you decided about the winter menu.");
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("That is everything you decided.", { timeout: 20_000 });
+  await ownerCard(page, "Instagram and Facebook post published · Our winter menu is here.");
+  await ownerCard(page, "Email sent · More oat milk for the winter menu");
+  await ownerCard(page, "published on Instagram only · Gingerbread week starts today.");
+  await ownerCard(page, "declined · We close at 5 PM.");
+  await capture(page, "approval-answered-chat", testInfo);
+  const answered = await ownerCard(page, "Our winter menu is here.");
+  await answered.locator(".owner-line").click();
+  await expect(answered.getByRole("img")).toHaveCount(3);
+  await picture(answered, "answered-open-chat");
 });
 
 test("names a service that did not connect, without asking the owner to check pending work", async ({ page }, testInfo) => {

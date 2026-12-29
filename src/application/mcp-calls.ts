@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { toastReads } from "../integration/business-mcp";
-import { instagramReads } from "../integration/composio-instagram";
+import { socialReads } from "../integration/social";
 import { googleReads } from "../integration/google-workspace";
 import { squareGuides, squareReads } from "../integration/square-mcp";
 import { computerTool, shellTool } from "../integration/vercel-desktop";
@@ -9,7 +9,7 @@ import { connectionStep, drawingTools, ownTools } from "./conversation-contract"
 import { nativeToolResult } from "./generative-ui";
 
 /** What the connected services let an employee read. Nothing is left unfinished when one of these fails. */
-const reads: ReadonlySet<string> = new Set([...toastReads, ...googleReads, ...instagramReads, ...squareReads]);
+const reads: ReadonlySet<string> = new Set([...toastReads, ...googleReads, ...socialReads, ...squareReads]);
 
 /** The connected service a call reads the café's own information from, by the name its tools are connected under. The app's
  * own server reads Toast. */

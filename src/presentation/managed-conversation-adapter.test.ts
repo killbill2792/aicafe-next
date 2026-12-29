@@ -219,31 +219,28 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
   expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
 });
 
-it("projects an open routine request once as an Add or Dismiss decision, and closes it with its result", () => {
-  const schedule = { type: "periodic", name: "Review", expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review the week." };
-  const item: ConversationItem = { id:"routine-item",type:"function_call",name:"request_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{schedule} };
-  const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
-  expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”",allowFreeform:true}}
+it("projects an open request once as a decision about its exact content, and closes it with its result", () => {
+  const details = { to: ["a@example.test"], subject: "Menu", body: "Hi" }, args = { request: { action: "send_email", details }, services: ["gmail"] };
+  const item: ConversationItem = { id:"email-item",type:"function_call",name:"request_action",call_id:"call",turn_id:"turn",status:"completed",arguments:args };
+  const parts = (given: object) => toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,...given} as ConversationItem]}).flatMap(row=>Array.isArray(row.content)?row.content:[]);
+  expect(parts({})).toMatchObject([
+    {type:"tool-call",toolCallId:"call",toolName:"request_action",args,approval:{id:expect.stringMatching(/^action:turn:call:/),prompt:"Can I send this email? Menu",allowFreeform:true}}
   ]);
-  const decided = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"created"}} as ConversationItem]});
+  const decision = (given: object) => JSON.stringify(parts(given)).match(/action:turn:call:[^"]+/)?.[0];
+  expect(decision({arguments:{...args,request:{...args.request,details:{...details,body:"Different message"}}}})).not.toEqual(decision({}));
   // The same part shows what came of it, so the card stays where it was answered.
-  expect(decided.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([{type:"tool-call",toolCallId:"call",result:{status:"created"}}]);
-  expect(JSON.stringify(decided)).not.toContain("routine:turn:call");
+  expect(parts({output:{status:"done"}})).toMatchObject([{type:"tool-call",toolCallId:"call",result:{status:"done"}}]);
+  expect(decision({output:{status:"done"}})).toBeUndefined();
 });
 
-it("projects an open email request once as a Send or Discard decision, and closes it with its result", () => {
-  const email = { to: ["a@example.test"], subject: "Menu", body: "Hi" };
-  const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
-  const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
-  expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"call",toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”",allowFreeform:true}}
-  ]);
-  const edited = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,arguments:{...email,body:"Different message"}} as ConversationItem]});
-  const decision = (messages: unknown) => JSON.stringify(messages).match(/email:turn:call:[^"]+/)?.[0];
-  expect(decision(edited)).not.toEqual(decision(rows));
-  const sent = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"sent"}} as ConversationItem]});
-  expect(JSON.stringify(sent)).not.toContain("email:turn:call");
+it("keeps a request saved before there was one form open under the approval it had", () => {
+  const schedule = { type: "periodic", name: "Review", expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review the week." };
+  const content = { type: "image", imageId: "11111111-1111-4111-8111-111111111111", caption: "Hi" };
+  const open = (name: string, args: Record<string, unknown>) => toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[
+    { id:"item",type:"function_call",name,call_id:"call",turn_id:"turn",status:"completed",arguments:args } as ConversationItem]}).flatMap(row=>Array.isArray(row.content)?row.content:[]);
+  expect(open("request_routine", { schedule })).toMatchObject([{toolName:"request_routine",approval:{id:"routine:turn:call"}}]);
+  expect(open("send_email", { to:["a@example.test"], subject:"Menu", body:"Hi" })).toMatchObject([{toolName:"send_email",approval:{id:"email:turn:call:b8267f01-c764-5296-a308-ad113a6580dd"}}]);
+  expect(open("request_instagram", { accountId:"301", content })).toMatchObject([{toolName:"request_instagram",approval:{id:expect.stringMatching(/^publication:turn:call:/)}}]);
 });
 
 it("round-trips composer quotes, images and text files through native input", () => {

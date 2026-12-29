@@ -1,7 +1,7 @@
 import { planAsk } from "./workspace-contract";
 import { recordCharge } from "./charge";
 import { decisionSpend } from "../ai/spend";
-import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
+import {planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
@@ -17,8 +17,9 @@ import { hiddenPrograms, libraryCards, type LibraryCard } from "../../lib/luna/w
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
-import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
-import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineNameLimit, routineRequestToolName, routineToolName } from "./routines";
+import { actionFunctions, actionId, actionKey, actionProblem, actionWords, approvedText, orderTerms, photoLimit, readAction, serviceNames, services, socialServices, type ActionAnswer, type ActionPlace, type EmailPurpose, type KnownAction, type ServiceId, type SocialService } from "./owner-actions";
+import { earlierReceiptKinds, earlierTools } from "./earlier-requests";
+import { parseRoutineAction, routineFunctions, routineNameLimit, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
@@ -26,12 +27,13 @@ import { connectLiveToast, connectToastAccount, localClock, sourceBusinessDay, T
 import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
-import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
+import { Composio, ComposioError, composioRuntimeEndpoint, toolkitLabel } from "../integration/composio";
+import { instagramEngagement } from "../integration/composio-instagram";
+import { socialToolkits } from "../integration/social";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
-import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
-import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, SocialConnectionSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
+import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -176,6 +178,42 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
 /** Something the team is waiting on from a person: the owner's answer to a question, or a staff reply. */
 /** What came of a request the owner decided, as the employee and the owner's card are told. */
 type Decided = { status: string; reason?: string } & Record<string, unknown>;
+/** The photos the owner attached in a conversation, oldest first; colleague messages carry none. */
+const attachedPhotos = (items: readonly { id: string; type: string; role?: string; content?: unknown }[]) => items.flatMap(item => {
+  if (item.type !== "message" || item.role !== "user") return [];
+  const parts = item.content as { type: string; text?: string; image_url?: string }[], words = parts.find(part => part.type === "input_text")?.text?.slice(0, 200);
+  return parts.flatMap((part, i) => {
+    const match = part.type === "input_image" && /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(part.image_url ?? "");
+    return match ? [{ id: item.id + ":" + i, words, type: match[1]!, data: Buffer.from(match[2]!, "base64") }] : [];
+  });
+});
+/** One place an approved request goes to: whose account it is, and what a yes does there. */
+type Place = {
+  account?: string;
+  /** Changes whenever the account or its permission does. */
+  seal: unknown;
+  /** The customer's words a reply answers. */
+  original?: string;
+  /** Names the effect itself, so that it happens once however often it is asked for. */
+  effects: string[];
+  run(act: { request: WorkRequest; digest: string;
+    /** Called right before the service could carry it out. */
+    attempt(): void;
+    /** Checks everything the yes was for once more. */
+    still(): Promise<Place> }): Promise<{ receipt: string; result?: object }>;
+  /** Asks the service whether one that was not confirmed was carried out after all. */
+  find?(request: WorkRequest, digest: string): Promise<string | undefined>;
+  /** Running it again finishes the same one, never a second. */
+  repeats?: true;
+  /** Whether one that repeats may have begun. */
+  begun?(request: WorkRequest): Promise<boolean>;
+  /** For the café's own history. */
+  post?: string; purpose?: { type: EmailPurpose["type"]; terms?: ReturnType<typeof orderTerms> } | undefined;
+};
+const socialLabels: ReadonlySet<string> = new Set(Object.values(socialToolkits).map(toolkitLabel));
+const unconfirmed = (service: ServiceId) => new AccessError(409, service === "gmail" ? "Gmail did not confirm this email. No duplicate was sent. Check Gmail Sent or retry verification."
+  : services[service].name + " did not confirm this. Check it there before asking for another one.");
+const endpointsOf = (social: { label: string; endpoint?: string | undefined }[]) => Object.fromEntries(social.flatMap(({ label, endpoint }) => endpoint ? [[label, endpoint]] : []));
 /** The owner's own words with a decision, or in place of one, for the employee who asked. */
 const withNote = (output: Decided, note?: string) => note ? { ...output, ownerNote: note } : output;
 type PendingRequest = { at: number; text: string; staffId?: string; by?: string };
@@ -357,12 +395,14 @@ export const ownResponsibilityId = (id: string) => "AICAFE:own-" + id.toLowerCas
 
 /** What an owner reads of the library for one starter employee: every card with its state, never its instructions.
  * Undefined for an employee the owner described, who has no library. */
-export function responsibilityLibrary(employee: Pick<Employee, "id" | "business_id" | "authorized_by">, switches: ResponsibilitySwitch[]) {
+export function responsibilityLibrary(employee: Pick<Employee, "id" | "business_id" | "authorized_by">, switches: ResponsibilitySwitch[], connected: readonly SocialService[] = []) {
   const template = starterTemplate(employee);
   if (!template) return undefined;
+  const missing = socialServices.filter(service => !connected.includes(service));
   const state = new Map(switches.map(s => [s.card_id, s]));
-  const cards = libraryCards.filter(card => card.employee === template.key).map(({ instructions: _method, employee: _key, ...card }) => ({
-    ...card, active: state.get(card.id)?.active ?? false, changedAt: state.get(card.id)?.changed_at ?? null,
+  const cards = libraryCards.filter(card => card.employee === template.key).map(({ instructions: _method, employee: _key, posts, ...card }) => ({
+    ...card, line: card.line.replace("{places}", serviceNames(connected.length ? connected : socialServices)),
+    ...(posts ? { posts: { on: connected.map(id => services[id].name), connect: missing.map(id => services[id].name) } } : {}), active: state.get(card.id)?.active ?? false, changedAt: state.get(card.id)?.changed_at ?? null,
   }));
   const own = switches.filter(s => s.title && s.instructions).map(s => ({
     id: s.card_id, title: s.title!, instructions: s.instructions!, active: s.active, changedAt: s.changed_at,
@@ -424,7 +464,7 @@ export class Workforce {
     /** Explicit cutover only after data migration, scope and revocation acceptance; no dual writes. */
     readonly nativeLearning = false,
     private readonly googleConfig?: GoogleOAuthConfig,
-    private readonly instagram?: ComposioInstagram,
+    private readonly social: Partial<Record<SocialService, Composio>> = {},
     private readonly square?: SquareConfig,
     private readonly toastAccount?: (businessId: string) => Promise<ToastAccount>,
   ) {}
@@ -1003,7 +1043,7 @@ export class Workforce {
   async responsibilityLibrary(owner: Owner, id: string) {
     const employee = await this.store.employee(owner, id);
     if (!employee || employee.state === "removed") throw missing();
-    const library = responsibilityLibrary(employee, await this.store.responsibilitySwitches(owner.businessId, id));
+    const library = responsibilityLibrary(employee, await this.store.responsibilitySwitches(owner.businessId, id), await this.connectedSocial(owner));
     if (!library) throw new AccessError(404, "This employee has no responsibilities library.");
     return library;
   }
@@ -1371,18 +1411,19 @@ export class Workforce {
       return employeeId ? [employeeId] : this.store.allEmployeeIds(owner, connection);
     });
     // Revoke the direct provider grant before waiting for employee cleanup.
-    // An active native turn otherwise retains Instagram access even if local
+    // An active native turn otherwise retains social access even if local
     // employee authority is already gone. Keep the references for detach.
-    let instagramRevoked = true;
-    if (this.instagram && !await this.store.withConnection(c => this.store.ownerAuthorized(c, owner))) {
-      const provider = this.instagram;
+    let socialRevoked = true;
+    if (this.connectable.length && !await this.store.withConnection(c => this.store.ownerAuthorized(c, owner))) {
       const revoked = await this.store.lock(this.externalLock(owner), async connection => {
         if (await this.store.ownerAuthorized(connection, owner)) return false;
-        const receipt = await this.instagramReference(owner, connection);
-        if (receipt?.native_id) await provider.revoke(this.instagramUser(owner), receipt.native_id);
+        for (const service of this.connectable) {
+          const receipt = await this.socialReference(owner, service, connection);
+          if (receipt?.native_id) await this.social[service]!.revoke(this.socialUser(owner), receipt.native_id);
+        }
         return true;
       }).catch(() => false);
-      instagramRevoked = revoked === true;
+      socialRevoked = revoked === true;
     }
     // One uncertain employee must not prevent other employees from being stopped.
     const outcomes = await Promise.allSettled(ids.map(async (id) => {
@@ -1405,20 +1446,21 @@ export class Workforce {
       });
       if (!stopped) throw conflict();
     }));
-    if (!instagramRevoked || !outcomes.every(({ status }) => status === "fulfilled")) return false;
+    if (!socialRevoked || !outcomes.every(({ status }) => status === "fulfilled")) return false;
     if (employeeId === undefined && !await this.store.withConnection(connection => this.store.ownerAuthorized(connection, owner))) {
       const retired = await this.store.lock(this.externalLock(owner), async connection => {
         if (await this.store.ownerAuthorized(connection, owner)) return false;
-        const instagram=this.instagram?await this.instagramReference(owner,connection):undefined;
-        if(instagram?.native_id&&this.instagram){
-          const id=instagram.native_id,user=this.instagramUser(owner),request=this.instagramRuntimeRequest(owner,id);
+        for(const service of this.connectable){
+          const reference=await this.socialReference(owner,service,connection),provider=this.social[service]!;
+          if(!reference?.native_id)continue;
+          const id=reference.native_id,user=this.socialUser(owner),request=this.socialRuntimeRequest(owner,service,id);
           const runtime=await this.store.workRequest(connection,request);
-          await this.instagram.revoke(user,id);
+          await provider.revoke(user,id);
           if(runtime?.native_id){
-            await this.instagram.deleteRuntime(user,id,runtime.native_id);
+            await provider.deleteRuntime(user,id,runtime.native_id);
             if(!await this.store.retireNativeReceipt(connection,request,runtime.native_id))return false;
           }
-          if(!await this.store.retireNativeReceipt(connection,this.instagramRequest(owner),id))return false;
+          if(!await this.store.retireNativeReceipt(connection,this.socialRequest(owner,service),id))return false;
         }
         const square = await this.squareVaultReference(owner, connection);
         if (square) {
@@ -2014,7 +2056,10 @@ export class Workforce {
     return { provider: "google", business_id: owner.businessId, owner_id: owner.userId };
   }
 
-  private get externalConfigured() { return !!(this.googleConfig || this.instagram || this.square); }
+  /** The social services this deployment can connect. */
+  private get connectable() { return socialServices.filter(service => this.social[service]); }
+
+  private get externalConfigured() { return !!(this.googleConfig || this.connectable.length || this.square); }
   private externalLock(owner: Owner) { return "google-account:" + owner.businessId + ":" + owner.userId; }
   /** Work that uses the owner's Google grant holds its lock shared, so chats, replies and colleague messages
    * run side by side; connecting, disconnecting or revoking holds it exclusively and waits for none of them. */
@@ -2107,7 +2152,7 @@ export class Workforce {
       console.warn("Connection could not be checked", { service, detail: error instanceof ToolFailure ? error.message : error instanceof Error ? error.name : undefined });
       return { state: "could not be checked", detail: `${service} could not be reached just now. This does not mean it is disconnected.` };
     };
-    const [toast, square, google] = await Promise.all([
+    const [toast, square, google, social] = await Promise.all([
       // The café's own connection: live Toast returns its verified locations only while its
       // credentials are connected, the same answer the toast_locations tool gives.
       !this.liveToast ? { state: "not connected" } : this.liveToast(owner.businessId).then(live => live.locations())
@@ -2115,17 +2160,21 @@ export class Workforce {
       this.square ? this.squareConnection(owner).then(({ state }) => ({ state, ...(unconnected.has(state) ? { managedBy } : {}) }), unchecked("Square")) : undefined,
       this.googleConfig ? this.googleConnection(owner).then(({ state, services }) => ({ state, services,
         ...(unconnected.has(state) || state === "connected" && services.length < Object.keys(googleEndpoints).length ? { managedBy } : {}) }), unchecked("Google")) : { state: "unavailable" },
+      Promise.all(this.connectable.map(async service => [service, await this.socialConnection(owner, service).then(async ({ state }) => ({ state,
+        ...(state === "connected" ? await this.withOwnerRead(owner, async c => ({ account: (await this.socialAccount(owner, service, c)).account }))
+          .catch((error: unknown) => { if (error instanceof AccessError) return { detail: error.message }; throw error; }) : {}),
+        ...(unconnected.has(state) ? { managedBy } : {}) })).catch(unchecked(services[service].name))] as const)),
     ]);
     return {
       // A café that has not connected a point of sale may use any system; name only what AI Cafe can connect.
       pointOfSale: toast.state === "not connected" ? { ...toast, connectable: ["Toast", ...(square && unconnected.has(square.state) ? ["Square"] : [])], managedBy } : { system: "Toast", ...toast },
       ...(square ? { square } : {}),
       googleWorkspace: google,
+      ...Object.fromEntries(social),
     };
   }
 
-  // Issued only to the signed-in owner. This version identifies the
-  // displayed grant, including reconnects. It conveys no authority by itself.
+  // Which Google grant an approval was given for, reconnects included. It conveys no authority by itself.
   private sendBinding(vaultId:string,version:string,grant:{google_sub:string;email:string;refresh_token_enc:string}) {
     return this.digest(JSON.stringify([vaultId,version,grant.google_sub,grant.email,grant.refresh_token_enc]));
   }
@@ -2150,32 +2199,44 @@ export class Workforce {
       return this.googleGrantForVault(owner, vault, connection);
     });
     return { state: "connected", account: vault.metadata.email, sends:!!grant,
-      ...(grant ? {sendBinding:this.sendBinding(vault.id,version,grant)} : {}),
       services: googleTools(scopes).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
   }
 
   // Provider identity is derived on the server. Stable owner reference permits
   // cleanup even after membership revocation; receipt digest binds the grant to
   // the authorization version that actually initiated consent.
-  private instagramUser(owner: Owner) {
+  private socialUser(owner: Owner) {
     return "aicafe:" + this.digest(JSON.stringify([owner.businessId,owner.userId]));
   }
 
-  private instagramRequest(owner:Owner):WorkRequest {
-    return {businessId:owner.businessId,requesterId:owner.userId,kind:"credential",id:starterId(owner,"instagram")};
+  private socialRequest(owner:Owner,service:SocialService):WorkRequest {
+    return {businessId:owner.businessId,requesterId:owner.userId,kind:"credential",id:starterId(owner,service)};
   }
 
-  private instagramRuntimeRequest(owner:Owner,accountId:string):WorkRequest {
-    return {businessId:owner.businessId,requesterId:owner.userId,kind:"credential",id:starterId(owner,"instagram-runtime:"+accountId)};
+  private socialRuntimeRequest(owner:Owner,service:SocialService,accountId:string):WorkRequest {
+    return {businessId:owner.businessId,requesterId:owner.userId,kind:"credential",id:starterId(owner,service+"-runtime:"+accountId)};
   }
 
-  private async instagramRuntimeState(owner:Owner,connection:WorkforceConnection,accountId:string) {
-    const receipt=await this.store.workRequest(connection,this.instagramRuntimeRequest(owner,accountId));
+  /** The social services the owner has connected, from the app's own records. */
+  private connectedSocial(owner: Owner) {
+    return this.transaction(async c => {
+      const version = this.digest(await this.ownerVersion(c, owner)), connected: SocialService[] = [];
+      for (const service of this.connectable) {
+        const receipt = await this.socialReference(owner, service, c);
+        if (receipt?.dispatched && receipt.native_id && receipt.input_digest === version) connected.push(service);
+      }
+      return connected;
+    });
+  }
+
+  private async socialRuntimeState(owner:Owner,service:SocialService,connection:WorkforceConnection,accountId:string) {
+    const receipt=await this.store.workRequest(connection,this.socialRuntimeRequest(owner,service,accountId));
     if(!receipt?.native_id)return;
-    if(!this.instagram||receipt.input_digest!==this.digest(JSON.stringify([this.instagramUser(owner),accountId])))throw conflict();
-    const endpoint=instagramRuntimeEndpoint(receipt.native_id);
-    const runtime=await this.instagram.runtime(this.instagramUser(owner),accountId,receipt.native_id).catch(error=>{
-      if(error instanceof InstagramProviderError&&error.status===404)return undefined;
+    const provider=this.social[service];
+    if(!provider||receipt.input_digest!==this.digest(JSON.stringify([this.socialUser(owner),accountId])))throw conflict();
+    const endpoint=composioRuntimeEndpoint(receipt.native_id);
+    const runtime=await provider.runtime(this.socialUser(owner),accountId,receipt.native_id).catch(error=>{
+      if(error instanceof ComposioError&&error.status===404)return undefined;
       throw error;
     });
     // Only the owner/account-bound receipt can identify a deleted endpoint.
@@ -2183,23 +2244,29 @@ export class Workforce {
     return {endpoint,runtime};
   }
 
-  private async externalBinding(owner:Owner,connection?:WorkforceConnection,googleOverride?:GoogleBinding,excludeInstagram=false,squareOverride?:VaultBinding):Promise<ExternalBinding|undefined> {
+  /** `without` is a social service whose access is being taken away. */
+  private async externalBinding(owner:Owner,connection?:WorkforceConnection,googleOverride?:GoogleBinding,without?:SocialService,squareOverride?:VaultBinding):Promise<ExternalBinding|undefined> {
     const google=googleOverride??await this.googleBinding(owner,connection);
     const square=squareOverride??await this.squareBinding(owner,connection);
-    const read=async(c:WorkforceConnection)=>{
-      const receipt=await this.instagramReference(owner,c);
-      if(!receipt?.native_id)return undefined;
-      const state=await this.instagramRuntimeState(owner,c,receipt.native_id);
+    const read=async(c:WorkforceConnection,service:SocialService)=>{
+      const receipt=await this.socialReference(owner,service,c);
+      if(!receipt?.native_id)return [];
+      const state=await this.socialRuntimeState(owner,service,c,receipt.native_id);
       const version=await this.ownerVersion(c,owner);
-      const enabled=!excludeInstagram&&receipt.dispatched&&receipt.input_digest===this.digest(version)&&
-        !!this.instagram&&await this.instagram.confirm(this.instagramUser(owner),receipt.native_id);
+      const enabled=service!==without&&receipt.dispatched&&receipt.input_digest===this.digest(version)&&
+        await this.social[service]!.confirm(this.socialUser(owner),receipt.native_id);
       if(await this.ownerVersion(c,owner)!==version)throw conflict();
-      return {runtime:state?.runtime,endpoint:state?.endpoint,enabled};
+      return [{label:toolkitLabel(this.social[service]!.toolkit),endpoint:state?.endpoint,tool:enabled?state?.runtime?.tool:undefined}];
     };
-    const ig=this.instagram?(connection?await read(connection):await this.store.withConnection(read)):undefined;
-    if(!google&&!ig&&!square)return;
-    return {...this.externalVaults([google,square]),endpoints:{...this.vaultEndpoints(),...(ig?.endpoint?{[instagramLabel]:ig.endpoint}:{})},
-      tools:[...(google?.tools??[]),...(square?.tools??[]),...(ig?.enabled&&ig.runtime?[ig.runtime.tool]:[])]};
+    const all=async(c:WorkforceConnection)=>{
+      const found=[];
+      for(const service of this.connectable)found.push(...await read(c,service));
+      return found;
+    };
+    const social=!this.connectable.length?[]:connection?await all(connection):await this.store.withConnection(all);
+    if(!google&&!social.length&&!square)return;
+    return {...this.externalVaults([google,square]),endpoints:{...this.vaultEndpoints(),...endpointsOf(social)},
+      tools:[...(google?.tools??[]),...(square?.tools??[]),...social.flatMap(({tool})=>tool??[])]};
   }
 
   /** Every owner Vault the bindings govern, and the ones whose credentials a granted tool uses. */
@@ -2216,14 +2283,18 @@ export class Workforce {
   private async externalDetachBinding(owner:Owner,connection:WorkforceConnection):Promise<ExternalBinding> {
     const google=await this.googleVaultReference(owner,connection);
     const square=await this.squareVaultReference(owner,connection);
-    const receipt=this.instagram?await this.instagramReference(owner,connection):undefined;
-    const ig=receipt?.native_id?await this.instagramRuntimeState(owner,connection,receipt.native_id):undefined;
+    const social=[];
+    for(const service of this.connectable) {
+      const receipt=await this.socialReference(owner,service,connection);
+      const state=receipt?.native_id?await this.socialRuntimeState(owner,service,connection,receipt.native_id):undefined;
+      social.push({label:toolkitLabel(this.social[service]!.toolkit),endpoint:state?.endpoint});
+    }
     return {vaultIds:[],managedVaultIds:[google?.native_id,square?.native_id].filter((id):id is string=>!!id),tools:[],
-      endpoints:{...this.vaultEndpoints(),...(ig?{[instagramLabel]:ig.endpoint}:{})}};
+      endpoints:{...this.vaultEndpoints(),...endpointsOf(social)}};
   }
 
-  private async instagramReference(owner:Owner,connection:WorkforceConnection) {
-    const receipt=await this.store.workRequest(connection,this.instagramRequest(owner));
+  private async socialReference(owner:Owner,service:SocialService,connection:WorkforceConnection) {
+    const receipt=await this.store.workRequest(connection,this.socialRequest(owner,service));
     if(receipt&&!await this.store.employee(owner,receipt.recipient_id,connection))throw conflict();
     return receipt;
   }
@@ -2267,17 +2338,21 @@ export class Workforce {
     return image.data;
   }
 
-  private async publishingAccount(owner:Owner,c:WorkforceConnection) {
-    const provider=this.instagram;
-    const version=await this.ownerVersion(c,owner);
-    const receipt=await this.instagramReference(owner,c);
+  /** The account a social service posts from, read from the service itself. */
+  private async socialAccount(owner:Owner,service:SocialService,c:WorkforceConnection) {
+    const provider=this.social[service],version=await this.ownerVersion(c,owner);
+    const receipt=await this.socialReference(owner,service,c);
     if(!provider || !receipt?.dispatched || !receipt.native_id || receipt.input_digest!==this.digest(version) ||
-        !await provider.confirm(this.instagramUser(owner),receipt.native_id))throw new AccessError(409,"Connect the Instagram account before approving.");
-    const runtime=(await this.instagramRuntimeState(owner,c,receipt.native_id))?.runtime;
-    if(!runtime)throw conflict();
-    const profile=await provider.execute(runtime.id,"INSTAGRAM_GET_USER_INFO",{ig_user_id:"me",fields:"id,username"});
-    const account=z.object({id:z.string().regex(/^\d+$/),username:z.string().min(1)}).parse(profile);
-    return {provider,runtime:runtime.id,account,version};
+        !await provider.confirm(this.socialUser(owner),receipt.native_id))throw new AccessError(409,"Connect "+services[service].name+" first.");
+    const runtime=(await this.socialRuntimeState(owner,service,c,receipt.native_id))?.runtime;
+    if(!runtime)throw new AccessError(409,"Connect "+services[service].name+" again: disconnect it first.");
+    const run=provider.run(runtime.id);
+    const account=await provider.toolkit.account(run).catch((error:unknown)=>{
+      if(error instanceof ComposioError && error.stage==="several-pages")throw new AccessError(409,"Facebook shared more than one Page. Connect it again and choose only the café’s Page.");
+      if(error instanceof ComposioError && error.stage==="no-page")throw new AccessError(409,"Facebook shared no Page. Connect it again and choose the café’s Page.");
+      throw error;
+    });
+    return {provider,run,runtime:runtime.id,account};
   }
 
   async publicationMetrics(owner:Owner,ref:KnowledgeVersion) {
@@ -2288,11 +2363,11 @@ export class Workforce {
       const delivery=row?.evidence?.delivery;
       if(!row || row.revision!==ref.revision || row.role || row.retired || row.author!=="owner" ||
           row.author_id!==owner.userId || delivery?.channel!=="Instagram" || delivery.state!=="sent" || !delivery.post)throw missing();
-      const receipt=await this.store.workRequest(c,{kind:"publication",businessId:owner.businessId,requesterId:owner.userId,id:delivery.request});
+      const receipt=await this.actionReceipt(owner,delivery.request,c);
       if(!receipt?.native_id || !receipt.dispatched)throw missing();
-      const {provider,runtime,account}=await this.publishingAccount(owner,c);
+      const {run,account}=await this.socialAccount(owner,"instagram",c);
       if(this.publicationSignature(account.id)!==delivery.post)throw conflict();
-      const result=await provider.engagement(runtime,account,receipt.native_id);
+      const result=await instagramEngagement(run,account,receipt.native_id);
       const metrics={...result,asOf:new Date().toISOString()};
       const summary=[result.likes===undefined?undefined:result.likes+" likes",
         result.comments+" visible comments",
@@ -2309,168 +2384,330 @@ export class Workforce {
     });
   }
 
-  async publicationPreview(owner:Owner,draft:Publication,connection?:WorkforceConnection) {
-    draft=publication.parse(draft);
-    const {account,runtime,version,provider}=connection ? await this.publishingAccount(owner,connection)
-      : await this.withOwnerRead(owner,c=>this.publishingAccount(owner,c));
-    if(account.id!==draft.accountId)throw new AccessError(409,"This draft belongs to a different Instagram account.");
-    const content=draft.content;
-    let original:string|undefined;
-    if(content.type==="reply") {
-      await provider.media(runtime,account.id,content.mediaId);
-      const comments=await provider.comments(runtime,content.mediaId);
-      const comment=comments.find(row=>row.id===content.commentId);
-      if(!comment)throw new AccessError(409,"The original comment is unavailable.");
-      original=comment.text;
-    } else if(!provider.deliveryOrigin || !(await this.store.cafeImage(owner.businessId,content.imageId)))
-      throw new AccessError(409,"The approved picture is unavailable.");
-    const binding=this.publicationSignature(JSON.stringify([owner,version,account,runtime,draft,original]));
-    return {account,original,binding,runtime,version};
+  /** The receipt of one action or one of its effects. Before there was one kind for them all, emails and posts had their own. */
+  async actionReceipt(owner: Owner, id: string, c: WorkforceConnection) {
+    for (const kind of ["action", ...earlierReceiptKinds] as const) {
+      const receipt = await this.store.workRequest(c, { businessId: owner.businessId, kind, requesterId: owner.userId, id });
+      if (receipt) return receipt;
+    }
   }
 
-  async decidePublication(owner:Owner, employeeId:string, sessionId:string, approvalId:string, decision:ApprovalDecision,
-    openRequests:()=>Promise<OwnerPrompt[]>,displayed?:string,linkedPlan?:KnowledgeVersion,note?:string):Promise<Decided> {
-    const result=await this.store.admitLock([employeeId,this.externalLock(owner)],async c=>{
-      const employee=await this.withOwnerAuthority(c,owner,()=>this.dispatchEmployee(c,owner,employeeId));
-      const session=await this.agents.session(sessionId);
-      this.verifyNativeSession(owner,employee,session);
-      if(session.metadata.requester!==owner.userId || session.metadata.kind==="work" &&
-        (!employee.autonomous || employee.work_session_id!==session.id))throw missing();
-      const call=(await openRequests()).find(r=>r.name==="request_instagram" &&
-        publicationApprovalId(r.turn_id,r.call_id,r.arguments)===approvalId);
-      if(!call)throw new AccessError(409,"The Instagram draft changed or closed.");
-      const parsed=publication.safeParse(call.arguments);
-      const draft=parsed.data;
-      const approve=decision==="approve";
-      if(approve && !draft)throw new AccessError(400,"The draft needs complete account, timing and content details.");
-      const request:WorkRequest={businessId:owner.businessId,kind:"publication",requesterId:owner.userId,
-        id:starterId(owner,"publication:"+session.id+":"+call.turn_id+":"+call.call_id)};
-      if(linkedPlan && (draft?.decision || !approve))throw conflict();
-      const plan=draft?.decision??linkedPlan;
-      const digest=this.digest(JSON.stringify(linkedPlan?[approve,approvalId,linkedPlan]:[approve,approvalId]));
-      const prior=await this.store.workRequest(c,request);
-      if(prior && (prior.input_digest!==digest || prior.recipient_id!==employeeId))throw conflict();
-      const finish=async(state:"sent"|"discarded"|"unknown",receipt?:string)=>{
-        const ref=plan;
-        await this.withOwnerAuthority(c,owner,async()=>{
-          await this.dispatchEmployee(c,owner,employeeId);
-          if(ref) {
-            const row=await this.store.knowledgeVersion(owner.businessId,ref,c);
-            const id=uuidv5("delivery",request.id);
-            if(row?.author==="owner" && row.author_id===owner.userId && row.evidence?.choice?.accepted &&
-                !await this.store.knowledgeVersion(owner.businessId,{id,revision:1},c)) {
-              await this.store.rememberCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},id,{
-                subject:row.subject,topic:"Publication",source:"Instagram",lesson:"Instagram "+state,
-                effectiveFrom:new Date().toISOString(),evidence:{basis:[ref],delivery:{channel:"Instagram",decision:ref,state,request:request.id,
-                  post:draft?.content.type==="image"?this.publicationSignature(draft.accountId):undefined}},
-              },c);
-              await this.store.signalActivity(c,owner);
-            }
-          }
-          if(state!=="unknown")await this.agents.submitToolResult(session.id,{callId:call.call_id,turnId:call.turn_id,
-            output:JSON.stringify(withNote({status:state,receipt},note))},this.digest("publication-result:"+request.id+(note??"")));
-        });
-        if(state==="unknown")throw new AccessError(409,"Instagram did not confirm this action. Check the account before creating another draft.");
-        return {status:state,receipt};
-      };
-      if(!approve || !draft) {
-        if(!prior && !await this.store.reserveRequest(c,request,employeeId,digest))throw conflict();
-        return finish("discarded");
-      }
-      if(prior)return prior.native_id ? finish("sent",prior.native_id) : finish("unknown");
-      if(!assertWindow(draft))throw new AccessError(409,"This draft is outside its approval window.");
-      if(plan)await this.checkDecision(owner,employeeId,plan,"send",c);
-      const preview=await this.publicationPreview(owner,draft,c);
-      if(preview.binding!==displayed)throw new AccessError(409,"Review the updated destination and content.");
-      const content=draft.content;
-      const provider=this.instagram!;
-      const effectKey=content.type==="reply" ? ["comment",content.commentId] : ["post",content.imageId,content.caption];
-      const effect:WorkRequest={...request,id:starterId(owner,JSON.stringify(["instagram",preview.account.id,...effectKey]))};
-      await this.store.transaction(c,async()=>{
-        if(!await this.store.reserveRequest(c,effect,employeeId,digest))throw new AccessError(409,"This publication is already pending or completed.");
-        if(!await this.store.reserveRequest(c,request,employeeId,digest))throw conflict();
-      });
-      let attempted=false;
-      let receipt:string;
-      try {
-        receipt=await this.withOwnerAuthority(c,owner,async()=>{
-          const validate=async()=>{
-            const current=await this.dispatchEmployee(c,owner,employeeId);
-            if(!assertWindow(draft) || await this.ownerVersion(c,owner)!==preview.version)throw conflict();
-            const ref=plan;
-            if(ref) {
-              const row=(await this.currentEvidence(current,c,[ref.id])).get(ref.id);
-              if(row?.revision!==ref.revision || row.author_id!==owner.userId || row.author!=="owner" ||
-                 row.status!=="confirmed" || !row.evidence?.choice?.accepted || row.basis_changed)throw conflict();
-            }
-          };
-          await validate();
-          const id=z.string().regex(/^\d+$/);
-          if(content.type==="reply") {
-            attempted=true;
-            const sent=await provider.execute(preview.runtime,"INSTAGRAM_POST_IG_COMMENT_REPLIES",
-              {ig_comment_id:content.commentId,message:content.message});
-            return id.parse(sent.id);
-          }
-          const body=Buffer.from(JSON.stringify({owner,imageId:content.imageId,version:this.digest(preview.version),
-            until:Math.min(Date.parse(draft.expiresAt),Date.now()+10*60*1000)})).toString("base64url");
-          const url=new URL("/api/workforce/publication-image",provider.deliveryOrigin);
-          url.searchParams.set("ticket",body+"."+this.publicationSignature(body));
-          const container=await provider.execute(preview.runtime,"INSTAGRAM_POST_IG_USER_MEDIA",
-            {ig_user_id:preview.account.id,image_url:url.href,caption:content.caption});
-          const creation_id=id.parse(container.id);
-          const latest=await this.publishingAccount(owner,c);
-          if(latest.runtime!==preview.runtime || latest.account.id!==preview.account.id ||
-            latest.account.username!==preview.account.username)throw conflict();
-          await validate();
-          attempted=true;
-          const sent=await provider.execute(preview.runtime,"INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
-            {ig_user_id:preview.account.id,creation_id});
-          return id.parse(sent.id);
-        });
-      } catch(error) {
-        if(attempted)return finish("unknown");
-        await this.store.releaseRequest(c,request);
-        await this.store.releaseRequest(c,effect);
-        throw error;
-      }
-      await this.store.recordRequest(c,request,receipt);
-      return finish("sent",receipt);
+  /** The places a request goes to, each with its own receipt: what is done there stays done when another is tried again. */
+  private async actionPlaces(owner: Owner, known: KnownAction, key: string, c: WorkforceConnection) {
+    const places: { service: ServiceId; request: WorkRequest; receipt: Awaited<ReturnType<Workforce["actionReceipt"]>> }[] = [];
+    for (const service of known.services) {
+      const id = starterId(owner, key.startsWith("action:") ? key + ":" + service : key);
+      places.push({ service, request: { businessId: owner.businessId, kind: "action", requesterId: owner.userId, id }, receipt: await this.actionReceipt(owner, id, c) });
+    }
+    return places;
+  }
+
+  /** One place as it is now: the account, what a yes there would do, and how. This is a service's connection to the one path. */
+  private async placeFor(owner: Owner, service: ServiceId, known: KnownAction, c: WorkforceConnection, { account, employeeId }: { account?: string | undefined; employeeId?: string | undefined }): Promise<Place> {
+    if (service === "gmail") return this.gmailPlace(owner, known, c);
+    if (service === "aicafe") {
+      const { instructions, ...schedule } = known.details as { name: string; expression: string; timezone: string; instructions: string };
+      return { seal: service, effects: [], repeats: true, begun: async request => !!await this.store.workRequest(c, { ...request, kind: "routine" }), run: async ({ request }) => {
+        const routine = await this.createRoutineLocked(c, owner, employeeId!, request.id, { type: "periodic", ...schedule }, instructions, undefined, true);
+        return { receipt: "routine:" + routine.id, result: { routine } };
+      } };
+    }
+    return this.socialPlace(owner, service, known, c, account).catch((error: unknown) => {
+      if (!(error instanceof ComposioError) || error.stage === "network" || (error.status ?? 0) >= 500) throw error;
+      throw new AccessError(409, services[service].name + " didn’t show us what we need for this. Check it in Connections.");
     });
-    if(!result)throw busy();
+  }
+
+  /** What became of an action that follows an approved plan, in the café's shared history. The private draft, its recipients and
+   * the service's own ID stay where they were. */
+  private async recordDelivery(c: WorkforceConnection, owner: Owner, plan: KnowledgeVersion, service: ServiceId, request: string, state: "sent" | "discarded" | "unknown", place?: Place) {
+    await this.withOwnerAuthority(c, owner, async () => {
+      const row = await this.store.knowledgeVersion(owner.businessId, plan, c);
+      if (!row || row.role || row.author !== "owner" || row.author_id !== owner.userId || !row.evidence?.choice?.accepted) return;
+      const id = uuidv5("delivery", request), original = await this.store.knowledgeVersion(owner.businessId, { id, revision: 1 }, c);
+      if (original && (original.evidence?.delivery?.state !== "unknown" || state !== "sent" ||
+          (await this.store.knowledgeVersion(owner.businessId, { id, revision: 2 }, c))?.evidence?.delivery?.state === "sent")) return;
+      const mail = service === "gmail", { name } = services[service], what = mail ? "Email" : name;
+      const kept = original?.evidence?.delivery;
+      const value: CafeKnowledgeInput = { subject: row.subject, topic: mail ? "Email delivery" : "Publication", source: name,
+        lesson: state === "unknown" ? what + " delivery unconfirmed" : what + " " + state, effectiveFrom: new Date().toISOString(),
+        evidence: { basis: [plan], delivery: { ...kept, ...(mail ? {} : { channel: name }), decision: plan, state, request,
+          ...(place?.post ? { post: place.post } : {}), ...(place?.purpose ? { purpose: place.purpose.type, terms: place.purpose.terms } : {}) } } };
+      const actor = { id: owner.userId, kind: "owner" as const };
+      if (!(original ? await this.store.reviseCafeKnowledge(owner.businessId, actor, id, 1, value, c)
+        : await this.store.rememberCafeKnowledge(owner.businessId, actor, id, value, c))) throw conflict();
+      await this.store.signalActivity(c, owner);
+    });
+  }
+
+  private async gmailPlace(owner: Owner, known: KnownAction, c: WorkforceConnection): Promise<Place> {
+    const config = this.googleConfig, version = await this.ownerVersion(c, owner), reference = await this.googleVaultReference(owner, c);
+    // The encrypted token can survive an interrupted disconnect for cleanup, not for sending.
+    const vault = reference?.native_id ? await this.currentGoogleVault(owner, version, reference.native_id) : undefined;
+    const grant = vault && await this.googleGrantForVault(owner, vault, c);
+    if (!config || !vault || !grant) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
+    const { purpose, ...email } = known.details as { purpose?: EmailPurpose; to: string[]; cc?: string[]; subject: string; body: string };
+    const seal = this.sendBinding(vault.id, version, grant), body = approvedText(email.body, purpose) ?? "", to = email.to[0].toLowerCase();
+    const token = async () => (await tokenCrypto()).decryptToken(grant.refresh_token_enc);
+    const correlation = (request: WorkRequest, digest: string) => createHmac("sha256", this.grantSecret).update(JSON.stringify([request, digest, seal])).digest("hex");
+    return { account: grant.email, seal, purpose: purpose && { type: purpose.type, terms: purpose.type === "order" ? orderTerms(purpose) : undefined },
+      // A second plan or employee can prepare the same order or outreach. Keep the recipient and the approved text out of shared
+      // records, and reserve the exact effect independently of its plan and native call.
+      effects: purpose ? [...(known.decision ? [JSON.stringify(["mail", purpose.type, known.decision.id, to])] : []),
+        ...(purpose.type === "order" ? [] : ["outreach:" + createHmac("sha256", this.grantSecret).update(JSON.stringify([
+          purpose.type, purpose.asOf, to, email.subject.trim(), body.replace(/\r\n/g, "\n")])).digest("hex")])] : [],
+      run: async ({ request, digest, attempt }) => {
+        const refresh = await token();
+        attempt();
+        return { receipt: (await sendGoogleEmail(config, refresh, { ...email, body }, fetch, correlation(request, digest))).id };
+      },
+      find: async (request, digest) => reconcileGoogleEmail(config, await token(), correlation(request, digest)).catch(() => undefined) };
+  }
+
+  private async socialPlace(owner: Owner, service: SocialService, known: KnownAction, c: WorkforceConnection, expected?: string): Promise<Place> {
+    const { provider, run, runtime, account } = await this.socialAccount(owner, service, c), { toolkit } = provider, name = services[service].name;
+    if (expected !== undefined && expected !== account.id) throw new AccessError(409, "This draft belongs to a different " + name + " account.");
+    const seal = [runtime, account.id, account.label];
+    if (known.action === "reply") {
+      const { postId, commentId, text } = known.details as { postId: string; commentId: string; text: string };
+      const original = await toolkit.comment(run, account, postId, commentId);
+      if (original === undefined) throw new AccessError(409, "The comment this answers is not there any more.");
+      return { account: account.label, original, seal, effects: [JSON.stringify([service, account.id, "comment", commentId])],
+        run: async ({ attempt }) => { attempt(); return { receipt: await toolkit.reply(run, account, commentId, text) }; } };
+    }
+    const { photos, text } = known.details as { photos: string[]; text: string };
+    if (photos.length && !provider.deliveryOrigin) throw new AccessError(409, name + " can’t take photos from here yet.");
+    for (const photo of photos) {
+      const type = await this.store.cafeImageType(owner.businessId, photo, c);
+      if (type !== "image/jpeg") throw new AccessError(409, type ? "One of these photos isn’t a JPEG, the only kind that can be posted. Send it to me again." : "One of these photos isn’t there any more. Ask for a change.");
+    }
+    return { account: account.label, seal, post: this.publicationSignature(account.id), effects: [JSON.stringify([service, account.id, "post", ...photos, text])],
+      run: async ({ attempt, still }) => {
+        const version = this.digest(await this.ownerVersion(c, owner));
+        const post = { text, photos: photos.map(imageId => {
+          const body = Buffer.from(JSON.stringify({ owner, imageId, version, until: Math.min(Date.parse(known.expiresAt!), Date.now() + 10 * 60 * 1000) })).toString("base64url");
+          const url = new URL("/api/workforce/publication-image", provider.deliveryOrigin);
+          url.searchParams.set("ticket", body + "." + this.publicationSignature(body));
+          return url.href;
+        }) };
+        const prepared = await toolkit.prepare?.(run, account, post).catch((error: unknown) => {
+          // The service answered, and nothing has been published yet.
+          if (!(error instanceof ComposioError) || error.stage !== "operation") throw error;
+          throw new AccessError(409, name + " didn’t accept this, so nothing was posted there. It takes photos from 4:5 portrait to 1.91:1 wide.");
+        });
+        if (prepared !== undefined) await still();
+        attempt();
+        return { receipt: await toolkit.publish(run, account, post, prepared) };
+      } };
+  }
+
+  /** What the owner's yes stands for at one place. It is only for this owner, request, account and customer's words. */
+  private actionBinding(owner: Owner, version: string, id: string, known: KnownAction, service: ServiceId, { seal, original }: Place) {
+    const { spec: _spec, ...request } = known;
+    return createHmac("sha256", this.grantSecret).update("action-v1:" + JSON.stringify([owner, version, id, request, service, seal, original])).digest("base64url");
+  }
+
+  /** What the card needs before a yes: where the request goes, the words it answers, and what stands in the way. */
+  async actionPreview(owner: Owner, { id, tool, arguments: args }: { id: string; tool: string; arguments: Record<string, unknown> }): Promise<{ places: ActionPlace[] }> {
+    const { known, account } = readAction(tool, args);
+    if (!known) throw new AccessError(400, "This request is incomplete.");
+    return this.withOwnerRead(owner, async c => {
+      const version = await this.ownerVersion(c, owner), places: ActionPlace[] = [];
+      const [kind, turn, call] = id.split(":");
+      for (const { service, receipt } of await this.actionPlaces(owner, known, [kind, turn, call].join(":"), c)) {
+        if (receipt?.dispatched) { places.push({ service, state: "done" }); continue; }
+        try {
+          const place = await this.placeFor(owner, service, known, c, { account });
+          // Begun and not confirmed. What can be finished without doing it twice is asked for again as it was.
+          if (receipt && !place.repeats) { places.push({ service, state: "unconfirmed" }); continue; }
+          places.push({ service, ...(place.account ? { account: place.account } : {}), ...(place.original === undefined ? {} : { original: place.original }),
+            binding: this.actionBinding(owner, version, id, known, service, place) });
+        } catch (error) {
+          if (!(error instanceof AccessError) || error.status !== 409) throw error;
+          places.push(receipt ? { service, state: "unconfirmed" } : { service, problem: error.message });
+        }
+      }
+      return { places };
+    });
+  }
+
+  /** The owner's yes or no to anything an employee asked to do in their name (docs/owner-requests.md). `openRequests` re-reads
+   * saved native history under the employee lock, so what is carried out is the saved request and never what a page sends. Each
+   * place is done at most once: its receipt is written before the service is called, and one that did not confirm is only ever
+   * looked up. The decision is the call's late native result, which resumes the employee. */
+  async decideAction(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
+    openRequests: () => Promise<OwnerPrompt[]>, { bindings = {}, linkedPlan, confirmed, note }: ActionAnswer & { note?: string | undefined } = {}): Promise<Decided> {
+    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async c => {
+      const employee = await this.withOwnerAuthority(c, owner, () => this.dispatchEmployee(c, owner, employeeId));
+      const session = await this.agents.session(sessionId), work = session.metadata.kind === "work";
+      this.verifyNativeSession(owner, employee, session);
+      if (session.metadata.requester !== owner.userId || work && (!employee.autonomous || employee.work_session_id !== session.id)) throw missing();
+      const call = (await openRequests()).find(item => item.name !== promptUserName && actionId(item) === approvalId);
+      if (!call) throw new AccessError(409, "This request is no longer waiting.");
+      const { known, words, account } = readAction(call.name, call.arguments), key = actionKey(call, session.id);
+      if (known?.spec.chat && (work || !employee.autonomous || !employee.work_session_id)) throw missing();
+      const tell = (output: Decided) => this.withOwnerAuthority(c, owner, async () => {
+        await this.dispatchEmployee(c, owner, employeeId);
+        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
+          this.digest("action-result:" + starterId(owner, key) + (note ?? "")));
+        return output;
+      });
+      const refusal: WorkRequest = { businessId: owner.businessId, kind: "action", requesterId: owner.userId, id: starterId(owner, key + ":declined") };
+      const refused = await this.actionReceipt(owner, refusal.id, c);
+      if (linkedPlan && (known?.decision || decision !== "approve")) throw conflict();
+      const asked = known && linkedPlan ? { ...known, decision: linkedPlan } : known, plan = asked?.decision;
+      const digest = this.digest(JSON.stringify([approvalId, plan]));
+      type Tried = Awaited<ReturnType<Workforce["actionPlaces"]>>[number] & { state?: "done" | "unconfirmed" | "rejected"; id?: string; place?: Place; result?: object; error?: unknown };
+      const places: Tried[] = known ? await this.actionPlaces(owner, known, key, c) : [];
+      if ([refused, ...places.map(({ receipt }) => receipt)].some(receipt => receipt && receipt.recipient_id !== employeeId)) throw conflict();
+
+      const open = (service: ServiceId) => this.placeFor(owner, service, asked!, c, { account, employeeId });
+      const deliver = (tried: Tried, state: "sent" | "discarded" | "unknown") => plan ? this.recordDelivery(c, owner, plan, tried.service, tried.request.id, state, tried.place) : undefined;
+      // What was begun before is settled first. A service that can say what it sent is asked; nothing is sent again.
+      for (const tried of places) if (tried.receipt) {
+        const { request_id, kind, input_digest, dispatched, native_id } = tried.receipt, request = { ...tried.request, id: request_id, kind };
+        if (dispatched) { tried.state = "done"; tried.id = native_id ?? undefined; await deliver(tried, "sent"); continue; }
+        tried.place = await this.store.transaction(c, () => open(tried.service)).catch(() => undefined);
+        if (tried.place?.repeats) continue;
+        await deliver(tried, "unknown");
+        const found = await tried.place?.find?.(request, input_digest);
+        if (found) { await this.store.recordRequest(c, request, found); tried.state = "done"; tried.id = found; await deliver(tried, "sent"); }
+        else { tried.state = "unconfirmed"; tried.error = unconfirmed(tried.service); }
+      }
+      const outcome = (none: string): Decided => {
+        const said = (tried: Tried) => ({ status: tried.state === "done" ? words.done : tried.state ?? none, ...(tried.id ? { receipt: tried.id.replace(/^routine:/, "") } : {}),
+          ...(tried.error instanceof AccessError ? { reason: tried.error.message } : {}), ...tried.result });
+        const has = (state: Tried["state"]) => places.some(tried => tried.state === state);
+        if (places.length === 1) return { ...said(places[0]), ...(plan ? { decision: plan } : {}) };
+        return { status: places.every(({ state }) => state === "done") ? words.done : has("done") ? "partly" : has("unconfirmed") ? "unconfirmed" : has("rejected") ? "rejected" : none,
+          places: Object.fromEntries(places.map(tried => [tried.service, said(tried)])), ...(plan ? { decision: plan } : {}) };
+      };
+      if (decision !== "approve") {
+        if (places.some(({ state, receipt }) => receipt && !state)) throw new AccessError(409, "This is already under way. Say yes again to finish it.");
+        if (places.length && places.every(({ state }) => state === "done")) throw new AccessError(409, "This was already approved and is done.");
+        // Something that already went out, or may have, is never reported as declined.
+        if (!places.some(({ state }) => state)) {
+          if (!refused && !await this.store.reserveRequest(c, refusal, employeeId, digest)) throw conflict();
+          for (const tried of places) await deliver(tried, "discarded");
+          return tell({ status: words.declined });
+        }
+        return tell(outcome("not done"));
+      }
+      if (refused) throw conflict();
+      if (!asked) throw new AccessError(400, "This request is incomplete, so it can’t be carried out.");
+
+      const left = places.filter(({ state }) => !state);
+      if (left.length) {
+        const problem = actionProblem(asked);
+        if (problem) throw new AccessError(409, problem);
+        if (actionWords({ request: asked, known: asked }).confirm && !confirmed) throw new AccessError(409, "Tick the box on the card first.");
+        if (plan) await this.checkDecision(owner, employeeId, plan, "send", c);
+        const version = await this.store.transaction(c, async () => {
+          for (const tried of left) tried.place = await open(tried.service);
+          return this.ownerVersion(c, owner);
+        });
+        if (left.some(({ service, place }) => bindings[service] !== this.actionBinding(owner, version, approvalId, known!, service, place!)))
+          throw new AccessError(409, "The account or what this answers has changed. Look at it again.");
+        for (const tried of left) {
+          const { request, service } = tried, place = tried.place!;
+          const effects = place.effects.map(effect => ({ ...request, id: starterId(owner, effect) }));
+          let reserved = !!tried.receipt, attempted = false, did: Awaited<ReturnType<Place["run"]>>;
+          const attempt = () => { attempted = true; };
+          // The same owner, plan, time, account and words, checked again inside the transaction the effect runs in, which holds the
+          // owner's membership: a revoked owner cannot send, and a revocation waits for a send that was accepted.
+          const still = async () => {
+            const current = await this.dispatchEmployee(c, owner, employeeId);
+            if (await this.ownerVersion(c, owner) !== version) throw conflict();
+            const problem = actionProblem(asked);
+            if (problem) throw new AccessError(409, problem);
+            const row = plan && (await this.currentEvidence(current, c, [plan.id])).get(plan.id);
+            if (plan && (row?.revision !== plan.revision || !row.evidence?.choice?.accepted || row.basis_changed ||
+                row.author !== "owner" || row.author_id !== owner.userId || row.status !== "confirmed"))
+              throw new AccessError(409, "This decision or its evidence changed. A new approval is required.");
+            const now = await open(service);
+            if (!isDeepStrictEqual([now.seal, now.original], [place.seal, place.original])) throw new AccessError(409, "The account or what this answers has changed. Look at it again.");
+            return now;
+          };
+          try {
+            if (!reserved) await this.store.transaction(c, async () => {
+              for (const effect of effects) if (await this.actionReceipt(owner, effect.id, c) || !await this.store.reserveRequest(c, effect, employeeId, digest))
+                throw new AccessError(409, "This is already done, or waiting to be confirmed.");
+              if (!await this.store.reserveRequest(c, request, employeeId, digest)) throw conflict();
+            });
+            reserved = true;
+            const act = { request, digest, attempt, still };
+            did = place.repeats ? await place.run(act) : await this.withOwnerAuthority(c, owner, async () => (await still()).run(act));
+          } catch (error) {
+            const failure = error instanceof GoogleSendFailure ? error : undefined;
+            if (failure) console.warn("Gmail send failed", { stage: failure.stage, revoked: failure.revoked, uncertain: failure.uncertain, limited: failure.limited });
+            if (attempted && (!failure || failure.uncertain)) {
+              tried.state = "unconfirmed";
+              tried.error = place.find && failure ? new AccessError(502, failure.message) : unconfirmed(service);
+              await deliver(tried, "unknown");
+              continue;
+            }
+            // Nothing happened there: the owner may say yes again.
+            if (reserved && !await place.begun?.(request)) await this.store.transaction(c, async () => { for (const each of [request, ...effects]) await this.store.releaseRequest(c, each); });
+            if (error instanceof RoutineRejected) tried.state = "rejected";
+            // Only what the service did not get to answer is worth trying again as it is.
+            tried.error = failure ? new AccessError(failure.limited ? 429 : failure.stage === "refresh" && !failure.revoked ? 502 : 409, failure.message) : error;
+            continue;
+          }
+          await this.store.recordRequest(c, request, did.receipt);
+          Object.assign(tried, { state: "done", id: did.receipt, result: did.result });
+          await deliver(tried, "sent");
+        }
+      }
+      const failed = places.filter(({ state }) => state !== "done" && state !== "rejected");
+      if (!failed.length) return tell(outcome("not done"));
+      const [first] = failed, done = places.filter(({ state }) => state === "done");
+      if (places.length === 1) throw first.error;
+      const why = failed.map(({ service, error }) => services[service].name + ": " + (error instanceof AccessError ? error.message : "it didn’t answer, so nothing was sent there.")).join(" ");
+      throw new AccessError(failed.every(({ error }) => error instanceof AccessError && error.status < 500) ? 409 : 503,
+        (done.length ? "Done on " + serviceNames(done.map(({ service }) => service)) + ". " : "") + why);
+    });
+    if (result === undefined) throw busy();
     return result;
   }
 
-  async instagramConnection(owner:Owner):Promise<InstagramConnectionSummary> {
-    if(!this.instagram)return {state:"unavailable"};
+  async socialConnection(owner:Owner,service:SocialService):Promise<SocialConnectionSummary> {
+    const provider=this.social[service];
+    if(!provider)return {state:"unavailable"};
     const {version,receipt,runtime}=await this.transaction(async connection=>{
-      const version=await this.ownerVersion(connection,owner),receipt=await this.instagramReference(owner,connection);
-      const runtime=receipt?.native_id?await this.store.workRequest(connection,this.instagramRuntimeRequest(owner,receipt.native_id)):undefined;
+      const version=await this.ownerVersion(connection,owner),receipt=await this.socialReference(owner,service,connection);
+      const runtime=receipt?.native_id?await this.store.workRequest(connection,this.socialRuntimeRequest(owner,service,receipt.native_id)):undefined;
       return {version,receipt,runtime};
     });
-    if(!receipt?.native_id)return {state:receipt?"connecting":this.instagram.authorizationReady?"disconnected":"unavailable"};
+    if(!receipt?.native_id)return {state:receipt?"connecting":provider.authorizationReady?"disconnected":"unavailable"};
     if(receipt.input_digest!==this.digest(version))return {state:"needs-reconnect"};
-    const status=await this.instagram.accountStatus(this.instagramUser(owner),receipt.native_id);
+    const status=await provider.accountStatus(this.socialUser(owner),receipt.native_id);
     await this.transaction(async connection=>{if(await this.ownerVersion(connection,owner)!==version)throw conflict();});
     if(!status||status==="REVOKED"||status==="EXPIRED"||status==="FAILED"||status==="DISABLED")return {state:"needs-reconnect"};
     if(!receipt.dispatched||status!=="ACTIVE")return {state:"connecting"};
     if(!runtime?.native_id)return {state:"linked"};
-    const verified=await this.store.withConnection(c=>this.instagramRuntimeState(owner,c,receipt.native_id!));
+    const verified=await this.store.withConnection(c=>this.socialRuntimeState(owner,service,c,receipt.native_id!));
     return {state:verified?.runtime?"connected":"needs-reconnect"};
   }
 
-  async startInstagram(owner:Owner,origin:string) {
-    const provider=this.instagram;
-    if(!provider?.authorizationReady)throw new AccessError(503,"Instagram authorization is being configured.");
+  async startSocial(owner:Owner,service:SocialService,origin:string) {
+    const provider=this.social[service],{name}=services[service];
+    if(!provider?.authorizationReady)throw new AccessError(503,name+" authorization is being configured.");
     const callback=new URL("/api/workspace/instagram/callback",origin);
-    if(callback.protocol!=="https:")throw new AccessError(503,"Instagram requires an HTTPS callback.");
+    if(callback.protocol!=="https:")throw new AccessError(503,name+" requires an HTTPS callback.");
     const result=await this.store.lock(this.externalLock(owner),async connection=>{
       const version=await this.store.transaction(connection,()=>this.ownerVersion(connection,owner));
-      const request=this.instagramRequest(owner),previous=await this.instagramReference(owner,connection);
-      if(previous?.native_id)throw new AccessError(409,"Disconnect the previous Instagram connection before starting again.");
+      const request=this.socialRequest(owner,service),previous=await this.socialReference(owner,service,connection);
+      if(previous?.native_id)throw new AccessError(409,"Disconnect the previous "+name+" connection before starting again.");
       const anchor=(await this.store.allEmployeeIds(owner,connection))[0];
-      if(!anchor)throw new AccessError(409,"Set up your workforce before connecting Instagram.");
-      const link=await provider.start(this.instagramUser(owner),callback.toString());
+      if(!anchor)throw new AccessError(409,"Set up your workforce before connecting "+name+".");
+      // Composio returns every sign-in to one address. With one under way at a time, it can only be this one's.
+      for(const other of this.connectable) {
+        const pending=other===service?undefined:await this.socialReference(owner,other,connection);
+        if(!pending?.native_id||pending.dispatched)continue;
+        await this.social[other]!.revoke(this.socialUser(owner),pending.native_id);
+        if(!await this.store.retireNativeReceipt(connection,this.socialRequest(owner,other),pending.native_id))throw conflict();
+      }
+      const link=await provider.start(this.socialUser(owner),callback.toString());
       await this.store.transaction(connection,async()=>{
         if(await this.ownerVersion(connection,owner)!==version)throw conflict();
         await this.store.releaseRequest(connection,request);
@@ -2483,27 +2720,32 @@ export class Workforce {
     return result;
   }
 
-  async completeInstagram(owner:Owner,sessionUri?:string):Promise<InstagramConnectionSummary> {
-    const provider=this.instagram;
-    if(!provider)throw new AccessError(503,"Instagram connection is being configured.");
+  async completeSocial(owner:Owner,service:SocialService,sessionUri?:string):Promise<SocialConnectionSummary> {
+    const provider=this.social[service],{name}=services[service];
+    if(!provider)throw new AccessError(503,name+" connection is being configured.");
+    // The page asks for every service with the same answer: only the one that waits for it takes it.
+    if(sessionUri) {
+      const waiting=await this.store.withConnection(c=>this.socialReference(owner,service,c));
+      if(!waiting?.native_id||waiting.dispatched)return this.socialConnection(owner,service);
+    }
     const result=await this.store.lock(this.externalLock(owner),async connection=>{
       const version=await this.store.transaction(connection,()=>this.ownerVersion(connection,owner));
-      const request=this.instagramRequest(owner),receipt=await this.instagramReference(owner,connection);
-      if(!receipt?.native_id||receipt.input_digest!==this.digest(version))throw new AccessError(409,"Instagram authorization is no longer current.");
-      const id=receipt.native_id,user=this.instagramUser(owner);
+      const request=this.socialRequest(owner,service),receipt=await this.socialReference(owner,service,connection);
+      if(!receipt?.native_id||receipt.input_digest!==this.digest(version))throw new AccessError(409,name+" authorization is no longer current.");
+      const id=receipt.native_id,user=this.socialUser(owner);
       const active=await provider.confirm(user,id);
       // Without the native callback verifier, an already active unredeemed
       // account must never be treated as an authenticated owner consent.
-      if(active&&!receipt.dispatched)throw new AccessError(409,"Instagram callback verification is not configured. Disconnect and try again.");
+      if(active&&!receipt.dispatched)throw new AccessError(409,name+" callback verification is not configured. Disconnect and try again.");
       if(!active){
-        if(!sessionUri)throw new AccessError(409,"Finish Instagram authorization first.");
+        if(!sessionUri)throw new AccessError(409,"Finish "+name+" authorization first.");
         await this.store.transaction(connection,async()=>{
           if(await this.ownerVersion(connection,owner)!==version)throw conflict();
           if(!receipt.dispatched&&!await this.store.dispatchRequest(connection,request,id))throw conflict();
         });
         await provider.complete(user,sessionUri,id).catch(async error=>{
           // Native activation is authoritative after a lost single-use response.
-          if(!(error instanceof InstagramProviderError)||!(error.stage==="network"||error.stage==="provider"&&(error.status??0)>=500||error.stage==="response")||!await provider.confirm(user,id))throw error;
+          if(!(error instanceof ComposioError)||!(error.stage==="network"||error.stage==="provider"&&(error.status??0)>=500||error.stage==="response")||!await provider.confirm(user,id))throw error;
         });
       }
       if(!await provider.confirm(user,id))throw conflict();
@@ -2513,11 +2755,11 @@ export class Workforce {
       });
       // Native sessions persist. Retain only the provider-issued ID in the
       // same work receipt store. The hosted MCP serves provider-owned schemas.
-      const runtimeRequest=this.instagramRuntimeRequest(owner,id);
-      let runtime=(await this.instagramRuntimeState(owner,connection,id))?.runtime;
+      const runtimeRequest=this.socialRuntimeRequest(owner,service,id);
+      let runtime=(await this.socialRuntimeState(owner,service,connection,id))?.runtime;
       if(!runtime){
         const previous=await this.store.workRequest(connection,runtimeRequest);
-        if(previous?.native_id)throw new AccessError(409,"Instagram session was removed. Disconnect and connect again.");
+        if(previous?.native_id)throw new AccessError(409,name+" session was removed. Disconnect and connect again.");
         runtime=await provider.createRuntime(user,id);
         const runtimeId=runtime.id;
         await this.store.transaction(connection,async()=>{
@@ -2527,7 +2769,7 @@ export class Workforce {
         });
       }
       const binding=await this.externalBinding(owner,connection);
-      if(!binding?.tools.some(tool=>tool.server_label===instagramLabel))throw conflict();
+      if(!binding?.tools.some(tool=>tool.server_label===toolkitLabel(provider.toolkit)))throw conflict();
       const settled=await this.reconcileExternalSessions(owner,binding,false,connection);
       return {state:"connected",...(!settled?{sessionsPending:true}:{})} as const;
     });
@@ -2535,21 +2777,21 @@ export class Workforce {
     return result;
   }
 
-  async disconnectInstagram(owner:Owner) {
-    const provider=this.instagram;
-    if(!provider)throw new AccessError(503,"Instagram connection is being configured.");
+  async disconnectSocial(owner:Owner,service:SocialService) {
+    const provider=this.social[service],{name}=services[service];
+    if(!provider)throw new AccessError(503,name+" connection is being configured.");
     const result=await this.store.lock(this.externalLock(owner),async connection=>{
       const version=await this.store.transaction(connection,()=>this.ownerVersion(connection,owner));
-      const request=this.instagramRequest(owner),receipt=await this.instagramReference(owner,connection);
+      const request=this.socialRequest(owner,service),receipt=await this.socialReference(owner,service,connection);
       if(receipt?.native_id){
         const id=receipt.native_id;
-        const user=this.instagramUser(owner),runtimeRequest=this.instagramRuntimeRequest(owner,id);
+        const user=this.socialUser(owner),runtimeRequest=this.socialRuntimeRequest(owner,service,id);
         const runtimeReceipt=await this.store.workRequest(connection,runtimeRequest);
         // Stop provider access first, then detach from every existing OpenAI
         // session. Keep references until native disconnection is confirmed.
         await provider.revoke(user,id);
-        const binding=await this.externalBinding(owner,connection,undefined,true);
-        if(binding&&!await this.reconcileExternalSessions(owner,binding,true,connection))throw new AccessError(409,"Instagram access is being removed. Retry to confirm disconnection.");
+        const binding=await this.externalBinding(owner,connection,undefined,service);
+        if(binding&&!await this.reconcileExternalSessions(owner,binding,true,connection))throw new AccessError(409,name+" access is being removed. Retry to confirm disconnection.");
         if(runtimeReceipt?.native_id){
           await provider.deleteRuntime(user,id,runtimeReceipt.native_id);
           if(!await this.store.retireNativeReceipt(connection,runtimeRequest,runtimeReceipt.native_id))throw conflict();
@@ -2659,7 +2901,7 @@ export class Workforce {
             !Object.entries(meta).every(([k, v]) => confirmed.metadata[k] === v)) throw conflict();
       }
       // The owner's Send press needs its own copy of the grant (Vault never reveals one): only the refresh token, encrypted,
-      // and only when Google granted gmail.send. Employees never reach it (decideEmailRequest).
+      // and only when Google granted gmail.send. Employees never reach it (decideAction).
       await this.store.transaction(connection, async () => {
         await verify(connection);
         if (canSendEmail(grant.scopes)) await this.store.saveGoogleSendGrant(owner.businessId, owner.userId,
@@ -2681,14 +2923,14 @@ export class Workforce {
   }
 
   private hasExternalTools(session: AgentSession) {
-    return session.agent?.tools?.some(tool=>tool.type==="mcp"&&(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel||tool.server_label===squareLabel))??false;
+    return session.agent?.tools?.some(tool=>tool.type==="mcp"&&(Object.hasOwn(googleEndpoints,tool.server_label)||socialLabels.has(tool.server_label)||tool.server_label===squareLabel))??false;
   }
 
   private externalAccessCurrent(session:AgentSession,binding:ExternalBinding) {
     return (session.agent?.tools??[]).every(tool=>tool.type!=="mcp"||
-      !(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel||tool.server_label===squareLabel)||
+      !(Object.hasOwn(googleEndpoints,tool.server_label)||socialLabels.has(tool.server_label)||tool.server_label===squareLabel)||
       binding.tools.some(expected=>expected.server_label===tool.server_label&&expected.credential_id===tool.credential_id&&
-        (tool.server_label!==instagramLabel || Array.isArray(tool.allowed_tools) && Array.isArray(expected.allowed_tools) &&
+        (!socialLabels.has(tool.server_label) || Array.isArray(tool.allowed_tools) && Array.isArray(expected.allowed_tools) &&
           JSON.stringify([...tool.allowed_tools].sort())===JSON.stringify([...expected.allowed_tools].sort()))&&
         tool.transport.type==="http"&&expected.transport.type==="http"&&expected.transport.server_url===tool.transport.server_url&&
         (!tool.credential_id||credentialVaultAttached(session,binding,tool.credential_id))));
@@ -2697,7 +2939,7 @@ export class Workforce {
   private async applyExternalBinding(employee:Employee,session:AgentSession,binding:ExternalBinding,connection?:WorkforceConnection, verified?: (session: AgentSession) => void) {
     // Fail closed if an external provider ref is missing rather than
     // round-tripping an unverified MCP connection.
-    if(session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label===instagramLabel&&!binding.endpoints[instagramLabel]))throw conflict();
+    if(session.agent?.tools?.some(tool=>tool.type==="mcp"&&socialLabels.has(tool.server_label)&&!binding.endpoints[tool.server_label]))throw conflict();
     const scope=await this.confirmedSessionMcpScope(employee,session,connection,{external:binding,receiptBoundWork:true});
     if(!scope){
       if(this.hasExternalTools(session)||binding.managedVaultIds?.some(id=>session.vault_ids?.includes(id)))throw conflict();
@@ -3015,7 +3257,7 @@ export class Workforce {
       if (updated.metadata.state !== "connected" || updated.id !== vaultId) throw conflict();
       await authorize();
       const binding = await this.readSquareBinding(owner, consent.version, vaultId);
-      const combined = await this.externalBinding(owner, connection, undefined, false, binding);
+      const combined = await this.externalBinding(owner, connection, undefined, undefined, binding);
       if (!combined) throw conflict();
       const settled = await this.reconcileExternalSessions(owner, combined, false, connection);
       return { ...await this.squareConnection(owner), sessionsPending: !settled };
@@ -3047,7 +3289,7 @@ export class Workforce {
         const updated = await this.agents.updateNativeVault(id, { ...vault.metadata, state: "revoking" });
         if (updated.metadata.state !== "revoking") throw conflict();
       }
-      const desired = await this.externalBinding(owner, connection, undefined, false, { vaultId: id, tools: [] });
+      const desired = await this.externalBinding(owner, connection, undefined, undefined, { vaultId: id, tools: [] });
       if (!desired || !await this.reconcileExternalSessions(owner, desired, true, connection))
         throw new AccessError(409, "Square access is being removed. Retry to confirm all native sessions have detached.");
       await authorize();
@@ -4158,7 +4400,7 @@ export class Workforce {
             this.digest("routine-result:" + requestId));
         });
         if (!action || staleWork || !employee.autonomous || !employee.work_session_id) {
-          await send({ status: "rejected", reason: "Invalid or unauthorized routine action. Recurring routines are owner requests (request_routine)." });
+          await send({ status: "rejected", reason: "Invalid or unauthorized routine action. Recurring routines are owner requests (request_action)." });
           continue;
         }
         if (action.operation === "create") {
@@ -4354,223 +4596,6 @@ export class Workforce {
       return true;
     });
     if (result === undefined) throw conflict();
-    return result;
-  }
-
-  /** The owner's Add or Dismiss on an open `request_routine` owner request (docs/owner-requests.md).
-   * `openRequests` re-reads saved native history under the employee lock; browser data never supplies the schedule.
-   * The decision is the call's late native result, which resumes the employee. */
-  async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
-    openRequests: () => Promise<OwnerPrompt[]>, _sender?: string, _plan?: KnowledgeVersion, note?: string): Promise<Decided> {
-    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
-      const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
-      const session = await this.agents.session(sessionId);
-      if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
-          || session.metadata.employee_id !== employeeId || session.metadata.kind !== "conversation"
-          || session.metadata.requester !== owner.userId || !employee.autonomous || !employee.work_session_id) throw missing();
-      const call = (await openRequests()).find(item => item.name === routineRequestToolName && routineApprovalId(item.turn_id, item.call_id) === approvalId);
-      const parsed = call && parseRoutineRequest(call.arguments);
-      if (!call || !parsed) throw new AccessError(409, "This routine request is no longer waiting.");
-      const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
-      const send = (output: Decided) => this.withOwnerAuthority(connection, owner, async () => {
-        await this.dispatchEmployee(connection, owner, employeeId);
-        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
-          this.digest("routine-result:" + requestId + (note ?? "")));
-        return output;
-      });
-      if (!parsed.success) {
-        return send({ status: "rejected", reason: "The requested routine schedule is invalid." });
-      }
-      const { instructions, ...schedule } = parsed.data.schedule;
-      if (decision !== "approve") {
-        // The existing receipt fences conflicting decisions after lost
-        // acknowledgements. A declined request is never dispatched.
-        const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId };
-        const digest = this.digest(JSON.stringify(["declined", schedule, instructions]));
-        const receipt = await this.store.workRequest(connection, request);
-        if (receipt ? receipt.recipient_id !== employeeId || receipt.input_digest !== digest || receipt.dispatched
-          : !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
-        return send({ status: "declined" });
-      }
-      let routine: Automation;
-      try {
-        routine = await this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, undefined, true);
-      } catch (error) {
-        if (!(error instanceof RoutineRejected)) throw error;
-        // A definitive rejection released the request; never translate an ambiguous dispatch into failure.
-        return send({ status: "rejected", reason: error.message });
-      }
-      return send({ status: "created", routine });
-    });
-    if (result === undefined) throw busy();
-    return result;
-  }
-
-  /** The owner's Send or Discard on an open `send_email` owner request (docs/owner-requests.md).
-   * The email is the call's saved arguments, re-read under the employee lock; browser data never supplies it.
-   * Send uses Gmail's native messages.send with the owner's kept grant; a receipt makes one press send at most once. */
-  async decideEmailRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
-    openRequests: () => Promise<OwnerPrompt[]>, displayedGrant?: string,linkedPlan?:KnowledgeVersion, note?: string): Promise<Decided> {
-    const config = this.googleConfig;
-    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
-      const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
-      const session = await this.agents.session(sessionId);
-      if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
-          || session.metadata.employee_id !== employeeId || (session.metadata.kind !== "conversation" &&
-            !(session.metadata.kind === "work" && employee.autonomous && employee.work_session_id === session.id))
-          || session.metadata.requester !== owner.userId) throw missing();
-      const call = (await openRequests()).find(item => item.name === emailRequestToolName && emailApprovalId(item.turn_id, item.call_id, item.arguments) === approvalId);
-      const parsed = call && parseEmailRequest(call.arguments);
-      if (!call || !parsed) throw new AccessError(409, "This email is no longer waiting.");
-      const request: WorkRequest = { businessId: owner.businessId, kind: "email", requesterId: owner.userId,
-        id: starterId(owner, "email:" + session.id + ":" + call.turn_id + ":" + call.call_id) };
-      const send = (output: Decided) => this.withOwnerAuthority(connection, owner, async () => {
-        await this.dispatchEmployee(connection, owner, employeeId);
-        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
-          this.digest("email-result:" + request.id + (note ?? "")));
-        return output;
-      });
-      if (!parsed.success) {
-        return send({ status: "rejected", reason: "The email is incomplete: it needs recipients, a subject and a message." });
-      }
-      // Project the existing request receipt into shared history. Keep the
-      // private draft, recipients and provider ID in their original stores.
-      if(linkedPlan && (parsed.data.decision || decision!=="approve"))throw conflict();
-      const ref=parsed.data.decision??linkedPlan;
-      const purpose=parsed.data.purpose;
-      const terms=purpose?.type==="order"?orderTerms(purpose):undefined;
-      const recordDelivery = async (state: "sent" | "discarded" | "unknown") => {
-        if (!ref) return;
-        await this.withOwnerAuthority(connection,owner,async () => {
-          const row = await this.store.knowledgeVersion(owner.businessId,ref,connection);
-          if (!row || row.role || row.author !== "owner" || row.author_id !== owner.userId ||
-              !row.evidence?.choice?.accepted) return;
-          const id = uuidv5("delivery",request.id);
-          const original=await this.store.knowledgeVersion(owner.businessId,{id,revision:1},connection);
-          if (original && (original.evidence?.delivery?.state!=="unknown" || state!=="sent" ||
-              (await this.store.knowledgeVersion(owner.businessId,{id,revision:2},connection))?.evidence?.delivery?.state==="sent")) return;
-          const value:CafeKnowledgeInput={
-            subject:row.subject,topic:"Email delivery",source:"Gmail",
-            lesson:state === "unknown" ? "Email delivery unconfirmed" : "Email "+state,
-            effectiveFrom:new Date().toISOString(),evidence:{basis:[ref],delivery:{decision:ref,state,request:request.id,purpose:purpose?.type,terms}},
-          };
-          const actor={id:owner.userId,kind:"owner" as const};
-          const saved=original ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,1,value,connection)
-            : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
-          if (!saved) throw conflict();
-        });
-      };
-      const digest = this.digest(JSON.stringify([decision === "approve" ? "send" : "discard", linkedPlan?{...parsed.data,decision:linkedPlan}:parsed.data]));
-      const receipt = await this.store.workRequest(connection, request);
-      if (receipt && (receipt.recipient_id !== employeeId || receipt.input_digest !== digest)) throw conflict();
-      if (decision !== "approve") {
-        if (!receipt && !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
-        await recordDelivery("discarded");
-        return send({ status: "discarded" });
-      }
-      // A recorded receipt is a confirmed send whose result was not delivered yet: deliver it, never send twice.
-      if (receipt?.dispatched) {
-        await recordDelivery("sent");
-        return send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
-          receipt:receipt.native_id, decision:ref });
-      }
-      if(purpose){
-        if(!ref || parsed.data.to.length!==1 || parsed.data.cc?.length || !displayedGrant?.startsWith(approvalId+"|"))
-          throw new AccessError(409,"Confirm the exact recipient, plan and authorization for this action.");
-        displayedGrant=displayedGrant.slice(approvalId.length+1);
-      }
-      const correlation=createHmac("sha256",this.grantSecret).update(JSON.stringify([request,digest,displayedGrant])).digest("hex");
-      if (receipt) {
-        await recordDelivery("unknown");
-        // A repeat press may reconcile the previous effect but can never
-        // dispatch it a second time. Check the same sender and grant again.
-        const match=await this.withOwnerAuthority(connection,owner,async()=>{
-          const version=await this.ownerVersion(connection,owner);
-          const reference=await this.googleVaultReference(owner,connection);
-          if (!config || !reference?.native_id) return;
-          const vault=await this.currentGoogleVault(owner,version,reference.native_id);
-          if (!vault) return;
-          const grant=await this.googleGrantForVault(owner,vault,connection);
-          if (!grant || displayedGrant!==this.sendBinding(vault.id,version,grant)) return;
-          return reconcileGoogleEmail(config,(await tokenCrypto()).decryptToken(grant.refresh_token_enc),correlation).catch(()=>undefined);
-        });
-        if (!match) throw new AccessError(409,"Gmail did not confirm this email. No duplicate was sent. Check Gmail Sent or retry verification.");
-        await this.store.recordRequest(connection,request,match);
-        await recordDelivery("sent");
-        return send({status:"sent",to:parsed.data.to,subject:parsed.data.subject,receipt:match,decision:ref});
-      }
-      const body=approvedText(parsed.data.body,purpose);
-      if(!body || (purpose?.type==="order" && Date.parse(purpose.expiresAt)<=Date.now()) ||
-        (purpose && purpose.type!=="order" && Date.parse(purpose.asOf)>Date.now()))
-        throw new AccessError(409,"The terms or effective date need review.");
-      if (ref) await this.checkDecision(owner,employeeId,ref,"send",connection);
-      // The encrypted token can survive an interrupted disconnect for cleanup, not for sending.
-      // The account lock orders this native Vault read with connect/disconnect; the owner version
-      // is checked again in the protected effect transaction below.
-      const { version, vaultReceipt } = await this.store.transaction(connection, async () => ({
-        version: await this.ownerVersion(connection, owner),
-        vaultReceipt: await this.googleVaultReference(owner, connection),
-      }));
-      const vault = vaultReceipt?.native_id ? await this.currentGoogleVault(owner, version, vaultReceipt.native_id) : undefined;
-      if (!config || !vault) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
-      const effect=purpose && ref ? {...request,id:starterId(owner,JSON.stringify([
-        "mail",purpose.type,ref.id,parsed.data.to[0].toLowerCase()]))} : undefined;
-      // A second plan or employee can prepare the same outreach. Keep the
-      // recipient and approved text out of shared records and reserve the
-      // exact effect independently of its proposal and native call.
-      const outreach=purpose && purpose.type!=="order" ? {...request,id:starterId(owner,
-        "outreach:"+createHmac("sha256",this.grantSecret).update(JSON.stringify([
-          purpose.type,purpose.asOf,parsed.data.to[0].toLowerCase(),parsed.data.subject.trim(),body.replace(/\r\n/g,"\n"),
-        ])).digest("hex"))} : undefined;
-      await this.store.transaction(connection,async()=>{
-        if(effect && !await this.store.reserveRequest(connection,effect,employeeId,digest))
-          throw new AccessError(409,"This action is already pending or confirmed for the recipient.");
-        if(outreach && !await this.store.reserveRequest(connection,outreach,employeeId,digest))
-          throw new AccessError(409,"This outreach is already pending or confirmed for the recipient.");
-        if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
-      });
-      // The send runs inside a current owner-authority transaction, which holds the owner's membership row,
-      // so a revoked owner cannot send and a revocation waits for an accepted send (as routine creation does).
-      let attempted = false, sent: { id: string };
-      try {
-        sent = await this.withOwnerAuthority(connection, owner, async () => {
-          const current = await this.dispatchEmployee(connection, owner, employeeId);
-          if (await this.ownerVersion(connection, owner) !== version) throw conflict();
-          if (ref) {
-            const row = (await this.currentEvidence(current,connection,[ref.id])).get(ref.id);
-            if (row?.revision !== ref.revision || !row.evidence?.choice?.accepted || row.basis_changed ||
-                row.author !== "owner" || row.author_id !== owner.userId || row.status !== "confirmed")
-              throw new AccessError(409,"This decision or its evidence changed. A new approval is required.");
-          }
-          const grant = await this.googleGrantForVault(owner, vault, connection);
-          if (!grant) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
-          if (displayedGrant !== this.sendBinding(vault.id,version,grant))
-            throw new AccessError(409,"The Gmail account or permission changed. Reopen the draft and check the sender.");
-          const refreshToken = (await tokenCrypto()).decryptToken(grant.refresh_token_enc);
-          if(purpose?.type==="order" && Date.parse(purpose.expiresAt)<=Date.now())throw conflict();
-          attempted=true;
-          return sendGoogleEmail(config, refreshToken, {...parsed.data,body},fetch,correlation);
-        });
-      } catch (error) {
-        const failure = error instanceof GoogleSendFailure ? error : undefined;
-        // Nothing was sent: the owner may press Send again. A send Gmail may have received keeps its receipt.
-        if (failure ? !failure.uncertain : !attempted) await this.store.transaction(connection,async()=>{
-          await this.store.releaseRequest(connection,request);
-          if(effect)await this.store.releaseRequest(connection,effect);
-          if(outreach)await this.store.releaseRequest(connection,outreach);
-        });
-        else await recordDelivery("unknown");
-        if (!failure) throw error;
-        console.warn("Gmail send failed", { stage: failure.stage, revoked: failure.revoked, uncertain: failure.uncertain, limited: failure.limited });
-        // Only what Gmail did not get to answer is worth trying again as it is.
-        throw new AccessError(failure.limited ? 429 : failure.stage === "refresh" && !failure.revoked || failure.uncertain ? 502 : 409, failure.message);
-      }
-      await this.store.recordRequest(connection, request, sent.id);
-      await recordDelivery("sent");
-      return send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
-        receipt:sent.id, decision:ref });
-    });
-    if (result === undefined) throw busy();
     return result;
   }
 
@@ -4853,8 +4878,8 @@ export class Workforce {
       const delivery=row?.evidence?.delivery;
       if(!row || row.role || row.retired || row.author!=="owner" || row.author_id!==owner.userId ||
         !delivery || delivery.channel || delivery.state==="discarded" || row.id!==uuidv5("delivery",delivery.request))return;
-      const request:WorkRequest={businessId:owner.businessId,kind:"email",requesterId:owner.userId,id:delivery.request};
-      const receipt=await this.store.workRequest(c,request);
+      const receipt=await this.actionReceipt(owner,delivery.request,c);
+      const request:WorkRequest={businessId:owner.businessId,kind:receipt?.kind??"action",requesterId:owner.userId,id:delivery.request};
       if(!receipt || receipt.recipient_id!==employeeId)return;
       const version=await this.ownerVersion(c,owner);
       const reference=await this.googleVaultReference(owner,c);
@@ -6142,7 +6167,7 @@ export class Workforce {
     connection: WorkforceConnection, revision?: number) {
     const evidence = value.evidence;
     if (!evidence && !revision) return;
-    if (evidence?.review?.image && !await this.store.hasCafeImage(employee.business_id,evidence.review.image,connection))
+    if (evidence?.review?.image && !await this.store.cafeImageType(employee.business_id,evidence.review.image,connection))
       throw new ToolFailure("Use the imageId create_image returned.");
     const outcome = evidence?.outcome;
     const ids = new Set(evidence?.basis.map(b => b.id));
@@ -6330,7 +6355,19 @@ export class Workforce {
     } : undefined;
     return {
       ...(desktopTools ? { desktop: desktopTools } : {}),
-      ...(history ? { presentationHistory: history, answersColleague: async () => answersColleague(this.agents.items((await boundSession!()).id, undefined, "desc")), createImage: async ({ description, size, usePhotos, revises, piece }) => {
+      ...(history ? { ownerPhotos: async () => {
+        const employee = await current(), photos = attachedPhotos((await history()).data).slice(-photoLimit);
+        if (!photos.length) throw new ToolFailure("The owner has not attached a photo in this conversation. Ask for one.");
+        const kept: { imageId: string; sentWith?: string }[] = [];
+        for (const { id, words, type, data } of photos) {
+          const imageId = uuidv5("photo:" + id, employee.business_id);
+          // The photo itself, as the owner sent it. Asked for again, it is the same one.
+          await withCurrent(async (_, connection) => { if (!await this.store.cafeImageType(employee.business_id, imageId, connection))
+            await this.store.addCafeImage(employee.business_id, { id: imageId, employee_id: employee.id, revises: null, description: "Photo from the owner", content_type: type, data }, connection); });
+          kept.push({ imageId, ...(words ? { sentWith: words } : {}) });
+        }
+        return { photos: kept };
+      }, presentationHistory: history, answersColleague: async () => answersColleague(this.agents.items((await boundSession!()).id, undefined, "desc")), createImage: async ({ description, size, usePhotos, revises, piece }) => {
         const employee = await current();
         const references: { data: Buffer; type: string }[] = [];
         if (revises) {
@@ -6341,12 +6378,7 @@ export class Workforce {
           if (prior.piece && !piece) throw new ToolFailure("This is a piece the café keeps ("+prior.piece+"). Say in piece what it is after the change.");
         }
         if (usePhotos) {
-          // Photos the owner attached in this conversation, newest last; colleague messages carry none.
-          const photos = (await history()).data.flatMap(item => item.type === "message" && item.role === "user"
-            ? (item.content as { type: string; image_url?: string }[]).flatMap(part => {
-                const match = part.type === "input_image" && /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(part.image_url ?? "");
-                return match ? [{ type: match[1]!, data: Buffer.from(match[2]!, "base64") }] : [];
-              }) : []);
+          const photos = attachedPhotos((await history()).data);
           if (!photos.length) throw new ToolFailure("The owner has not attached a photo in this conversation. Ask for one, or create the image without photos.");
           references.push(...photos.slice(-4));
         }
@@ -6625,8 +6657,8 @@ export function configuredWorkforce() {
             console.info("aicafe.provider.call", { outcome, status, elapsedMs, attemptsSent, totalWaitMs });
         },
       }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
-        { promptCacheTtl, sessionFunctions: metadata => [
-          ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata),...(env.COMPOSIO_API_KEY ? publicationFunctions(metadata) : [])] : []),
+        { promptCacheTtl, replacedFunctions: earlierTools, sessionFunctions: metadata => [
+          ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...actionFunctions(metadata, ["gmail", "aicafe", ...(env.COMPOSIO_API_KEY ? socialServices : [])])] : []),
           ...(desktopEnabled(metadata)
             ? [desktopHandoffTool] : []),
         ] }),
@@ -6642,7 +6674,7 @@ export function configuredWorkforce() {
       // consent requires the deployment's confirmed project verifier and native
       // lifecycle webhook, including in production; never a preview-only fork.
       env.COMPOSIO_API_KEY
-        ? new ComposioInstagram(env.COMPOSIO_API_KEY,fetch,env.OPENAI_WEBHOOK_SECRET ? env.COMPOSIO_OAUTH_CALLBACK_VERIFIER_URL : undefined) : undefined,
+        ? Object.fromEntries(socialServices.map(service => [service, new Composio(socialToolkits[service],env.COMPOSIO_API_KEY!,fetch,env.OPENAI_WEBHOOK_SECRET ? env.COMPOSIO_OAUTH_CALLBACK_VERIFIER_URL : undefined)])) : undefined,
       // Like Google, revocation reaches running sessions through the signed native idle webhook.
       env.OPENAI_WEBHOOK_SECRET ? squareConfig(env) : undefined,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY && env.TOAST_ALLOWED_API_HOSTS ? connectToastAccount : undefined,

@@ -26,6 +26,8 @@ export type LibraryCard = {
   outcome: "guests" | "money" | "time" | "rules";
   /** How it works, step by step, for the owner. `{name}` is the employee's current name. */
   steps: [string, string, string];
+  /** It publishes posts: the owner reads where it can do that now, and what to connect for the rest. In `line`, `{places}` is where. */
+  posts?: true;
   instructions: string;
 };
 
@@ -52,14 +54,16 @@ export const libraryCards: readonly LibraryCard[] = [
     instructions: "Use only Google's own review link or code. Never offer anything for a review (Google forbids it), never ask only happy guests, and never write one. Record new reviews and the rating each Monday. If the pace drops for two weeks, suggest one new spot or wording for the card." },
   // Alex: Instagram
   { id: "AICAFE:feature-of-the-week", employee: "growth", group: "Instagram", outcome: "guests", start: "sign-in", needs: "One phone photo a week",
-    title: "Feature of the week", line: "One real photo of one item, posted on Instagram, Facebook and Google, then a check on whether it sold more.",
+    title: "Feature of the week", line: "One real photo of one item, posted on {places}, then a check on whether it sold more.",
     gives: "One phone photo a week, and a yes", shows: "Units sold against a normal week",
     steps: ["Each Monday {name} picks one item that sells well or could sell more.", "You send one real photo and {name} writes the post for your yes.", "A week later {name} tells you whether it sold more."],
-    instructions: "Each Monday pick one item that sells well or has room to grow and doesn't sell out early. Ask the owner for one real photo, never a made-up picture of food, and skip the week if none comes by Wednesday. Say what it is, the price and the hours. Post the same thing on Instagram, Facebook and Google after a yes. A week later compare units sold with the four weeks before, and say so if nothing changed." },
+    posts: true,
+    instructions: "Each Monday pick one item that sells well or has room to grow and doesn't sell out early. Ask the owner for one real photo, never a made-up picture of food, and skip the week if none comes by Wednesday. Say what it is, the price and the hours. Post the same thing on Instagram and Facebook, whichever are connected, in one request after a yes. A week later compare units sold with the four weeks before, and say so if nothing changed." },
   { id: "AICAFE:swipe-through-post", employee: "growth", group: "Instagram", outcome: "guests", start: "sign-in", needs: "Four to six phone photos",
     title: "Swipe-through photo post", line: "A post of four to six real photos guests swipe through, like how a drink is made or this week's pastries.",
     gives: "Four to six phone photos, and a yes", shows: "Views against single-photo posts",
     steps: ["{name} suggests one idea a month, like how your house drink is made.", "You or a staff member take the photos on a phone.", "{name} puts them in order with short captions and posts after your yes."],
+    posts: true,
     instructions: "Once a month suggest one swipe-through post of four to six real photos from the café, such as how a drink is made or what came out of the oven this week. First photo says what it is; each next one adds one step or item; last one says where and when to get it. Post after a yes. After four of them, compare views with single-photo posts and say which did better." },
   { id: "AICAFE:todays-special-story", employee: "growth", group: "Instagram", outcome: "guests", start: "sign-in", needs: "Sign in to Instagram once on the café computer",
     title: "Today's special in Stories", line: "A short Instagram Story about today's special or offer, with a one-tap question for guests.",
@@ -70,6 +74,7 @@ export const libraryCards: readonly LibraryCard[] = [
     title: "First-visit offer post", line: "A post that gives new guests a reason to try you, like buy one get one or a first-visit discount.",
     gives: "The offer you're fine with, added in Toast", shows: "How many used the offer, and what it cost",
     steps: ["{name} suggests one simple offer with its cost.", "Once you've added it in Toast, {name} writes the post for your yes.", "After two weeks {name} tells you how many used it and what it cost."],
+    posts: true,
     instructions: "Suggest one simple offer for new guests, such as buy one get one or a first-visit discount, with its cost. Once the owner has added it in Toast, post it with a real photo and clear end date after a yes. After two weeks report uses, cost and extra checks, and say keep or drop." },
   { id: "AICAFE:guest-photo-repost", employee: "growth", group: "Instagram", outcome: "guests", start: "sign-in", needs: "Sign in to Instagram once on the café computer",
     title: "Share guests' photos", line: "Finds photos guests posted of your café and shares the best ones, only with their permission.",
@@ -80,6 +85,7 @@ export const libraryCards: readonly LibraryCard[] = [
     title: "Meet the team", line: "A photo and a line about one staff member a month, like their favorite drink to make.",
     gives: "A yes from each person before their photo goes up", shows: "Likes and comments against other posts",
     steps: ["Once a month {name} asks one staff member if they'd like to be featured.", "If they say yes, they send one photo and their favorite drink to make.", "{name} writes the post and shares it after your yes."],
+    posts: true,
     instructions: "Once a month ask one staff member, through the general manager, whether they'd like to be featured. Only with their yes, post one photo and one line in their words, such as their favorite drink to make. Never share surnames, schedules or anything personal. Post after the owner's yes." },
   { id: "AICAFE:neighbor-collab", employee: "growth", group: "Instagram", outcome: "guests", start: "needs", needs: "A yes from the nearby business",
     title: "Post with a neighbor", line: "One shared Instagram post with a nearby business, so it shows to both your followers.",

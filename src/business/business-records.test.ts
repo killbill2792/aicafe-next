@@ -11,7 +11,8 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce, cafeDay, priorLearningReminder, starterId } from "../application/workforce";
-import { askedQuestion, colleaguePrefix, emailApprovalId, publicationApprovalId, standingHandover } from "../application/conversation-contract";
+import { askedQuestion, colleaguePrefix, standingHandover } from "../application/conversation-contract";
+import { actionId, requestActionName } from "../application/owner-actions";
 import * as workforceRuntime from "../application/workforce";
 import { drainSessionEvents, managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
@@ -25,7 +26,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
 import { serveBusinessMcp, withMeetingTools, localClock } from "../integration/business-mcp";
-import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
+import { Composio, ComposioError, type Toolkit } from "../integration/composio";
+import { facebookToolkit } from "../integration/composio-facebook";
+import { instagramToolkit } from "../integration/composio-instagram";
 import { evidenceNeighbors, Membership, WorkforceStore, type CafeKnowledge } from "./workforce-store";
 
 // Work the app finishes after it has answered the owner. A test that checks it waits for it here.
@@ -2312,7 +2315,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const drawn = vi.fn(async () => ({ data: Buffer.from([7]), type: "image/jpeg", spend: 1000 }));
     const alike = vi.fn(async (_kind: string, _text: string, _existing: string[]): Promise<{ at: number[] }> => ({ at: [] }));
     const designer = new Workforce({ createImage: drawn, repeats: alike, session: async () => nativeSession,
-      items: async () => ({ data: [{ type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,BwcH" }] }] }) } as unknown as ManagedAgents, store, "fixture-secret");
+      items: async () => ({ data: [{ id: "photo-message", type: "message", role: "user", content: [{ type: "input_text", text: "Post these" }, { type: "input_image", image_url: "data:image/png;base64,BwcH" }, { type: "input_image", image_url: "data:image/jpeg;base64,CAgI" }] }] }) } as unknown as ManagedAgents, store, "fixture-secret");
     const bound = (designer as unknown as { presentationBinding(employee: object, request: object): { value: string } })
       .presentationBinding({ business_id: first.businessId, id: ids[0] }, { kind: "conversation", requesterId: first.userId, id: requestId }).value;
     const design = (await designer.tools(tokens[0], bound))!.createImage!;
@@ -2346,7 +2349,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(design({ ...again, piece: "counter sign, Try our cocoa" })).rejects.toThrow("inactive or revoked");
     await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [ids[0]]);
     expect(await images()).toBe(had);
-    await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId, wide.imageId, shot.imageId]]);
+    // The photos the owner attached can be used as they are: the same bytes, in their order, kept once however often they are asked for.
+    const own = (await designer.tools(tokens[0], bound))!.ownerPhotos!, { photos } = await own() as { photos: { imageId: string; sentWith: string }[] };
+    expect(await own()).toEqual({ photos });
+    expect(photos).toMatchObject([{ sentWith: "Post these" }, { sentWith: "Post these" }]);
+    expect(await Promise.all(photos.map(async ({ imageId }) => { const kept = await store.cafeImage(first.businessId, imageId); return [kept?.content_type, [...kept!.data]]; })))
+      .toEqual([["image/png", [7, 7, 7]], ["image/jpeg", [8, 8, 8]]]);
+    expect(await images()).toBe(had + 2);
+    await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId, wide.imageId, shot.imageId, ...photos.map(({ imageId }) => imageId)]]);
 
     // Asking Toast takes seconds. An owner whose access ends in them changes nothing, and once the change is being written, ending it waits.
     const access = (allowed: boolean) => admin.query("update public.memberships set can_see_profit=$1 where business_id=$2 and user_id=$3", [allowed, first.businessId, first.userId]);
@@ -2791,34 +2801,39 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, method)) return Response.json({ id: "google-fixture-agent", model: "fixture-model", tools: [businessTool] });
         throw new Error("Unexpected native route " + path);
       } });
-    let igUser="", igStatus="INITIATED", igRuntime=false, igExchanges=0;
-    const ig=new ComposioInstagram("fixture-composio-key",async (input,init)=>{
-      const path=new URL(String(input)).pathname, method=init?.method;
-      const body=init?.body?JSON.parse(String(init.body)):{};
-      const native={session_id:"trs_runtime",mcp:{type:"http",url:"https://app.composio.dev/tool_router/v3/trs_runtime/mcp"},config:{
-        user_id:igUser,toolkits:{enabled:["instagram"]},connected_accounts:{instagram:["ca_fixture"]},instant:false,
-        manage_connections:{enabled:false},tools:{instagram:{enabled:[...instagramTools]}},workbench:{enable:false},
-        proxy_execute:{enable:false},search:{enable:false},execute:{enable_multi_execute:false},preload:{tools:[...instagramTools]},
-      }};
-      if(path.endsWith("/tool_router/session")&&method==="POST"){
-        igUser=body.user_id;
-        if(body.connected_accounts){expect(body.connected_accounts).toEqual({instagram:["ca_fixture"]});igRuntime=true;return Response.json(native);}
-        return Response.json({session_id:"trs_link"});
-      }
-      if(path.endsWith("/trs_link/link")){igStatus="INITIATED";return Response.json({connected_account_id:"ca_fixture",redirect_url:"https://app.composio.dev/link/lt_fixture"});}
-      if(path.endsWith("/connected_accounts/complete_auth")){
-        expect(body.user_id).toBe(igUser);igExchanges++;igStatus="ACTIVE";
-        return new Response(null,{status:503}); // Provider committed before the callback response was lost.
-      }
-      if(path.endsWith("/connected_accounts/ca_fixture/revoke")){igStatus="REVOKED";return Response.json({});}
-      if(path.endsWith("/connected_accounts/ca_fixture"))return Response.json({id:"ca_fixture",user_id:igUser,status:igStatus,toolkit:{slug:"instagram"},auth_config:{is_composio_managed:true},experimental:{account_type:"PRIVATE"}});
-      if(path.endsWith("/tool_router/session/trs_runtime")){
-        if(method==="DELETE"){igRuntime=false;return Response.json({});}
-        return igRuntime?Response.json(native):new Response(null,{status:404});
-      }
-      throw new Error("Unexpected Instagram fixture route "+path);
-    },"https://cafe.test/api/workspace/instagram/callback");
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, config,ig);
+    // One pretend Composio connection for each service: its account, its hosted session and nothing it would really send.
+    const composio=(toolkit:Toolkit)=>{
+      const {slug,tools}=toolkit,account="ca_"+slug,trs="trs_"+slug,state={user:"",status:"INITIATED",runtime:false,exchanges:0};
+      const provider=new Composio(toolkit,"fixture-composio-key",async (input,init)=>{
+        const path=new URL(String(input)).pathname, method=init?.method;
+        const body=init?.body?JSON.parse(String(init.body)):{};
+        const native={session_id:trs,mcp:{type:"http",url:"https://app.composio.dev/tool_router/v3/"+trs+"/mcp"},config:{
+          user_id:state.user,toolkits:{enabled:[slug]},connected_accounts:{[slug]:[account]},instant:false,
+          manage_connections:{enabled:false},tools:{[slug]:{enabled:[...tools]}},workbench:{enable:false},
+          proxy_execute:{enable:false},search:{enable:false},execute:{enable_multi_execute:false},preload:{tools:[...tools]},
+        }};
+        if(path.endsWith("/tool_router/session")&&method==="POST"){
+          state.user=body.user_id;
+          if(body.connected_accounts){expect(body.connected_accounts).toEqual({[slug]:[account]});state.runtime=true;return Response.json(native);}
+          return Response.json({session_id:"trs_link"});
+        }
+        if(path.endsWith("/trs_link/link")){state.status="INITIATED";return Response.json({connected_account_id:account,redirect_url:"https://app.composio.dev/link/lt_fixture"});}
+        if(path.endsWith("/connected_accounts/complete_auth")){
+          expect(body.user_id).toBe(state.user);state.exchanges++;state.status="ACTIVE";
+          return new Response(null,{status:503}); // Provider committed before the callback response was lost.
+        }
+        if(path.endsWith("/connected_accounts/"+account+"/revoke")){state.status="REVOKED";return Response.json({});}
+        if(path.endsWith("/connected_accounts/"+account))return Response.json({id:account,user_id:state.user,status:state.status,toolkit:{slug},auth_config:{is_composio_managed:true},experimental:{account_type:"PRIVATE"}});
+        if(path.endsWith("/tool_router/session/"+trs)){
+          if(method==="DELETE"){state.runtime=false;return Response.json({});}
+          return state.runtime?Response.json(native):new Response(null,{status:404});
+        }
+        throw new Error("Unexpected "+slug+" fixture route "+path);
+      },"https://cafe.test/api/workspace/instagram/callback");
+      return {provider,state};
+    };
+    const {provider:ig,state:igState}=composio(instagramToolkit), {provider:fb,state:fbState}=composio(facebookToolkit);
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, config,{instagram:ig,facebook:fb});
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
     const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code", "https://accounts.google.com");
     try {
@@ -2856,12 +2871,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(messages.get(first.id)).toHaveLength(1);
 
       const draft = { to: ["guest@example.test"], subject: "Meeting tomorrow", body: "We can meet at 8 pm." };
-      let displayedGrant = (await workforce.googleConnection(principal)).sendBinding;
-      const press = (callId: string, decision: "approve" | "deny", current = draft, note?: string) =>
-        workforce.decideEmailRequest(principal, id, first.id, emailApprovalId("turn", callId, draft), decision, async () => [{
-          type: "function_call", id: callId, name: "send_email", turn_id: "turn", call_id: callId, status: "completed",
-          arguments: current,
-        }] as any, displayedGrant, undefined, note);
+      // What the owner's card does: it shows the saved request with where it goes, and answers for exactly that.
+      type Answer = { name?: string; session?: string; bindings?: Record<string, string>; confirmed?: boolean; note?: string; saved?: object };
+      const approvalOf = (callId: string, args: object, name = requestActionName) => actionId({ name, turn_id: "turn", call_id: callId, arguments: args as Record<string, unknown> });
+      const shown = async (callId: string, args: object, name = requestActionName) => (await workforce.actionPreview(principal, { id: approvalOf(callId, args, name), tool: name, arguments: args as Record<string, unknown> })).places;
+      const seenBy = async (callId: string, args: object, name = requestActionName): Promise<Record<string, string>> =>
+        Object.fromEntries((await shown(callId, args, name)).flatMap(({ service, binding }) => binding ? [[service, binding]] : []));
+      const decide = async (callId: string, args: object, decision: "approve" | "deny" = "approve", { name = requestActionName, session = first.id, saved = args, bindings, ...answer }: Answer = {}) =>
+        workforce.decideAction(principal, id, session, approvalOf(callId, args, name), decision, async () => [{ name, turn_id: "turn", call_id: callId, arguments: saved }] as any,
+          { ...answer, bindings: bindings ?? await seenBy(callId, args, name).catch(() => ({})) });
+      const email = ({ decision, ...details }: Record<string, unknown>) => ({ request: { action: "send_email", details }, services: ["gmail"], ...(decision ? { decision } : {}) });
+      const press = (callId: string, decision: "approve" | "deny", current: object = draft, note?: string) =>
+        decide(callId, email(draft), decision, { saved: email(current as Record<string, unknown>), ...(note ? { note } : {}) });
       const googleVault = [...vaults.values()].find(v => v.metadata.provider === "google");
       expect(googleVault).toBeDefined();
       const activeMetadata = { ...googleVault.metadata };
@@ -2926,25 +2947,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await expect(press("send", "approve", { ...draft, ...edit })).rejects.toMatchObject({ status: 409 });
       expect(gmail).toHaveLength(0);
       const staleDraft = {...draft,decision:{id:randomUUID(),revision:1}};
-      await expect(workforce.decideEmailRequest(principal,id,first.id,emailApprovalId("turn","staleDraft",staleDraft),
-        "approve",async () => [{type:"function_call",id:"staleDraft",name:"send_email",turn_id:"turn",
-          call_id:"staleDraft",status:"completed",arguments:staleDraft}] as any)).rejects.toMatchObject({status:409});
+      await expect(decide("staleDraft",email(staleDraft))).rejects.toMatchObject({status:409});
+      // A yes to a card that never showed the account it goes from sends nothing.
+      await expect(decide("unseen",email(draft),"approve",{bindings:{}})).rejects.toMatchObject({status:409,message:expect.stringContaining("Look at it again")});
       expect(gmail).toHaveLength(0);
       await Promise.all([press("send", "approve"), press("send", "approve")]);
       expect(gmail).toHaveLength(1);
-      expect(emailResults.at(-1)).toMatchObject({ status: "sent", subject: "Meeting tomorrow" });
+      expect(emailResults.at(-1)).toMatchObject({ status: "done", receipt: expect.any(String) });
       await press("discard", "deny");
       expect(gmail).toHaveLength(1);
-      expect(emailResults.at(-1)).toEqual({ status: "discarded" });
+      expect(emailResults.at(-1)).toEqual({ status: "declined" });
       // Declined with a line on the card, the employee gets the owner's words with the answer, and still nothing is sent.
       await press("noted", "deny", draft, "Ask for 9 pm instead");
       expect(gmail).toHaveLength(1);
-      expect(emailResults.at(-1)).toEqual({ status: "discarded", ownerNote: "Ask for 9 pm instead" });
+      expect(emailResults.at(-1)).toEqual({ status: "declined", ownerNote: "Ask for 9 pm instead" });
 
-      await workforce.startInstagram(principal,"https://cafe.test");
-      expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
-      expect(await workforce.completeInstagram(principal)).toMatchObject({state:"connected"});
-      expect(igExchanges).toBe(1);
+      await workforce.startSocial(principal,"instagram","https://cafe.test");
+      expect(await workforce.completeSocial(principal,"instagram","opaque-verifier")).toMatchObject({state:"connected"});
+      expect(await workforce.completeSocial(principal,"instagram")).toMatchObject({state:"connected"});
+      expect(igState.exchanges).toBe(1);
       let original="Is this available?",replies=0,posts=0,ticket="";
       let unknownReplyAuthorOn:string|undefined;
       const imageId=randomUUID();
@@ -2975,25 +2996,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         throw new Error("unexpected action");
       });
-      const reply={accountId:"301",validFrom:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+60000).toISOString(),
-        content:{type:"reply" as const,mediaId:"390",commentId:"400",message:"Yes."}};
-      const submit=(call:string,binding:string,content=reply,decision:"approve"|"deny"="approve")=>workforce.decidePublication(
-        principal,id,first.id,publicationApprovalId("turn",call,content),decision,
-        async()=>[{name:"request_instagram",turn_id:"turn",call_id:call,arguments:content}] as any,binding);
-      const preview=await workforce.publicationPreview(principal,reply);
-      await submit("no",preview.binding,reply,"deny");
-      await expect(submit("expired",preview.binding,{...reply,expiresAt:reply.validFrom})).rejects.toMatchObject({status:409});
+      const during={validFrom:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+60000).toISOString()};
+      const answered=(commentId:string)=>({request:{action:"reply",details:{postId:"390",commentId,text:"Yes."}},services:["instagram"],...during}),reply=answered("400");
+      // Asked before there was one form: the same card answers it, and the employee hears the words it was promised.
+      const earlier={accountId:"301",...during,content:{type:"reply",mediaId:"390",commentId:"400",message:"Yes."}};
+      expect(await shown("no",earlier,"request_instagram")).toMatchObject([{service:"instagram",account:"@fixture",original:"Is this available?"}]);
+      await decide("no",earlier,"deny",{name:"request_instagram"});
+      expect(emailResults.at(-1)).toEqual({status:"discarded"});
+      expect(await shown("other",{...earlier,accountId:"302"},"request_instagram")).toMatchObject([{problem:expect.stringContaining("different Instagram account")}]);
+      const seen=await seenBy("reply",reply);
+      await expect(decide("expired",{...reply,expiresAt:reply.validFrom})).rejects.toMatchObject({status:409});
       original="Edited";
-      await expect(submit("reply",preview.binding)).rejects.toMatchObject({status:409});
+      await expect(decide("reply",reply,"approve",{bindings:seen})).rejects.toMatchObject({status:409});
       expect(replies).toBe(0);
-      const updated=await workforce.publicationPreview(principal,reply);
-      await submit("reply",updated.binding);
-      await submit("reply",updated.binding);
-      await expect(submit("duplicate",updated.binding)).rejects.toMatchObject({status:409});
+      const updated=await seenBy("reply",reply);
+      await decide("reply",reply,"approve",{bindings:updated});
+      await decide("reply",reply,"approve",{bindings:updated});
+      await expect(decide("duplicate",reply)).rejects.toMatchObject({status:409});
       expect(replies).toBe(1);
-      const lost={...reply,content:{...reply.content,commentId:"402"}};
-      const later=await workforce.publicationPreview(principal,lost);
-      for(const call of ["lost","lost","fresh"])await expect(submit(call,later.binding,lost)).rejects.toMatchObject({status:409});
+      for(const call of ["lost","lost","fresh"])await expect(decide(call,answered("402"))).rejects.toMatchObject({status:409});
       expect(replies).toBe(2);
       const planId=randomUUID(), actor={id:principal.userId,kind:"owner" as const};
       const plan={id:planId,revision:1};
@@ -3002,11 +3023,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         effectiveFrom:"2026-01-01",kind:"decision",status:"confirmed",
         evidence:{basis:[],choice:{proposal:plan,response:"Share a café photo",accepted:true,receipt:"fixture-photo-choice"}},
       },c));
-      const post={...reply,decision:plan,content:{type:"image" as const,imageId,caption:"New photo"}};
-      const photo=await workforce.publicationPreview(principal,post);
-      const publish=()=>workforce.decidePublication(principal,id,first.id,publicationApprovalId("turn","post",post),"approve",
-        async()=>[{name:"request_instagram",turn_id:"turn",call_id:"post",arguments:post}] as any,photo.binding);
-      await publish();await publish();
+      const post={request:{action:"post",details:{photos:[imageId],text:"New photo"}},services:["instagram"],...during,decision:plan};
+      await decide("post",post);await decide("post",post);
       expect(posts).toBe(1);
       expect(String(await workforce.publicationImage(ticket))).toBe("photo");
       await expect(workforce.publicationImage(ticket+"x")).rejects.toMatchObject({status:404});
@@ -3045,10 +3063,48 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           [businessId,[planId,publication.id]]);
       }
       expect(posts).toBe(1);
+
+      // One post with several photos to two services. Each has its own result, and only what is left is tried again.
+      await workforce.startSocial(principal,"facebook","https://cafe.test");
+      expect(await workforce.completeSocial(principal,"facebook","opaque-verifier")).toMatchObject({state:"connected"});
+      const secondId=randomUUID(), pagePosts:unknown[]=[], carousels:unknown[]=[];
+      await store.addCafeImage(businessId,{id:secondId,employee_id:id,revises:null,description:"Second photo",content_type:"image/jpeg",data:Buffer.from("second")});
+      let pageAnswers=true;
+      const pageExecute=vi.spyOn(fb,"execute").mockImplementation(async (_session,name,args)=>{
+        if(name==="FACEBOOK_LIST_MANAGED_PAGES"){
+          if(!pageAnswers)throw new ComposioError("network");
+          return {data:[{id:"77",name:"Fixture Page"}]};
+        }
+        if(name==="FACEBOOK_CREATE_MULTI_PHOTO_POST"){pagePosts.push(args);return {id:"77_1"};}
+        throw new Error("unexpected Facebook action");
+      });
+      execute.mockImplementation(async (_session,name,args)=>{
+        if(name==="INSTAGRAM_GET_USER_INFO")return {id:"301",username:"fixture"};
+        if(name==="INSTAGRAM_CREATE_CAROUSEL_CONTAINER"){carousels.push(args);pageAnswers=false;return {id:"600"};}
+        if(name==="INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH"){posts++;return {id:"601"};}
+        throw new Error("unexpected action");
+      });
+      const both={request:{action:"post",details:{photos:[imageId,secondId],text:"Two photos"}},services:["instagram","facebook"],...during};
+      expect(await shown("both",both)).toMatchObject([{service:"instagram",account:"@fixture",binding:expect.any(String)},{service:"facebook",account:"Fixture Page",binding:expect.any(String)}]);
+      const answersBefore=emailResults.length;
+      // Facebook stops answering while Instagram is posting. Nothing was sent there, so the card stays open for it alone.
+      await expect(decide("both",both)).rejects.toMatchObject({status:503,message:expect.stringMatching(/^Done on Instagram\. Facebook: /)});
+      expect([posts,carousels.length,pagePosts.length,emailResults.length]).toEqual([2,1,0,answersBefore]);
+      expect(carousels[0]).toMatchObject({caption:"Two photos",child_image_urls:[expect.any(String),expect.any(String)]});
+      pageAnswers=true;
+      expect(await shown("both",both)).toMatchObject([{service:"instagram",state:"done"},{service:"facebook",account:"Fixture Page"}]);
+      await decide("both",both);
+      expect([posts,carousels.length,pagePosts.length]).toEqual([2,1,1]);
+      expect(pagePosts[0]).toMatchObject({page_id:"77",message:"Two photos",photo_urls:[expect.any(String),expect.any(String)]});
+      expect(emailResults.at(-1)).toMatchObject({status:"done",places:{instagram:{status:"done",receipt:"601"},facebook:{status:"done",receipt:"77_1"}}});
+      expect(await workforce.disconnectSocial(principal,"facebook")).toMatchObject({state:"disconnected"});
+      expect([fbState.status,fbState.runtime,igState.status]).toEqual(["REVOKED",false,"ACTIVE"]);
+      expect(await shown("later",both)).toMatchObject([{service:"instagram",account:"@fixture"},{service:"facebook",problem:"Connect Facebook first."}]);
+      pageExecute.mockRestore();
       execute.mockRestore();
       // Granting access binds only the standing session now; this conversation binds on its next owner turn (below).
       expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);
-      expect(await workforce.instagramConnection({businessId,userId:otherOwner})).toMatchObject({state:"disconnected"});
+      expect(await workforce.socialConnection({businessId,userId:otherOwner},"instagram")).toMatchObject({state:"disconnected"});
 
       // A conversation started while Google is connected has the grant in its create request, with its first input,
       // also when the provider's acknowledgement was lost.
@@ -3081,15 +3137,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(resumed.work_session_id).toBe(standing.id);
       expect(messages.get(standing.id)).toHaveLength(1);
 
-      // Ongoing work can prepare the same owner request. Only the assigned
+      // Ongoing work can prepare the same owner request, here one saved before there was one form for them all. Only the assigned
       // session is eligible and dismissing a draft never contacts Gmail.
-      const pendingDraft=(session:string)=>workforce.decideEmailRequest(principal,id,session,
-        emailApprovalId("turn","prepared",draft),"deny",async()=>[{
-          type:"function_call",id:"prepared",name:"send_email",turn_id:"turn",call_id:"prepared",
-          status:"completed",arguments:draft,
-        }] as any);
       const priorSends=gmail.length;
-      await pendingDraft(standing.id);
+      await decide("prepared",draft,"deny",{name:"send_email",session:standing.id});
       expect(emailResults.at(-1)).toMatchObject({status:"discarded"});
       expect(gmail).toHaveLength(priorSends);
 
@@ -3107,6 +3158,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(revoked).toBe(0);
         await blocked("during-disconnect");
       } finally { sessions.set(lostSession.id, lostSession); }
+      const earlierGrant = await seenBy("during-disconnect", email(draft));
       expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected", services: [] });
       await blocked("after-disconnect");
       expect((await admin.query("select 1 from aicafe_workforce.google_send_grants where business_id=$1", [businessId])).rows).toEqual([]);
@@ -3118,19 +3170,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(true);
       // Provider may retire a hosted runtime before the owner disconnects.
       // The receipt still identifies its exact endpoint, but cannot grant access.
-      igRuntime=false;
-      expect(await workforce.instagramConnection(principal)).toMatchObject({state:"needs-reconnect"});
-      expect(await workforce.disconnectInstagram(principal)).toMatchObject({state:"disconnected"});
+      igState.runtime=false;
+      expect(await workforce.socialConnection(principal,"instagram")).toMatchObject({state:"needs-reconnect"});
+      expect(await workforce.disconnectSocial(principal,"instagram")).toMatchObject({state:"disconnected"});
       expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(false);
-      expect(igStatus).toBe("REVOKED");expect(igRuntime).toBe(false);
+      expect(igState.status).toBe("REVOKED");expect(igState.runtime).toBe(false);
       expect(vaults.size).toBe(1); // the employee's unrelated business Vault survives
       expect(sessions.size).toBe(4 + signInChats);
 
       // A fresh native consent can send again; a rejected press left no ambiguous send receipt.
       expect(await complete(await start())).toMatchObject({ state: "connected", sends: true });
-      await expect(press("during-disconnect","approve")).rejects.toMatchObject({status:409,message:expect.stringContaining("Gmail account")});
+      await expect(decide("during-disconnect",email(draft),"approve",{bindings:earlierGrant})).rejects.toMatchObject({status:409,message:expect.stringContaining("account")});
       expect(gmail).toHaveLength(1);
-      displayedGrant = (await workforce.googleConnection(principal)).sendBinding;
       await press("during-disconnect", "approve");
       expect(gmail).toHaveLength(2);
 
@@ -3150,7 +3201,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const beforeLookup=gmail.length;
       await press("ambiguous-502","approve");
       expect(gmail).toHaveLength(beforeLookup);
-      expect(emailResults.at(-1)).toMatchObject({status:"sent",receipt:"recovered"});
+      expect(emailResults.at(-1)).toMatchObject({status:"done",receipt:"recovered"});
       found=false;
       gmailStatus = 400;
       await expect(press("definite-refusal", "approve")).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Nothing was sent") });
@@ -3158,7 +3209,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const beforeRetry = gmail.length;
       await press("definite-refusal", "approve");
       expect(gmail).toHaveLength(beforeRetry + 1);
-      expect(emailResults.at(-1)).toMatchObject({ status: "sent" });
+      expect(emailResults.at(-1)).toMatchObject({ status: "done" });
       // One controlled transaction across a real employee grant, a pinned
       // source, owner choice, native scheduling, separate Send and outcome.
       const syntheticBearer = id+".disposable";
@@ -3185,10 +3236,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(gmail).toHaveLength(beforeSend);
       const quoteRoutine=[...googleRoutines.keys()].at(-1)!;
       const linked = {to:["supplier@example.test"],subject:"Quote",body:"Please quote one case.",decision:{id:proposalId,revision:2}};
-      const sendQuote = (callId:string) => workforce.decideEmailRequest(principal,id,first.id,
-        emailApprovalId("turn",callId,linked),"approve",async()=>[{
-          type:"function_call",id:callId,name:"send_email",turn_id:"turn",call_id:callId,status:"completed",arguments:linked,
-        }] as any, displayedGrant);
+      const sendQuote = (callId:string) => decide(callId,email(linked));
       gmailStatus=502;
       await expect(sendQuote("approved-quote")).rejects.toMatchObject({status:502});
       gmailStatus=200;
@@ -3201,12 +3249,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(JSON.stringify(receipts)).not.toContain(linked.to[0]);
       const purchase={...linked,body:"Please deliver this order.",subject:"Order",purpose:{type:"order",packs:4,price:2.46,
         packSize:"750 mL",currency:"USD",item:"Milk",expiresAt:new Date(Date.now()+60000).toISOString()}};
-      const commit=(call:string,ack:boolean,data:Record<string,unknown>=purchase)=>{
-        const approval=emailApprovalId("turn",call,data);
-        return workforce.decideEmailRequest(principal,id,first.id,approval,"approve",async()=>[{
-          name:"send_email",turn_id:"turn",call_id:call,arguments:data,
-        }] as any,ack?approval+"|"+displayedGrant:displayedGrant);
-      };
+      const commit=(call:string,confirmed:boolean,data:Record<string,unknown>=purchase)=>decide(call,email(data),"approve",{confirmed});
       await expect(commit("order",false)).rejects.toMatchObject({status:409});
       await commit("order",true);
       await expect(commit("repeat-order",true)).rejects.toMatchObject({status:409});
@@ -3219,7 +3262,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.planAction(principal,{id:secondPlan,revision:1},"accept");
       const otherPlan={id:secondPlan,revision:2};
       await expect(commit("cross-plan",true,{...customer,decision:otherPlan}))
-        .rejects.toMatchObject({status:409,message:expect.stringContaining("already pending or confirmed")});
+        .rejects.toMatchObject({status:409,message:expect.stringContaining("already done")});
       const delivery=await knowledge.discover({relatedTo:proposalId});
       expect(JSON.stringify(delivery)).not.toContain("Private opt-in");
       const order=Array.isArray(delivery) && delivery.find(r=>r.evidence?.delivery?.purpose==="order");
@@ -3346,17 +3389,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
       // Reconnect, then remove owner authority while native employee cleanup
       // cannot acquire its lock. Provider revocation must happen first.
-      await workforce.startInstagram(principal,"https://cafe.test");
-      expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
-      expect(igStatus).toBe("ACTIVE");
+      await workforce.startSocial(principal,"instagram","https://cafe.test");
+      expect(await workforce.completeSocial(principal,"instagram","opaque-verifier")).toMatchObject({state:"connected"});
+      expect(igState.status).toBe("ACTIVE");
       await admin.query("delete from public.memberships where business_id=$1 and user_id=$2",[principal.businessId,principal.userId]);
       // Another instance holds the employee's lock: a separate PostgreSQL session, as in production.
       const held = `aicafe-workforce:${id.toLowerCase()}`;
       await admin.query("select pg_advisory_lock(hashtextextended($1, 0))", [held]);
       try {
         expect(await workforce.stopRevokedOwner(principal)).toBe(false);
-        expect(igStatus).toBe("REVOKED");
-        expect(igRuntime).toBe(true); // Retained until native detachment settles.
+        expect(igState.status).toBe("REVOKED");
+        expect(igState.runtime).toBe(true); // Retained until native detachment settles.
       } finally { await admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [held]); }
     } finally { vi.unstubAllGlobals(); }
   }, 15000);
@@ -4276,7 +4319,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const periodic = {type:"periodic",name:"Verify deliveries",expression:"0 9 * * 1",timezone:"America/New_York",instructions:"Check delivery receipts"};
     const once = {type:"once",name:"Check delivery",run_at:1801999000,instructions:"Verify this receipt"};
     const call = (callId: string, schedule: unknown) => ({type:"function_call",name:"manage_routine",turn_id:"turn",call_id:callId,arguments:JSON.stringify({action:{operation:"create",schedule}})});
-    const ownerRequest = (callId: string, schedule: unknown) => ({type:"function_call" as const,id:callId,name:"request_routine" as const,turn_id:"turn",call_id:callId,status:"completed" as const,arguments:{schedule}});
+    const ownerRequest = (callId: string, schedule: unknown) => ({type:"function_call" as const,id:callId,name:"request_action" as const,turn_id:"turn",call_id:callId,status:"completed" as const,arguments:{request:{action:"add_routine",details:(({type:_type,...details}:any)=>details)(schedule)},services:["aicafe"]}});
     let open = [ownerRequest("approve",periodic)];
     let actions: Array<Record<string,unknown>> = [];
     let kind = "conversation";
@@ -4330,7 +4373,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       throw Error("Unexpected native route "+path);
     }});
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
-    const answer = (callId: string, decision: "approve" | "deny", note?: string) => workforce.decideRoutineRequest(owner,id,sessionId,"routine:turn:"+callId,decision,async()=>open,undefined,undefined,note);
+    const answer = async (callId: string, decision: "approve" | "deny", note?: string) => {
+      const request=open.find(item=>item.call_id===callId)??ownerRequest(callId,periodic), approval=actionId(request);
+      const {places}=await workforce.actionPreview(owner,{id:approval,tool:request.name,arguments:request.arguments});
+      return workforce.decideAction(owner,id,sessionId,approval,decision,async()=>open,{note,bindings:Object.fromEntries(places.flatMap(({service,binding})=>binding?[[service,binding]]:[]))});
+    };
     await expect(workforce.answerApproval(owner,id,sessionId,"routine:turn:approve","approve")).rejects.toMatchObject({status:409});
     expect(created).toHaveLength(0);
     loseResult = true;
@@ -4342,7 +4389,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
     expect(scopeUpdates).toEqual([standing]);
-    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"created"});
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"done",routine:{id:"native-auto-0"}});
     open = [];
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
     open = [ownerRequest("dismiss",periodic)];

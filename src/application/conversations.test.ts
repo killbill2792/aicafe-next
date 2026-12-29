@@ -4,7 +4,8 @@ import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { answerDecidedPlan, prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
-import { conversationPreview, emailApprovalId, handoverTurns, routineApprovalId, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
+import { conversationPreview, handoverTurns, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
+import { actionId } from "./owner-actions";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -749,29 +750,30 @@ it("accepts a native preview result only for the current pending function, not a
 it("confirms a decision sent again after its confirmation was lost, and refuses a different one", async () => {
   const owner = { businessId: "biz", userId: "owner" }, turn = { id: "asked", status: "completed", subagent_id: null };
   const session = { id: "chat", status: "idle", environment: { type: "none" }, agent: { tools: [] }, metadata: { kind: "conversation" }, required_actions: [] };
-  const routine = { schedule: { name: "Count milk", expression: "0 9 * * *", timezone: "UTC", instructions: "Count it" } };
+  const routine = { request: { action: "add_routine", details: { name: "Count milk", expression: "0 9 * * *", timezone: "UTC", instructions: "Count it" } }, services: ["aicafe"] };
   const email = { to: ["supplier@example.test"], subject: "Milk", body: "Two crates" };
   const call = (id: string, name: string, args: unknown, output?: object) => [{ type: "function_call", id: "item-" + id, call_id: id, turn_id: "asked", name, status: "completed", arguments: args },
     ...(output ? [{ type: "function_call_output", id: "out-" + id, call_id: id, turn_id: "asked", status: "completed", error: null, output: JSON.stringify(output) }] : [])];
-  const saved: unknown[] = [...call("routine", "request_routine", routine, { status: "created", ownerNote: "After opening" }),
+  const saved: unknown[] = [...call("routine", "request_action", routine, { status: "done", ownerNote: "After opening" }),
     ...call("email", "send_email", email, { status: "discarded" }), ...call("screen", "request_desktop_handoff", { reason: "Sign in" }, { status: "done" }), ...call("open", "request_desktop_handoff", { reason: "Sign in" })];
   const refused = vi.fn(async (): Promise<never> => { throw new AccessError(409, "No longer waiting."); });
   const workforce = {
     conversation: async () => ({ session, employee: { id: "employee", state: "active" } }),
     readConversation: async (_: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, { id: "employee" }),
     agents: { session: async () => session, async *items() { yield* saved; }, async *turns() { yield turn; } },
-    decideRoutineRequest: refused, decideEmailRequest: refused, decidePublication: refused, desktopRequest: refused,
+    decideAction: refused, desktopRequest: refused,
   } as unknown as Workforce;
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const send = async (operation: string, body: object) => {
     const response = await managedConversationRequest(new Request("https://example.test/" + operation, { method: "POST", body: JSON.stringify(body) }), ["chat", operation]);
     return [response.status, (await response.json()).status];
   };
-  const add = { requestId: routineApprovalId("asked", "routine"), decision: "approve", note: "After opening" };
-  expect(await send("approvals", add)).toEqual([200, "created"]);
+  const requestId = (id: string, name: string, args: Record<string, unknown>) => actionId({ name, turn_id: "asked", call_id: id, arguments: args });
+  const add = { requestId: requestId("routine", "request_action", routine), decision: "approve", note: "After opening" };
+  expect(await send("approvals", add)).toEqual([200, "done"]);
   expect((await send("approvals", { ...add, decision: "deny" }))[0]).toBe(409);
   expect((await send("approvals", { ...add, note: "Before opening" }))[0]).toBe(409);
-  const mail = { requestId: emailApprovalId("asked", "email", email), decision: "deny" };
+  const mail = { requestId: requestId("email", "send_email", email), decision: "deny" };
   expect(await send("approvals", mail)).toEqual([200, "discarded"]);
   // An email that was discarded is never reported as sent.
   expect((await send("approvals", { ...mail, decision: "approve" }))[0]).toBe(409);
