@@ -3274,7 +3274,7 @@ export class Workforce {
       // What stood behind each entry this work saved is added first, so that the form is about the entries as they are then.
       const behind = !state.form && unread.length ? await this.savedOn(source.id, unread) : undefined;
       if (behind) await this.keepProof(owner, employee, source.id, behind);
-      // Proposals from this work that still have no measure get one in the same form.
+      // Proposals the owner was asked about in this work that still have no measure get one in the same form.
       const asked = !state.form && unread.length ? await this.formPlans(owner, employee, unread, checks.length > 0) : undefined;
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
       const { record, to, reads, said } = workRecord([...await this.measuredEarlier(source.id, checks, unread), ...unread],
@@ -3465,11 +3465,12 @@ export class Workforce {
     });
   }
 
-  /** The plans a form is about. Proposals this work saved, or asked the owner about, that nothing says how to check,
-   * whether or not they have said yes. And once the work measured a plan, the employee's proposals the owner has not
-   * answered: they were written before its result was known. */
+  /** The plans a form is about. Proposals the owner was asked about in this work that nothing says how to check, whether or
+   * not they have said yes. A decision the employee only saved is its own record: it becomes a plan for the owner when the
+   * employee asks them (propose_plan or prompt_user), never because the app gave it a goal. And once the work measured a
+   * plan, the employee's proposals the owner has not answered: they were written before its result was known. */
   private async formPlans(owner: Owner, employee: Employee, items: readonly AgentSessionItem[], measured: boolean) {
-    const turns = new Map([...[...savedEntries(items)].map(([id, { turn }]) => [id, turn] as const), ...this.offeredPlans(items)]);
+    const turns = new Map(this.offeredPlans(items));
     if (!turns.size && !measured) return { rows: [], waiting: [], shown: [], people: [], today: "", form: {} };
     return this.withEmployeeRead(owner, employee.id, async (current, connection) => {
       const own = (row: CafeKnowledge) => row.kind === "decision" && row.contributor_id === current.id && !row.role && !row.retired;
@@ -6085,7 +6086,7 @@ export class Workforce {
   }
 
   private async publication(employee: Pick<Employee, "id" | "business_id">, input: Contribution, people: () => Promise<Person[]>, collect = false, proof?: SavedProof | "at the end"): Promise<CafeKnowledgeInput> {
-    const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
+    const {basis = [], measurement, review, ownWork, outcome, ...rest} = input, goal = review && goalOf(review);
     // A saved plan reads as what the owner is asked, wherever its text is shown or searched. It is theirs to decide from
     // the moment it is saved; the days it is about are its period.
     const value = "lesson" in rest ? rest : {...rest,lesson:planText({...review!,...goal!})};
@@ -6112,6 +6113,9 @@ export class Workforce {
       // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.
       const outside = !who || who.trim().toLowerCase() === "outside", team = outside ? [] : await people(), person = outside ? undefined : whoActs({name:who},team);
       if (!outside && !person) throw new ToolFailure("who is not one person here: "+team.map(one=>one.name+" ("+one.role+")").join(", ")+". Give the full name of the one who does what doing says. When two people share it, name the one who answers for it. For someone who is not listed, use: outside, and name them in doing.");
+      // The owner decides what the café does, not what its employees look up or follow up among themselves. A plan that names
+      // the owner, a staff member or someone from outside is theirs to decide, whatever else was said about it.
+      if (ownWork && person?.kind === "employee") throw new ToolFailure("Not saved as a plan: this is an employee's own work and needs no yes from the owner. Scheduled follow-ups and saved decisions are shown to them under Chores.");
       evidence.review = {...measure,...goal!,employeeId:employee.id,due:at,...(period ? {period} : {}),...(person ? {who:{id:person.id,name:person.name}} : {})};
     }
     if (outcome) {

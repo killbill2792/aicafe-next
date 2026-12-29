@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type Chore, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { CardPlaceContext } from "./decision-card";
 import { NeedsYou, PlanReview, StillSending, useNeeds } from "./needs-you";
 import { PlanFacts } from "./rich";
@@ -9,11 +9,17 @@ import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 
-type Row = { key: string; s: "needs" | "progress" | "routine" | "done" | "paused"; title: string; why: string; side: string; employeeId: string; open: () => void };
+type Row = { key: string; s: "needs" | "progress" | "routine" | "chore" | "done" | "paused"; title: string; why: string; side: string; employeeId: string; open: () => void;
+  /** What an employee does once and on its own: a follow-up it scheduled, or something it noted to do. */
+  chore?: { from: "schedule" | "note"; at: number; over?: boolean } };
+
+/** What comes next first, then what has no time, then what its time has passed. */
+const choreOrder = (row: Row) => row.chore!.over ? 2 : row.chore!.from === "note" ? 1 : 0;
+export const byChore = (a: Row, b: Row) => choreOrder(a) - choreOrder(b) || (choreOrder(a) ? b.chore!.at - a.chore!.at : a.chore!.at - b.chore!.at);
 
 const weekMs = 7 * 24 * 3600 * 1000;
 
-export function useWorkRows() {
+export function useWorkRows(noted: readonly Chore[] = []) {
   const data = useWorkspace();
   const nav = useNav();
   const rows: Row[] = [];
@@ -41,14 +47,22 @@ export function useWorkRows() {
     const owner = data.employees.find((e) => e.id === employeeId);
     const ownerPaused = owner?.state === "paused";
     for (const r of routines) {
-      rows.push({ key: "r" + r.id, s: r.status === "completed" ? "routine" : r.status === "paused" || ownerPaused ? "paused" : "routine", title: r.name,
+      const once = r.type === "once", over = r.status === "completed";
+      rows.push({ key: "r" + r.id, s: !over && (r.status === "paused" || ownerPaused) ? "paused" : once ? "chore" : "routine", title: r.name, ...(once ? { chore: { from: "schedule", at: (r.run_at ?? 0) * 1000, over } } : {}),
         why: r.status === "completed" ? "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
     }
+  }
+  for (const { id, employeeId, title, at } of noted) {
+    const employee = data.employees.find((e) => e.id === employeeId);
+    if (employee) rows.push({ key: "n" + id, s: "chore", title, why: "Noted " + new Date(at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), side: "", employeeId,
+      chore: { from: "note", at: Date.parse(at) }, open: () => nav.go(employee.conversationId ? { name: "thread", id: employee.conversationId } : { name: "home", employee: employeeId }) });
   }
   return rows;
 }
 
 type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string;
+  /** What employees noted to do on their own. */
+  chores?:Chore[];
   /** Plans that were withdrawn. */
   dropped?:string[];
   /** When this page asked for it. */
@@ -213,7 +227,7 @@ export function Work() {
   const delivered=new Map((filter==="all"?brief?.daily??[]:[]).map(d=>[d.day,d]));
   const days = [...new Set([...byDay.keys(),...delivered.keys()])].sort().reverse();
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
-  const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
+  const rows = useWorkRows(brief?.chores).filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
   // Routines not read yet are loading; only a read that failed, or a stale catalog, is unconfirmed.
   const scheduled = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused"));
@@ -229,7 +243,7 @@ export function Work() {
   ].filter(Boolean);
   // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.
   const confirmed = notices.length === 0 && data.catalog === "confirmed" && data.decisions.complete;
-  const groups: Array<[Row["s"], string]> = [["needs", "Waiting for a paused employee"], ["progress", "Working now"], ["routine", "Regular work"], ["done", "Finished"], ["paused", "Paused"]];
+  const groups: Array<[Row["s"], string]> = [["needs", "Waiting for a paused employee"], ["progress", "Working now"], ["routine", "Regular work"], ["chore", "Chores"], ["done", "Finished"], ["paused", "Paused"]];
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
       <div className="mgmt-h"><h1>Work</h1><p>Everything your team is doing on its own, including routines they set up themselves. Pause or change any of it.</p></div>
@@ -302,6 +316,7 @@ export function Work() {
       {data.loaded && !rows.length && brief && !days.length && !plans.length && !needs.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);
+        if (g === "chore") list.sort(byChore);
         if (!list.length) return null;
         return (
           <section key={g} aria-label={label}>
@@ -367,7 +382,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
     : { type: "once", name: r.name, run_at: r.run_at, instructions };
   return (
     <div className="panel-body">
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "completed" ? "Schedule completed" : routine.status === "paused" ? "Paused" : "Routine"}</span></div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : routine.type === "once" ? "chore" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "completed" ? "Schedule completed" : routine.status === "paused" ? "Paused" : routine.type === "once" ? "Chore" : "Routine"}</span></div>
       <h2 style={{ fontSize: 20, letterSpacing: "-.015em", margin: "0 0 14px" }}>{routine.name}</h2>
       <dl className="kv">
         <dt>Owner</dt><dd><EmployeeMark employee={employee} size={22} />{employee.name}</dd>

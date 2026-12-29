@@ -1527,6 +1527,20 @@ export class WorkforceStore {
     return (await connection.query<{ id: string }>(`select id from (select distinct on (id) id, kind, retired from aicafe_workforce.cafe_knowledge
       where business_id=$1 order by id, revision desc) latest where retired and kind='decision'`, [businessId])).rows.map(row => row.id);
   }
+  /** What the café's employees noted for themselves in the last week and the owner was never asked about: decisions they saved that
+   * nobody has to say yes to. The latest version speaks for each. */
+  async chores(businessId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ id: string; employeeId: string; title: string; at: Date }>(
+      `select id, contributor_id as "employeeId", subject as title, recorded_at as at from (
+         select distinct on (id) * from aicafe_workforce.cafe_knowledge where business_id=$1 order by id, revision desc) latest
+       where kind='decision' and author='employee' and status='proposed' and role is null and not retired
+         and (effective_until is null or effective_until > transaction_timestamp()) and recorded_at > transaction_timestamp() - interval '7 days'
+         and not coalesce(evidence ?| array['review','choice','outcome','handoff','daily'],false)
+         -- One a question puts to the owner is theirs to answer.
+         and not exists (select from aicafe_workforce.widget_interactions w where w.business_id=$1 and w.tool_call_id like 'question:%'
+           and w.interaction#>>'{payload,plan,id}'=latest.id::text)
+       order by recorded_at desc, id`, [businessId])).rows;
+  }
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
     reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>, meaning?: number[]) {
     const { terms, period, words } = knowledgeSearch(query.search, opening);

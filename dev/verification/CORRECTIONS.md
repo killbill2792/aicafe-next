@@ -247,3 +247,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** Before code relies on how a provider behaves, find the behavior in this repository's own notes, in the SDK's types, or in real saved records read without a model run, and write down which. If none settles it, that is a reason not to merge. A stand-in returns the provider's shapes in the provider's order, and a test that needs an order says where that order was seen.
 
 **The repair.** The lookup during the work is gone. What stood behind a save is added when the work ends, by the loop that already reads finished work (`learn`), as the app's own version of the entry. The regressions list a turn's calls only once it has ended, run one scheduled job straight after another, and return answers as OpenAI does.
+
+### 2026-12-29 · A record an employee keeps is not a question for the owner
+
+**What went wrong.** Three times in the week before, the owner was asked to approve work that only an employee does: a recheck, an open item to keep an eye on and a review. The first two were never offered to the owner. The guidance tells employees to record what they do as a decision, and the form that runs when work ends (#194 and before) took every unanswered decision saved in that work for a proposal, gave it a goal and so put it on a card. On the live café that path made three cards from saved decisions: these two, and one the employee had also asked about itself.
+
+**Why it was not seen.** The form predates `propose_plan`. When plans got their own form on December 24, asking the owner became something an employee does on purpose, and the older guess stayed beside it. The tests saved ideas and expected each to become a plan, so they agreed with the guess.
+
+**The rule.** When something gets a way to be said on purpose, remove the place that guesses it. A test of what reaches the owner includes the ordinary records that must not.
+
+**The repair.** The form gives a goal only to what the owner was asked about. `propose_plan` asks whether the work is only the employees' own, and such work is not saved as a plan. Who is named does not tell the two apart: an employee was also named for an offer that the counter staff carried out. What employees note for themselves, and what they schedule once, is shown under Chores. Whether employees mark their own work rightly is the model's answer and has not been observed live.

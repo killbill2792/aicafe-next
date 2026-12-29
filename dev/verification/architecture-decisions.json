@@ -38008,6 +38008,267 @@
           ]
         }
       ]
+    },
+    {
+      "id": "chores-are-not-cards-20261229",
+      "title": "Only what an employee puts to the owner is a card, and the employees' own work is shown as chores",
+      "owner": "application",
+      "necessity": "The form that runs when work ends gave a goal to every unanswered decision an employee saved, which put it on an approval card. On the live café two of the three cards it made this way were an employee's own follow-up. An employee could also propose its own check as a plan, and nothing in the saved record told the two apart: who is named does not, because the same employee was named for a check of its own and for an offer the counter staff carried out.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API automations (type once)",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Used as they are. A follow-up an employee schedules once is already listed with its routines. It now has its own heading, and nothing is stored twice."
+        },
+        {
+          "name": "OpenAI MCP tool input schema",
+          "reference": "https://platform.openai.com/docs/guides/tools-connectors-mcp",
+          "result": "Used. One required field on the existing propose_plan form says whether this is only the employees' own work. The measured size limit for forms still holds."
+        },
+        {
+          "name": "Native structured output when work ends (the lessons form)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Not used to tell a chore from a plan. A second model run would guess what the employee did or did not ask, and the call that asks is in the saved items."
+        }
+      ],
+      "ownership": "Application decides what reaches the owner: formPlans reads what was asked, publication refuses the employees' own work as a plan. Business reads the saved decisions nobody was asked about (chores). Presentation lists them with the follow-ups scheduled once. OpenAI keeps the schedules.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Removed: the form's use of decisions that were only saved. Changed contract: propose_plan requires ownWork, which is read once and never saved. The brief the owner's pages already read has one more list. No table, migration, route, tool, schedule, model run or change to the employees' instructions.",
+      "authorization": "Owner requests in the project chat, Dec 28 and 29, 2026: an employee's own to-do must not show as a card; beside routines there should be something called chores, so they can see what employees have planned; use the existing parts and create none that conflict.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: an employee's own recheck, open item and question to a colleague are refused as plans, an offer the staff make that names an employee is saved, and one that names a staff member is saved however it was marked. Saved decisions nobody was asked about get no goal, keep their proof and are listed as chores until they are withdrawn or a week old."
+        },
+        {
+          "path": "src/presentation/work.test.tsx",
+          "observation": "Follow-ups scheduled once and noted work are chores, the next one first. A weekly routine is not."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app on desktop and phone sizes, chores are listed in Work and on the employee's page beside Routines, with nothing to approve."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "What went wrong and what is not known: whether employees mark their own work rightly has not been observed live."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
+          "after": "c9286c27020d8766555dbe1aeee82ffc9a7b9d6bf3f2cb6ff059043b53b216b8",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
+          "after": "a7147a9596ebc1ed7bed4019b4f72afba4d6f944a0f15d67ad3ef71ac4bcd34e",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "19ac00a2bc9ddee3ca01a3c5e59a6fc6d659ad6b9e64b7b57f0ebd85efe35f01",
+          "after": "ccf01712cf57b29f40da65a7613276b5ba2537e1b735a7f8fd04a0927bcb123e",
+          "locations": [
+            "dev/verification/app-fixture-script.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
+          "after": "da85b499f91c034a2bd20151dfe073e8f9f9b37124a2493e4177acdde0c5250a",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
+          "after": "58430a9ee0d47a6e45eb582fd9532592bf0825cccf82e2aa3e58ade8f04b62fc",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
+          "after": "c9286c27020d8766555dbe1aeee82ffc9a7b9d6bf3f2cb6ff059043b53b216b8",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "dbfbf5b0e34465df70fa9c77a1f42604b61ff1dc1d6dd63304ba88d255934406",
+          "after": "b27ae00ded07248bd08e0e528c7520ec252bfedaad102ba06cff64aa20ce14af",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
+          "after": "8f6f3d66dfc3fe5e9cd350dccd95debbfb015ad073e94696fc8e7e23d9c8e1ef",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "ab362ebfec3a7baeb8a1b0ebf2cdf30be09d9c0c4b8f2e05effb5c80d8f3695c",
+          "after": "2455dce241a77592cd5fc72decedca90044bd9c75018e2bde31776ab4e5d08b6",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c75988d89b6591bf7acfa5a3fb96c995ab109ee6fca5b5cc6f1c38392ea423d2",
+          "after": "7bbc779397f3c917a8e30c4608ebe182a21c99b76b42f8532520a4c1a3e939b6",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "973872786b03e4e5598cace861ba383f1427529a89e6eac353a3b1b4d885720c",
+          "after": "3d915169d0e3c97814d3631163f87e734ab8675f005aef23743bf6df2aa8ff3f",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "f3d59ef4a53ddf570ec19ce8073408292e6006c2a8c40c759643561e5658e505",
+          "after": "0b18914ef267a619ff5940edde37bfd9a77e4364bb4b95089c54ded19bf8a598",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "16ddb4a49246ee7b287568c4f6a77975b86d9155580917b1a4895461253bd315",
+          "after": "e09c7e05d16ba2ae9a9e296f51e370a50d6b257c2b7d98a1669912cf1b452005",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/icons.tsx",
+          "before": "caa2782687a1dbd32392022c168227ec682e2b7cd9e256ca7851d656968f25a0",
+          "after": "a77386129912d5ee3179c9f28e83b4015d90dd80721fb66b2b720dfeb60f31ba",
+          "locations": [
+            "src/presentation/icons.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "3f6121ad360dd217248617edaafbd56e2bce9360005f6a8a547497276adfadb4",
+          "after": "eaafadb6467b2a7c9d83193107d5a400ae582f71a0a25e20356daf18056cf6a9",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": "a5e81c8e28df8446f799d2544dea9f79403c8ce75684683f4d72e05126ed55b4",
+          "after": "8f5354c56ec77c45e91880170ec894b5809e1529d1f1d673e90c04e1a47ceb52",
+          "locations": [
+            "src/presentation/work.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "959f82ce9002f40db3720bf4cbb87b1c76182cbfaf380b61993a301fdc7be4f7",
+          "after": "660008fb097099a7450a3c081441502d3238e4c1616c031f0da6da685cea3be2",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
+          "after": "7e04f3a847e0c3dad4a2de98fc2f7bd8f8faab9142127c4bc3ebb12e44ee3bd1",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "5eccb7e1578974d3fd6102cb6203ab504fa16044912090c33133835819605e2b",
+          "after": "440f9ddc2c8338bbe2f422c034edb9cde62a8162e8baf4baed5ddc64c20c9591",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "60b2bfb003812788072a3e4904008c56c87d93626eb716930231c5aec98bcf76",
+          "after": "1ddcd2790ac84c38fad0f5fc8cae17a81da0b11104d4f7dd4e95a326e4209ded",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "9d9326b5ff5bccf47ed1a0687e625bc8d6a721caa516b09fda84be62d28af617",
+          "after": "eb0d066453982a7f3c1b205a7e2dd19fe5409b04892f0f58faf6237b28962aa6",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "844b58553ddad1756a2aa016c25868096c5312608374f7a7dfeaff83e91143c4",
+          "after": "f4071006d8e79917d6e8c7bd996ce662ecd2101ceea510b0aa5d283cae55b066",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1",
+          "after": "881f636b6038f528531b99c928f74794c538509ed5cfd851829f943fed5dfcc3",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "518d2536fa73bf8e27ff41e10b787e19fd34c25a0965e528318044fb4085faf7",
+          "after": "57ebc64f7fa19d10b945431e9e78e4b3afe02469bcb479cf20861fc7fb1a2ee4",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }

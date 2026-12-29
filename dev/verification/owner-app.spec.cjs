@@ -660,6 +660,48 @@ test("a recurring routine request stays open after its turn ends and creates a r
   await expect(row).toHaveCount(0);
 });
 
+test("what an employee plans to do once shows as a chore, never as a card to approve", async ({ page, request }, testInfo) => {
+  const login = await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: { email: ownerEmail, password: ownerPassword } });
+  const { access_token: bearer } = await login.json();
+  const { employees } = await (await request.get(url() + "/api/workforce", { headers: { Authorization: "Bearer " + bearer } })).json();
+  const luna = employees.find(e => e.name === "Luna"), leo = employees.find(e => e.name === "Leo");
+  // The page's own read, with what two employees noted for themselves added. The database test covers which entries those are.
+  await page.route("**/cafe-knowledge?brief=1", async route => {
+    const response = await route.fetch(), brief = await response.json(), at = new Date(Date.now() - 86_400_000).toISOString();
+    await route.fulfill({ response, json: { ...brief, chores: [{ id: crypto.randomUUID(), employeeId: luna.id, title: "Weekend roster recheck", at },
+      { id: crypto.randomUUID(), employeeId: leo.id, title: "Keep the deposit question open until the bank record arrives and the drawer count is confirmed", at }] } });
+  });
+  await signIn(page);
+  await page.goto(url() + "/#work");
+  const chores = page.locator("section[aria-label='Chores']"), regular = page.locator("section[aria-label='Regular work']");
+  await expect(chores.locator(".lrow b")).toHaveText(["Recheck Saturday evening cover", "Weekend roster recheck", "Keep the deposit question open until the bank record arrives and the drawer count is confirmed"], { timeout: 20_000 });
+  await expect(chores.locator(".lrow").first()).toContainText(/Once, /);
+  await expect(regular).toContainText("Weekly owner briefing");
+  await expect(regular).not.toContainText("Recheck Saturday evening cover");
+  await expect(chores.getByRole("button", { name: /Approve|Decline/ })).toHaveCount(0);
+  await expect(page.locator(".decision", { hasText: /roster recheck|deposit question/ })).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await chores.scrollIntoViewIfNeeded();
+  await capture(page, "work-chores", testInfo);
+  // The same list on the employee's page, beside Routines.
+  await page.goto(url() + "/#employee-" + luna.id);
+  await expect(page.locator(".g-row", { hasText: "Chores" }).locator(".vt")).toHaveText("2", { timeout: 20_000 });
+  await page.locator(".g-row", { hasText: "Routines" }).scrollIntoViewIfNeeded();
+  await capture(page, "employee-chores-row", testInfo);
+  await page.locator(".g-row", { hasText: "Routines" }).click();
+  await expect(page.locator(".lrow b")).toHaveText(["Weekly owner briefing"]);
+  await page.goBack();
+  await page.locator(".g-row", { hasText: "Chores" }).click();
+  await expect(page.getByRole("heading", { name: "Chores" })).toBeVisible();
+  await expect(page.locator(".lrow b")).toHaveText(["Recheck Saturday evening cover", "Weekend roster recheck"]);
+  await noHorizontalScroll(page);
+  await capture(page, "employee-chores", testInfo);
+  // A scheduled one opens where it can be paused or removed.
+  await page.locator(".lrow", { hasText: "Recheck Saturday evening cover" }).click();
+  await expect(page.locator("aside.panel")).toContainText("Chore");
+  await expect(page.locator("aside.panel").getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+});
+
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);

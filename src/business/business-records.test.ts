@@ -1335,7 +1335,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     {
       // Employees write proposals through the MCP tool; the app reads no POS data itself.
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
-      const propose = (i:number,id:string,data:object) => call(i,"propose_plan",{id,who:"outside",...data});
+      const propose = (i:number,id:string,data:object) => call(i,"propose_plan",{id,who:"outside",ownWork:false,...data});
       // A trial is judged against an exact baseline the employee recorded first.
       const baseline = randomUUID();
       expect(await write(1,baseline,{subject:"Paired units baseline",topic:"Weekly trial",lesson:"90 pairs a week",
@@ -1361,6 +1361,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const team = vi.spyOn(store,"staffMembers").mockResolvedValue([{user_id:first.userId,name:"Sam Rivera"},{user_id:randomUUID(),name:"Lu Park"}]);
       const order = {...planned,subject:"Apron",doing:"A new apron is ordered for Sam",who:"Synthetic knowledge contributor 0",...review};
       expect(await propose(1,apron,order)).toMatchObject({evidence:{review:{who:{id:ids[0],name:"Synthetic knowledge contributor 0"}}}});
+      // What only employees do is theirs to get on with, so nothing is saved for the owner to approve.
+      for (const doing of ["Recheck the weekend roster and report what the records show",
+        "Keep the deposit question open until the record arrives",
+        "Ask the general manager to confirm the holiday hours"]) {
+        const chore = randomUUID();
+        expect(await propose(1,chore,{...order,doing,who:"Synthetic knowledge contributor 1",ownWork:true})).toMatchObject({error:expect.stringContaining("employee's own work")});
+        expect(await call(1,"cafe_knowledge",{search:chore})).toEqual([]);
+      }
+      // An employee can be the one who answers for what the counter staff do. That is the owner's to decide, and so is
+      // anything a person at the café is named for, however it was marked.
+      const offer = {...order,doing:"Have counter staff offer a pastry with each drink order"};
+      expect(await propose(1,randomUUID(),{...offer,who:"Synthetic knowledge contributor 1"})).toMatchObject({revision:1,status:"proposed",evidence:{review:{doing:offer.doing,who:{id:ids[1]}}}});
+      const forStaff = await propose(1,randomUUID(),{...offer,who:"Sam",ownWork:true});
+      expect(forStaff).toMatchObject({revision:1,evidence:{review:{who:{id:first.userId}}}});
+      expect((forStaff as {evidence:{review:object}}).evidence.review).not.toHaveProperty("ownWork");
       // Two names, or someone who only shares a first name, are nobody here: the employee is told who is, so a plan is
       // never approved without reaching the one it names, and never reaches somebody else.
       for (const who of ["Sam and Lu","Sam Patel"])
@@ -5400,8 +5415,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, price, priced, connection));
       const [beans, rota] = [await idea2("Swap the beans", { id: price, revision: 1 }), await idea2("Print the rota")];
       const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: { content: [{ type: "text", text: JSON.stringify({ id: plan, revision: 1 }) }] }, status: "completed" });
-      const question = { questions: [agreed, lids, board, beans].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No", proposal: { id: plan, revision: 1, accept: false } }] })) };
-      const reply = { answers: Object.fromEntries(question.questions.map(({ id: asked }) => [asked, { optionIds: ["yes"] }])) };
+      // The employee's own records, saved and never asked about.
+      const chores = [await idea2("Asked a colleague for the current roster and will look again before the weekend"), await idea2("Keep the deposit question open until the record arrives")];
+      const answeredIdeas = [agreed, lids, board, beans], waitingIdeas = [offered, vague, late, rota];
+      const question = { questions: [...answeredIdeas, ...waitingIdeas].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No", proposal: { id: plan, revision: 1, accept: false } }] })) };
+      const reply = { answers: Object.fromEntries(question.questions.slice(0, answeredIdeas.length).map(({ id: at }) => [at, { optionIds: ["yes"] }])) };
       const prompt = { id: "li-" + (++step), type: "function_call", name: "prompt_user", turn_id: "ideas", call_id: "ask-plan", arguments: question, status: "completed" };
       // The chat card can show the idea before it has a measure. Nothing else lists it.
       expect((await readBrief()).plans).toEqual([]);
@@ -5422,7 +5440,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         options: [{ id: "no", label: "No", proposal: { id: coming, revision: 1, accept: false } }] }] } } as never, { answers: { q0: { optionIds: ["no"] } } })).toMatchObject([{ id: coming, revision: 2 }]);
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2", [businessId, coming]);
       // The board is an older idea, only asked about here.
-      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(beans), saves(rota), prompt);
+      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(beans), saves(rota), ...chores.map(saves), prompt);
       await workforce.learn("ideas-chat");
       // The other answers come while the form is filled in, after the last item it covers.
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
@@ -5431,6 +5449,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, price, 1, { ...priced, lesson: "Beans cost $14." }, connection));
       const ideas = forms()[0], people = JSON.parse(ideas.input!.split("People:\n")[1].split("\n")[0]) as { id: string; name: string }[];
       const listed = JSON.parse(ideas.input!.split(/no measure yet, on .*:\n/)[1].split("\n")[0]) as { id: string; proposal: string }[];
+      // Only what the owner was asked about gets a goal. What the employee just saved is not in the form.
       expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Print the rota", "Redo the menu board", "Sort the lids", "Swap the beans"]);
       const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna", "Print the rota": "Luna" };
       const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
@@ -5471,6 +5490,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await revisions(agreed)).toHaveLength(3);
       // What the owner had said when each was saved is added in the same version as the measure, and on its own when there is none.
       for (const plan of [offered, vague]) expect(await revisions(plan)).toMatchObject([{ status: "proposed" }, { status: "proposed", evidence: { proof: { session: "ideas-chat", messages: [{ from: "owner" }], reads: [], of: 1 } } }]);
+      // Its own records keep what stood behind them and never become a plan on Home or in Work.
+      for (const chore of chores) {
+        const kept = await revisions(chore);
+        expect(kept).toMatchObject([{ status: "proposed" }, { status: "proposed", evidence: { proof: { session: "ideas-chat", of: 1 } } }]);
+        expect(kept[1].evidence).not.toHaveProperty("review");
+      }
+      expect((await readBrief()).plans.filter((plan: { id: string }) => chores.includes(plan.id))).toEqual([]);
+      // The owner sees them as that employee's chores. An idea a question still puts to them is not one, nor is a plan with a goal.
+      await change2(connection => store.recordAskedOwnerQuestions(principal, [{ employeeId: id, sessionId: "ideas-chat", callId: "ask-vague", key: "vague", title: "Be friendlier?", ownerPresent: true, text: undefined, plan: { id: vague, revision: 1 } }], Date.now(), connection));
+      const listedChores = ((await readBrief()).chores as { id: string; employeeId: string }[]).filter(chore => chore.employeeId === id);
+      expect(listedChores.map(chore => chore.id).sort()).toEqual([...chores].sort());
+      expect(listedChores[0]).toEqual({ id: expect.any(String), employeeId: id, title: expect.any(String), at: expect.any(String) });
+      await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:ask-vague'");
+      // Withdrawn, or a week without a change, it is no longer something they plan.
+      await admin.query("update aicafe_workforce.cafe_knowledge set recorded_at=recorded_at - interval '8 days' where business_id=$1 and id=$2", [businessId, chores[0]]);
+      await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, chores[1], 2, undefined, connection));
+      expect((await readBrief()).chores.filter((chore: { id: string }) => chores.includes(chore.id))).toEqual([]);
       expect((await readBrief("&plan=" + vague)).plans).toEqual(expect.arrayContaining([expect.objectContaining({ id: vague, revision: 2, of: 1, doing: "Be friendlier" })]));
       // An employee with no work open cannot be told, so the one who proposed it is, with who was meant to act.
       await admin.query("update aicafe_workforce.employees set work_session_id=null where id=$1", [managerId]);

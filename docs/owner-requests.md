@@ -165,6 +165,13 @@ A separate Send, Decline or native action is still necessary for anything that l
 are never on the owner's screen. The employee writes the problem and the goal as everyday sentences; the
 app writes the target in the goal from the saved figure, so the owner reads exactly what they accept.
 
+**An employee's own work is not a card.** Only what an employee puts to the owner, with `propose_plan` or `prompt_user`, becomes a plan
+to approve. A decision an employee just saved stays its own record, also when its work ends. `propose_plan` says whether only
+AI employees act and nothing changes for guests, staff, prices, money or anyone outside (`ownWork`); such work is refused as a plan. A plan that
+names the owner, a staff member or someone from outside is always the owner's to decide. The owner sees the employees' own work under
+**Chores**, in Work and on the employee's page beside Routines: follow-ups scheduled once, and decisions the employee saved in the last week that no
+question or plan put to the owner (`chores` in `src/business/workforce-store.ts`). Work that comes back is a routine.
+
 **A sign or poster.** A plan that needs a printed piece says so (`material`), and its card has a link that writes "I don't have
 a sign. Please design one." on the line, for the owner to send or change. The note reaches the proposing employee even when a person carries the plan out, and `create_image`
 makes the piece, or returns the one the café already has in the same shape. `piece` holds everything asked for in it and is

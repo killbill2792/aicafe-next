@@ -12,7 +12,7 @@ import { authorized, conversationInputParts, failure, imageResponse, json, noCac
 import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
-import type { ReviewEntry } from "./workspace-contract";
+import type { Chore, ReviewEntry } from "./workspace-contract";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
 import type { WorkspaceFile } from "../integration/vercel-desktop";
@@ -304,7 +304,8 @@ export async function workforceRequest(request: Request, path: string[]) {
             return calls.length ? [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:calls.join(", ")}] : [];
           });
           const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
-          return json({handoffs,daily,plans,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const chores: Chore[] = (await workforce.store.chores(owner.businessId,connection)).map(({at,...chore})=>({...chore,at:new Date(at).toISOString()}));
+          return json({handoffs,daily,plans,chores,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),

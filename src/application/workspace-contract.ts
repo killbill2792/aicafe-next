@@ -47,6 +47,9 @@ export type ReviewEntry = {
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
 
+/** Something an employee noted to do on its own. The owner sees it and is not asked about it. `at` is when it last changed. */
+export type Chore = { id: string; employeeId: string; title: string; at: string };
+
 /** Whether a question names this plan as it is now: the version the owner sees, or the same one before the app added its measure. */
 export const namesPlan = (plan: Pick<ReviewEntry, "id" | "revision" | "of">, ref: { id: string; revision: number }) =>
   plan.id === ref.id && [plan.revision, plan.of].includes(ref.revision);

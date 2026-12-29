@@ -828,7 +828,7 @@ it("refuses a field a form does not have and names it, instead of saving the res
   const id = "00000000-0000-4000-8000-000000000001";
   const note = { subject: "Counter sign", topic: "Sales", lesson: "Sam puts up the sign", source: "Owner", effectiveFrom: "2026-12-24", kind: "decision" };
   const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", problem: "No samosas were sold", aim: "Sell",
-    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam" };
+    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam", ownWork: false };
   try {
     // An employee who fills in a plan's goal on the form for notes hears that it is not there, so the goal is never lost unsaid.
     for (const [name, input, field] of [
@@ -842,6 +842,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
       ["propose_plan", { ...plan, direction: "at_least", effectiveFrom: "2026-12-24" }, "effectiveFrom"],
       // Somebody is always named, or said to be from outside, so an approved plan never tells nobody.
       ["propose_plan", { ...plan, direction: "at_least", who: undefined }, "who"],
+      // It is always said whether this is only the employees' own work, which the owner is not asked about.
+      ["propose_plan", { ...plan, direction: "at_least", ownWork: undefined }, "ownWork"],
       // The app writes the goal from its pieces: a whole sentence has no field that takes it.
       ["propose_plan", { ...plan, direction: "at_least", goal: "Sell at least 1 samosa on POS business date 20261224" }, "goal"],
       ["cafe_knowledge", { search: "sign", kind: "playbook" }, "kind"],
@@ -857,6 +859,6 @@ it("refuses a field a form does not have and names it, instead of saving the res
     expect((await client.callTool({ name: "remember_cafe_knowledge", arguments: { id, ...note } })).isError).toBeFalsy();
     expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least", unit: "cups of decaffeinated coffee sold before 11 AM" } })).isError).toBeFalsy();
     expect(saved).toHaveLength(2);
-    expect(saved[1]).toMatchObject([id, { kind: "decision", review: { aim: "Sell", unit: "cups of decaffeinated coffee sold before 11 AM", target: 1 } }]);
+    expect(saved[1]).toMatchObject([id, { kind: "decision", ownWork: false, review: { aim: "Sell", unit: "cups of decaffeinated coffee sold before 11 AM", target: 1 } }]);
   } finally { await client.close(); }
 });
