@@ -44,6 +44,10 @@ async function answerQuestion(card, { choose, text } = {}) {
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
+  if (name.startsWith("approval-")) { // Temporary: made-up screens for the owner, read from this log.
+    const shot = (await page.screenshot({ type: "jpeg", quality: 72 })).toString("base64");
+    for (let i = 0; i * 6000 < shot.length; i++) console.log(`SHOT ${testInfo.project.name}-${name} ${i} ${shot.slice(i * 6000, (i + 1) * 6000)}`);
+  }
 }
 async function holdNextRequest(page, pattern, matches) {
   let startedResolve;
@@ -4166,8 +4170,13 @@ test("every kind of request shows exactly what will go out on the same card in t
     await expect(card.getByRole("img")).toHaveCount(name === "post" ? 3 : 0);
     if (name === "post") await expect.poll(() => card.getByRole("img").evaluateAll(images => images.every(image => image.complete && image.getBoundingClientRect().width >= 120))).toBe(true);
     await expect(card.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
+    // A time is the café's own, wherever the owner reads it, and the card has the colour of who asks in every place.
+    if (name === "post") await expect(card).toContainText(/Answer by .* P[SD]T/);
+    const color = await card.locator('button[data-kind="allow-once"]').evaluate(button => getComputedStyle(button).backgroundColor);
+    expect(color).toBe(colors[name] ??= color);
     await noHorizontalScroll(page);
   };
+  const colors = {};
   const picture = async (card, name) => {
     await card.evaluate(element => element.scrollIntoView({ block: "center" }));
     await capture(page, "approval-" + name, testInfo);

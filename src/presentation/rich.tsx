@@ -458,7 +458,7 @@ const noPlaces: ActionPlace[] = [];
  * an action the app has no words for shows all of its details too, and only what is on the card can be approved. */
 export function ActionCard({ toolName, args, result, approval, respondToApproval, controls }: ActionProps) {
   const own = actionTools.includes(toolName), body = JSON.stringify(args ?? {}), id = approval?.id ?? toolName;
-  const asker = useAsker(), nav = useNav(), { employees, request } = useWorkspace();
+  const asker = useAsker(), nav = useNav(), { employees, request, business } = useWorkspace();
   const read = useMemo(() => own ? readAction(toolName, JSON.parse(body)) : nativeAction(toolName, JSON.parse(body)), [own, toolName, body]);
   const { known } = read, words = actionWords(read), waiting = isWaiting(approval);
   const view = useMemo(() => actionView(read, value => employees.find(employee => employee.id === value)?.name), [read, employees]);
@@ -512,7 +512,7 @@ export function ActionCard({ toolName, args, result, approval, respondToApproval
     {incomplete ? <p role="status">{incomplete}</p> : waiting && known && <>
       {places.filter(place => place.state).map(place => <p key={place.service} role="status">{serviceNames([place.service])}: {place.state === "done" ? "already " + words.done + ". A yes only does the rest." : "not confirmed. Check it there before asking for another one."}</p>)}
       {blocked.map(place => <p key={place.service} role="status">{place.problem}{" "}{services[place.service].connection && <button type="button" className="chip-btn" onClick={() => nav.go({ name: "connections" })}>Open Connections</button>}</p>)}
-      {problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {moment(known.expiresAt)}</p>}
+      {problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {moment(known.expiresAt, business?.timezone)}</p>}
       {failed && <button type="button" className="btn" onClick={reload}>Try again</button>}
       {words.confirm && !problem && !blocked.length && !!open.length && <label className="mail-authorization">
         <input type="checkbox" checked={confirmed === checked} onChange={event => confirm(event.target.checked ? checked : undefined)}/>{words.confirm}</label>}
@@ -535,7 +535,8 @@ function ActionContent({ view, original, reply, from, onShown }: { view: ActionV
   </>;
 }
 const shownAnyway = () => {};
-const moment = (value?: string) => new Date(value!).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+/** A time as it is at the café, like the routines, wherever the owner reads it. */
+const moment = (value?: string, timeZone?: string | null) => new Date(value!).toLocaleString(undefined, { ...(timeZone ? { timeZone } : {}), month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 
 /** Where a waiting request goes: the account behind each place, the words a reply answers, and what stands in the way. */
 function useActionPlaces(active: boolean, id: string, tool: string, body: string) {
