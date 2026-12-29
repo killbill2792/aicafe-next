@@ -64,6 +64,8 @@ type ConversationInput = {
 /** Optional provider-native limits; unset fields retain OpenAI defaults. */
 export type NativeSessionOptions = {
   promptCacheTtl?: "30m" | "12h";
+  /** Functions the configured ones took the place of. A session loses them when it next gets its functions; a call it already made is still answered. */
+  replacedFunctions?: readonly string[];
   sessionFunctions?: (metadata: Record<string, string>) => Extract<PersistedAgentToolParam, { type: "function" }>[];
 };
 
@@ -297,7 +299,7 @@ export class ManagedAgents {
   // Only the configured frontend function contract is owned by this app.
   // Native/provider tools, MCP origins, credentials and approvals are preserved.
   private withFunctionTools(tools: AgentToolParam[], functions = this.functionTools): AgentToolParam[] {
-    const configured = new Set(functions.map(tool => tool.name));
+    const configured = new Set([...functions.map(tool => tool.name), ...this.sessionOptions.replacedFunctions ?? []]);
     return this.withNativeDiscovery([...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...functions]);
   }
 

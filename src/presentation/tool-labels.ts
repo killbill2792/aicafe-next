@@ -24,9 +24,8 @@ const labels: Record<string, string> = {
   present: "Preparing something to show you",
   prompt_user: "Asking you a question",
   manage_routine: "Managing a scheduled follow-up",
-  request_routine: "Asking you to add a routine",
-  request_instagram: "Instagram approval",
-  send_email: "Asking you to send an email",
+  request_action: "Asking for your yes",
+  owner_photos: "Getting your photos ready",
   create_image: "Creating a picture",
   required_action: "Needs a step we can't show here",
   approval: "Waiting for your approval",
@@ -34,7 +33,7 @@ const labels: Record<string, string> = {
 
 // A service that did not connect is recorded as "<server>/initialize". Name the service, so the owner knows which one.
 const services: Record<string, string> = { google_gmail: "Gmail", google_drive: "Google Drive", google_calendar: "Google Calendar",
-  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram", square: "Square",
+  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram", composio_facebook: "Facebook", square: "Square",
   toast: "Toast", computer: "Café computer", web: "Web search" };
 
 /** Where an answer comes from, in one line: the services its employee really read for it, never a link. */

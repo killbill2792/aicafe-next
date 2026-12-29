@@ -367,3 +367,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** For each state of a connection, name both ways: how to get it working and how to end it.
 
 **The repair.** Whatever is not already disconnected can be disconnected. A connection that has to be disconnected before it can be connected says so, and the button to connect again then appears in the same place.
+
+### 2026-12-29 · One path for what the owner approves, instead of one for each service
+
+**What went wrong.** An email, an Instagram post and a routine each had their own form, their own card and their own long function after the owner's yes. Anything else got a card with a name on it and none of what it would do. The owner asked why it was being fixed again for a few cases.
+
+**Why.** Each service was added by copying the one before it. The card was written for the fields that one form had, so a new detail or a new service was not on it until somebody drew it, and nothing noticed when a card left something out.
+
+**The rule.** The owner approves what they see, so the card is drawn from the saved request itself, and the same saved request is what is carried out. A new service brings its connection and its entry in the list. If it seems to need a card, a form, a receipt or a function of its own, the shared one is missing something, and that is what to change.
+
+**The repair.** One request, one card and one function after the yes, in `src/application/owner-actions.ts`, `ActionCard` and `decideAction`. The three copies are deleted. Facebook was the first service added this way. The tests go through every detail of every action and look for it on the card, and through actions the app has never heard of.

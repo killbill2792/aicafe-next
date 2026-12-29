@@ -19,7 +19,7 @@ import { Icon } from "./icons";
 import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { sourceLine, toolLabel } from "./tool-labels";
-import { OwnerApproval } from "./rich";
+import { ActionPart } from "./rich";
 import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
 import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
@@ -137,7 +137,7 @@ function MessageArtifacts() {
 // are the employee's working material, and the employee reports the result in its reply.
 // What waits on the owner is not a step: it is a card of its own in the conversation.
 const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartComponent = props => props.approval!=null
-  ? <OwnerApproval {...props}/>
+  ? <ActionPart {...props}/>
   : props.messages!==undefined
   ? <TaskCard part={{...props, argsText:"", result:undefined}}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} argsText="" result={undefined}/>;

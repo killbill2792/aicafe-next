@@ -129,7 +129,7 @@ export type KnowledgeEvidence = {
   check?: DecisionCheck;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
   mail?:{asOf:string;replies:number};
-  delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;unverifiedAnswers?:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
+  delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;unverifiedAnswers?:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:string; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
   choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string;
     /** What the owner added when they decided. */
     note?: string };
@@ -388,7 +388,7 @@ const sharedWords = (documents: string, words: number, names: number) => `asked 
       )`;
 const sharedScore = "coalesce((select sum(worth) from rarity where word=any(shared_words)),0)::real";
 
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication" | "action"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -2018,9 +2018,10 @@ export class WorkforceStore {
     }));
   }
 
-  async hasCafeImage(businessId: string, id: string, connection: WorkforceConnection) {
+  /** The kind of picture this is, when the café has it. */
+  async cafeImageType(businessId: string, id: string, connection: WorkforceConnection) {
     await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
-    return !!(await connection.query("select from aicafe_workforce.cafe_images where business_id=$1 and id=$2", [businessId, id])).rowCount;
+    return (await connection.query<{ content_type: string }>("select content_type from aicafe_workforce.cafe_images where business_id=$1 and id=$2", [businessId, id])).rows[0]?.content_type;
   }
 
   async cafeImage(businessId: string, id: string) {

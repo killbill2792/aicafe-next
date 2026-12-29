@@ -11,6 +11,7 @@ import { authorized, conversationInputParts, failure, json, noCache } from "./ht
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { answerSource } from "./learning";
 import { sharedImageId } from "../integration/vercel-desktop";
+import { actionOutcome, isActionId } from "./owner-actions";
 import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, ownerRequestApproval, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
@@ -27,7 +28,10 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]),
+const approvalInput = z.object({
+  /** What the card had on screen (ActionAnswer). */
+  linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), bindings:z.record(z.string(),z.string()).optional(), confirmed:z.boolean().optional(),
+  requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]),
   /** The owner's own words with a decision, or in place of one. */
   note: z.string().trim().min(1).max(4000).optional() });
 const computerApprovalInput = z.object({
@@ -1183,18 +1187,15 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
-      const decide = decoded.data.requestId.startsWith("routine:") ? workforce.decideRoutineRequest.bind(workforce)
-        : decoded.data.requestId.startsWith("publication:") ? workforce.decidePublication.bind(workforce)
-        : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
-      if (decide) {
+      if (isActionId(decoded.data.requestId)) {
         // What came of it, so the card says Sent only once it was.
-        const { requestId, decision, note } = decoded.data;
-        const { status, reason } = await decide(owner, employee.id, session.id, requestId, decision,
-          () => waitingRequests(workforce, session, request.signal), decoded.data.sendBinding, decoded.data.linkedPlan, note)
+        const { requestId, decision, ...answer } = decoded.data;
+        const { status, reason } = await workforce.decideAction(owner, employee.id, session.id, requestId, decision,
+          () => waitingRequests(workforce, session, request.signal), answer)
           .catch(async (error: unknown) => {
             const saved = noLongerWaiting(error) && await alreadyAnswered(workforce, session.id,
               call => ownerRequestApproval(call)?.id === requestId,
-              ({ status, ownerNote }) => ownerNote === note && (status === "rejected" || ["declined", "discarded"].includes(String(status)) === (decision !== "approve")),
+              ({ status, ownerNote }) => ownerNote === answer.note && (actionOutcome(status) === "done" ? decision === "approve" : actionOutcome(status) !== "declined" || decision !== "approve"),
               request.signal);
             if (!saved) throw error;
             return saved as { status: string; reason?: string };

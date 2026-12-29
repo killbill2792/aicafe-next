@@ -2,7 +2,6 @@ import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "
 import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
-import {publication} from "./publication";
 import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { routine } from "./routines";
@@ -141,10 +140,8 @@ export async function workforceRequest(request: Request, path: string[]) {
     const [id, operation, child, ...rest] = path;
     if(id==="publication-metrics" && !operation && request.method==="POST")
       return json(await workforce.publicationMetrics(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
-    if(id==="publication-preview" && !operation && request.method==="POST") {
-      const {account,original,binding}=await workforce.publicationPreview(owner,await input(request,publication));
-      return json({account,original,binding});
-    }
+    if(id==="action-preview" && !operation && request.method==="POST")
+      return json(await workforce.actionPreview(owner,await input(request,z.object({id:z.string().min(1).max(512),session:z.string().min(1).max(256),tool:z.string().min(1).max(64),arguments:z.record(z.string(),z.unknown())}).strict())));
     if (!id) {
       const activity = request.method === "GET" ? await workforce.workspaceActivity(owner) : undefined;
       if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({
@@ -271,8 +268,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             for (const row of emails.get(key) ?? []) {
               const delivery = row.evidence!.delivery!;
               const receipt = delivery.state === "sent" && row.author_id === owner.userId
-                ? await workforce.store.workRequest(connection,{kind:delivery.channel==="Instagram"?"publication":"email",businessId:owner.businessId,
-                    requesterId:owner.userId,id:delivery.request}) : undefined;
+                ? await workforce.actionReceipt(owner,delivery.request,connection) : undefined;
               deliveries.push({revision:row.revision,post:!!delivery.post && !!receipt?.native_id,
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }

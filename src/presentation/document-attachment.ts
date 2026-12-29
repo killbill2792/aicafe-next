@@ -1,4 +1,4 @@
-import { SimpleTextAttachmentAdapter, type PendingAttachment, type CompleteAttachment } from "@assistant-ui/react";
+import { SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, type PendingAttachment, type CompleteAttachment } from "@assistant-ui/react";
 
 /** A distinct safe name per attachment, including repeat names, in the café computer's uploads folder. */
 const savedName = (id: string, name: string) =>
@@ -23,6 +23,30 @@ export class WorkspaceDocumentAttachmentAdapter extends SimpleTextAttachmentAdap
       type: "text", text: `<attachment name="${escapeName(attachment.name)}">\nOriginal file on the café computer: ${workspaceDocumentPath(attachment.id, attachment.name)}\n</attachment>`,
     }] };
   }
+}
+
+/** A photo as every service it can be posted on takes it: a JPEG, no larger than it is ever shown. One that already is stays
+ * exactly as it was taken. */
+export class PhotoAttachmentAdapter extends SimpleImageAttachmentAdapter {
+  override async send(attachment: PendingAttachment): Promise<CompleteAttachment> {
+    // A picture this browser cannot draw goes as it is, as before.
+    const file = attachment.file && await postable(attachment.file).catch(() => undefined);
+    return super.send(file ? { ...attachment, file } : attachment);
+  }
+}
+const longestSide = 2048, lightEnough = 1_500_000;
+async function postable(file: File) {
+  if (file.type === "image/jpeg" && file.size <= lightEnough) return file;
+  const picture = await createImageBitmap(file), scale = Math.min(1, longestSide / Math.max(picture.width, picture.height));
+  const canvas = document.createElement("canvas"), context = canvas.getContext("2d");
+  canvas.width = Math.round(picture.width * scale); canvas.height = Math.round(picture.height * scale);
+  if (!context) return undefined;
+  context.fillStyle = "#fff"; // what is see-through in a PNG
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  picture.close();
+  const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, "image/jpeg", .9));
+  return blob ? new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : undefined;
 }
 
 /** Original bytes under the saved name; the server writes them to the same uploads path. */
