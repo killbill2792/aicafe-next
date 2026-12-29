@@ -346,7 +346,7 @@ The same plan was set aside while it ran. One question, "has what this rested on
 
 **The rule.** Tell two things apart by which one they are, never by a state that both of them reach. Before a retry that can act, look everywhere the first try could be by now, also in the day before.
 
-**The repair.** Only what was made after the job being replaced counts as its replacement, whatever its state, in every day's work since that job's. The other places that look for work whose answer was lost were read: none of them passes over work by its state.
+**The repair.** Only what was made after the job being replaced counts as its replacement, whatever its state, in every day's work since that job's. The test for it showed one more gap: when setting a job again failed after a day's last finished work, the next day no longer looked at that job, and it was lost. It now looks one finished day further. The other places that look for work whose answer was lost were read: none of them passes over work by its state.
 
 ### 2026-12-29 · Being allowed is checked where the change is written
 

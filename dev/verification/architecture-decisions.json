@@ -38076,7 +38076,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "5e0956a02ee68c05e8fd36b7a593efa515218449d6b914806a552a80a5e7e1c8",
+          "after": "d89e8943c4f029d5a50e521f3f62875e0fd886c896c7424104e250dfabb3c625",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38164,7 +38164,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
-          "after": "9127b5f48b906a20545b1728e48bb2a1262ef956a49cfdb28f9c80a94dccbf8e",
+          "after": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
           "locations": [
             "src/application/workforce.ts"
           ]

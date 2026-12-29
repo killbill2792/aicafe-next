@@ -1879,7 +1879,7 @@ export class Workforce {
       let day: string | undefined = sessionId;
       for (let days = 0; day && days <= lateFollowUpSeconds / 86_400; days++) {
         for await (const candidate of this.agents.routines(day)) {
-          if (candidate.target.type === "existing_session" && candidate.target.session_id === day && !(replacing && candidate.created_at <= replaces!.created_at)
+          if (candidate.target.type === "existing_session" && candidate.target.session_id === day && !(replacing && (candidate.id === replaces!.id || candidate.created_at <= replaces!.created_at))
               && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
         }
         if (!replacing || day === replacedIn) return;
@@ -5014,7 +5014,8 @@ export class Workforce {
   }
 
   /** The employee's own one-time jobs that never ran because the model service refused them. One that has run stays with the
-   * day's work it was sent to, so this looks there, in the day before, and further back while no day finished any work. */
+   * day's work it was sent to, so this looks there and in the days before, up to the second that finished any work: in the first, setting it again can
+   * itself have failed after that day's last work. */
   private async refusedFollowUps(owner:Owner, employeeId:string) {
     // The app's own receipts say whether the employee has any beside its daily routine. Without one there is nothing to ask OpenAI.
     const {employee,own}=await this.withEmployeeRead(owner,employeeId,async(current,connection)=>({employee:current,
@@ -5022,7 +5023,7 @@ export class Workforce {
         request_id!==starterId(owner,standingKey+current.work_session_id))}));
     const refused:{request:WorkRequest;refused:{at:number;routine:Automation;instructions:string}}[]=[], active:Automation[]=[];
     if(!own || !ready(employee) || !employee.autonomous || employee.authorized_by!==owner.userId)return refused;
-    let sessionId=employee.work_session_id ?? undefined;
+    let sessionId=employee.work_session_id ?? undefined, worked=0;
     for(let day=0;sessionId && day<=lateFollowUpSeconds/86_400;day++){
       const session=await this.sessionIfPresent(sessionId);
       if(!session)break;
@@ -5042,7 +5043,7 @@ export class Workforce {
           finished=turn.status==="completed";
           break;
         }
-        if(finished)break;
+        if(finished && ++worked===2)break;
       }
       sessionId=session.metadata.aicafe_predecessor;
     }
