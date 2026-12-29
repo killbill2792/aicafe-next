@@ -76,10 +76,12 @@
     "src/business/business-records.ts",
     "src/application/conversation-contract.ts",
     "src/application/workspace-contract.ts",
+    "src/application/owner-actions.ts",
     "src/presentation/workspace.tsx",
     "src/application/generative-ui.ts",
     "src/integration/google-workspace.ts",
     "src/integration/composio.ts",
+    "src/integration/composio-instagram.ts",
     "src/integration/social.ts",
     "src/integration/square-mcp.ts",
     "src/integration/square-sandbox-bridge.ts",
@@ -227,6 +229,46 @@
       "identity": "Existing owner auth and authorization version, Composio private account ownership, native verifier and existing receipt",
       "errors": "Fixed provider diagnostic stage; never expose raw payload, keys or tokens",
       "replacementImpact": "Provider OAuth and tokens remain with Composio; existing owner surface and receipt lifecycle remain authoritative."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/social.ts",
+      "reason": "One entry for each social service: its Composio toolkit and the reads employees may use.",
+      "inputs": "The service's name from the list of services.",
+      "outputs": "The service's toolkit: its account, comment, reply and publish steps.",
+      "identity": "None; static definitions. Each call runs in the owner's own Composio session.",
+      "errors": "Fixed provider diagnostic stages; never raw payloads.",
+      "replacementImpact": "A new social service adds its toolkit here and its entry in the application's list."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/composio-instagram.ts",
+      "reason": "Read the visible likes, comments and replies of a post the owner published, when the owner asks.",
+      "inputs": "The owner's Composio session, the account and the post's native ID.",
+      "outputs": "Counts and reply times only.",
+      "identity": "The signed-in owner and the receipt of the confirmed post.",
+      "errors": "A fixed provider diagnostic stage.",
+      "replacementImpact": "Only the owner's check of a published post depends on it."
+    },
+    {
+      "from": "integration",
+      "to": "src/application/owner-actions.ts",
+      "reason": "A toolkit exists for each social service in the application's one list, checked by its type.",
+      "inputs": "The type of the list's social services.",
+      "outputs": "No runtime value.",
+      "identity": "None; type only.",
+      "errors": "A service without a toolkit does not compile.",
+      "replacementImpact": "The list stays with the application."
+    },
+    {
+      "from": "presentation",
+      "to": "src/application/owner-actions.ts",
+      "reason": "The one card draws a saved request with the same reading, words and checks the server uses.",
+      "inputs": "The saved call of request_action, or one saved in an earlier form.",
+      "outputs": "What to show, why a yes cannot be given yet, and the shape of the owner's answer.",
+      "identity": "None in the module. The server checks the owner, the account and the content again before anything is done.",
+      "errors": "An action the module does not know is shown whole and cannot be approved.",
+      "replacementImpact": "A new action adds its entry; the card does not change."
     },
     {
       "from": "application",

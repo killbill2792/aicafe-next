@@ -39511,7 +39511,7 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "cbcc064c5cbcc889c4f26f94d38697f75d4076d33e25af1d023adfcbc1d18f6d",
-          "after": "a4f25b3d5fa569ee8552578295add6aaafa047885e1f28453efaa6c988a2db39",
+          "after": "1b675d38ca254a9e3f9440adc49ef01a0c5c8c8257f01e87daa63f359046be8e",
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -39527,7 +39527,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "c67e1365d400b50a507e1cf84bb2617254cd5fd77e74cdbf8b3f31c304386eeb",
-          "after": "a174736692b1ffefe5d7b1f369d9927531ba64e1fe2b676c5bf878fb28105133",
+          "after": "5b82473f91c18fbbec734ab195f9b169ac1f7a8f037eedee1690515dcca76fb4",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -39719,7 +39719,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
-          "after": "9690faff0e188cf68aecc6d39692d285137c9536bfd65531fff67a9e8c011170",
+          "after": "637935a1ef9735855de2ab500d809c551b9dfadfacc6c5e20649fe1138b72199",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -39919,7 +39919,7 @@
         {
           "id": "contract:application->src/integration/composio-instagram.ts",
           "before": "96451a3094f3e4ffe4279edd2dbec8b365d98a5f65e416907d85244b4d7784d8",
-          "after": null,
+          "after": "764841a4002986feb7124cc4ed7536d7b0e38c2dcf4440e0b3f292f2d3c7f835",
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -39928,6 +39928,30 @@
           "id": "contract:application->src/integration/composio.ts",
           "before": null,
           "after": "633f542a9e620ca2487eae853a562289fc47ac9f8b1db1e3b82169fd056e9217",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "contract:application->src/integration/social.ts",
+          "before": null,
+          "after": "b531a32213ddf713bbb6b75b79f140f61adb368d76e190ee562ddd0b7a0546b0",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "contract:integration->src/application/owner-actions.ts",
+          "before": null,
+          "after": "3d24167eae46e555e9b390cc6b8dd1770a3017661321dd2e0f67dc249fd8da62",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "contract:presentation->src/application/owner-actions.ts",
+          "before": null,
+          "after": "79c1f22191576911f49a6e4991126828d6751d49aeb8fdbb3b16e31cc6c85747",
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -40241,6 +40265,14 @@
           ]
         },
         {
+          "id": "public-interface:src/application/owner-actions.ts",
+          "before": null,
+          "after": "0eb70eeae64863a9f282c9414471f9203d0bdf28c0a222566bfafb1aa766c35c",
+          "locations": [
+            "src/application/owner-actions.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "84272b3be9c3129635e2a2af1c712fe64d23fa3a8ca29a6cd415394fd77393b1",
           "after": "0b5103c72b20378c9552aaf54636ff7dae40298a58b7d8bedc809f7f654020d4",
@@ -40267,7 +40299,7 @@
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
           "before": "39af7f0be8a285be5992402e9cd718b1979c3a8e03ac073e1d16eed48b3a61f2",
-          "after": null,
+          "after": "3902d88f714e05a755c15307a726fc045b40eb4962eeec73270b8b51af2d1dcc",
           "locations": [
             "src/integration/composio-instagram.ts"
           ]

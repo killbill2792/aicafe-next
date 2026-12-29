@@ -3065,6 +3065,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       expect(posts).toBe(1);
 
+      // Granting access binds only the standing session now; this conversation binds on its next owner turn (below).
+      expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);
+
       // One post with several photos to two services. Each has its own result, and only what is left is tried again.
       await workforce.startSocial(principal,"facebook","https://cafe.test");
       expect(await workforce.completeSocial(principal,"facebook","opaque-verifier")).toMatchObject({state:"connected"});
@@ -3103,8 +3106,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await shown("later",both)).toMatchObject([{service:"instagram",account:"@fixture"},{service:"facebook",problem:"Connect Facebook first."}]);
       pageExecute.mockRestore();
       execute.mockRestore();
-      // Granting access binds only the standing session now; this conversation binds on its next owner turn (below).
-      expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);
       expect(await workforce.socialConnection({businessId,userId:otherOwner},"instagram")).toMatchObject({state:"disconnected"});
 
       // A conversation started while Google is connected has the grant in its create request, with its first input,
@@ -4390,7 +4391,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
     expect(scopeUpdates).toEqual([standing]);
-    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"done",routine:{id:"native-auto-0"}});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0"});
     open = [];
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
     open = [ownerRequest("dismiss",periodic)];
