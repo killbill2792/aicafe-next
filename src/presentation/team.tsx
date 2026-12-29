@@ -7,8 +7,9 @@ import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
-import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { AreYouSure, EmployeeMark, relativeTime, useNav } from "./ui";
 import { StaffSection } from "./staff";
+import { byChore, useBrief, useWorkRows } from "./work";
 
 function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
   const mood = data.employeeMood(e);
@@ -165,7 +166,7 @@ const dayLabel = (day: string, long = false) => new Date(day + "T00:00:00Z").toL
   { timeZone: "UTC", day: "numeric", month: long ? "long" : "short", ...(long ? { weekday: "short" } : {}),
     ...(day.slice(0, 4) !== String(new Date().getFullYear()) ? { year: "numeric" } : {}) });
 
-const sections = ["responsibilities", "look", "brief", "routines", "learned", "files", "history", "team", "active", "needs", "finished"] as const;
+const sections = ["responsibilities", "look", "brief", "routines", "chores", "learned", "files", "history", "team", "active", "needs", "finished"] as const;
 type Sub = "duty" | "card" | (typeof sections)[number];
 
 export function Profile({ id, section }: { id: string; section?: string }) {
@@ -218,6 +219,8 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       .catch(() => { if (!controller.signal.aborted) setLog(null); });
     return () => controller.abort();
   }, [request, hasDuties, changed, logRead]);
+  const { brief, refresh: rereadBrief } = useBrief(!!employee);
+  const chores = useWorkRows(brief?.chores).filter((r) => r.chore && r.employeeId === id).sort(byChore);
   const [libraryRead, setLibraryRead] = useState(0);
   const [askingAbout, setAskingAbout] = useState(false);
   useEffect(() => {
@@ -259,7 +262,9 @@ export function Profile({ id, section }: { id: string; section?: string }) {
   const loadingFiles = data.loadingFiles(id);
   const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c));
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
-  const { certainty, routines } = data.routinesOf(id);
+  const { certainty, routines: scheduled } = data.routinesOf(id);
+  // What happens once is a chore. A routine comes back.
+  const routines = scheduled.filter((r) => r.type !== "once");
   const routineCertainty = employee.autonomous && checking ? "refreshing" : certainty;
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
@@ -340,7 +345,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     : unread ? null : <p className="foot">{empty}</p>;
   const timeZone = data.business?.timezone ?? "UTC";
   const dutyDays = shown && log ? responsibilityDays(log, shown.id, timeZone) : [];
-  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
+  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", chores: "Chores", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
 
   const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === (employee.objectives ?? "");
   if (sub) return (
@@ -392,12 +397,17 @@ export function Profile({ id, section }: { id: string; section?: string }) {
           </button></div>
         </form>
       )}
-      {sub === "routines" && routineCertainty === "refreshing" && <p className="foot" role="status">Checking for the latest schedule.</p>}
-      {sub === "routines" && routineCertainty === "stale" && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
-      {sub === "routines" && employee.autonomous && routineCertainty === "unavailable" && <p className="foot" role="alert">{employee.name}&apos;s routines couldn&apos;t be loaded, so they aren&apos;t shown here. Any that exist keep running. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {(sub === "routines" || sub === "chores") && routineCertainty === "refreshing" && <p className="foot" role="status">Checking for the latest schedule.</p>}
+      {(sub === "routines" || sub === "chores") && routineCertainty === "stale" && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {(sub === "routines" || sub === "chores") && employee.autonomous && routineCertainty === "unavailable" && <p className="foot" role="alert">{employee.name}&apos;s routines couldn&apos;t be loaded, so they aren&apos;t shown here. Any that exist keep running. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
       {sub === "routines" && !(employee.autonomous && routineCertainty === "unavailable") && (routines.length || (employee.autonomous && routineCertainty !== "confirmed")
         ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{r.status === "completed" ? "Schedule completed · review delivery" : describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
+      {sub === "chores" && <p className="foot">What {employee.name} has planned to do once or noted for themselves. Nothing here waits for your yes.</p>}
+      {sub === "chores" && brief === null && <p className="foot" role="status">What {employee.name} noted to do couldn&apos;t be loaded just now. <button className="link" onClick={rereadBrief}>Retry</button></p>}
+      {sub === "chores" && (chores.length
+        ? <ul className="row-list">{chores.map((r) => <li key={r.key}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { if (r.chore?.from === "schedule") nav.go({ name: "work" }); r.open(); }}><StatusIcon s={r.s} /><span className="tt"><b>{r.title}</b><small>{r.why}</small></span><span /></button></li>)}</ul>
+        : brief && (!employee.autonomous || routineCertainty === "confirmed") ? <p className="foot">{employee.name} has nothing planned right now.</p> : null)}
       {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
       {sub === "learned" && !lessonsFailed && missed.map((m) => (
         <p className="foot" role="status" key={m.sessionId}>Not everything {employee.name} learned from work on {new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} could be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
@@ -405,7 +415,8 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.scope ? (l.scope === "cafe" ? " · shared café" : " · private employee") : ""}{l.author === "owner" ? " · your correction" : ""}</small></span>
-              <button className="btn sm ghost" disabled={busy} onClick={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(id, `${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}>Forget</button></div>
+              <AreYouSure question={`Make ${employee.name} forget this?`} action="Forget" onYes={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(id, `${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}
+                button={<button className="btn sm ghost" disabled={busy}>Forget</button>}>“{l.lesson}” {l.scope === "cafe" ? "is removed for the whole team" : `is no longer used by ${employee.name}`}.</AreYouSure></div>
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
@@ -450,6 +461,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
           ? <Row ic="doc" label="Responsibilities" value={library === undefined ? "…" : `${onCount} on`} onClick={() => open("responsibilities")} />
           : <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => open("brief")} />}
         <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "refreshing" && !routines.length ? "…" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => open("routines")} />
+        <Row ic="check" label="Chores" value={chores.filter((r) => !r.chore?.over).length || (brief === undefined || (employee.autonomous && routineCertainty === "refreshing") ? "…" : brief === null || (employee.autonomous && failed(routineCertainty)) ? "Unavailable" : "None")} onClick={() => open("chores")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works independently on delegated responsibilities. New recurring commitments are proposed for your decision.` : `${employee.name} works when given an assignment.`}</p>
       <div className="cap">Knowledge</div>
@@ -461,7 +473,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       <div className="cap">Works with</div>
       <div className="group">
         <Row ic="users" label="Colleagues" value={colleagues.length ? <span className="mini-stack">{colleagues.slice(0, 4).map((c) => <EmployeeMark key={c.id} employee={c} size={22} />)}</span> : "None"} onClick={() => open("team")} />
-        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Business records<Icon n="right" sm /></span></button>
+        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Connections<Icon n="right" sm /></span></button>
       </div>
       <div className="group" style={{ marginTop: 24 }}>
         {employee.state === "paused"

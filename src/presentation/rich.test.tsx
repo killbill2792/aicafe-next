@@ -15,8 +15,10 @@ const shown = (card: React.ReactNode) => renderToStaticMarkup(<Conversation>
     <WorkspaceProvider account={{fetch:vi.fn()} as unknown as Account}>{card}</WorkspaceProvider>
   </NavContext.Provider></Conversation>);
 
-it("renders every component employees are given, and nothing else", () => {
-  expect(Object.keys(ownerComponentLibrary).sort()).toEqual(Object.keys(employeeComponentSchemas).sort());
+it("renders every component employees are given, and the source card only for an answer saved with one", () => {
+  expect(Object.keys(ownerComponentLibrary).sort()).toEqual([...Object.keys(employeeComponentSchemas), "Citation"].sort());
+  const html = renderToStaticMarkup(<div data-aui="root">{renderGenerativeUI({ _type: "Citation", title: "Orders guide", url: "https://example.com/orders" }, ownerComponentLibrary, { status: "done" })}</div>);
+  expect(html).toContain("Orders guide");
 });
 
 it("draws a composed tree with Assistant UI's vocabulary", () => {
@@ -88,6 +90,16 @@ it("holds a plan's answer controls until the saved plan is on screen, and not on
   // A question without a plan, and one already answered, read no plan.
   expect(render(plan, true)).toContain("Approved");
   for (const html of [render(ask()), render(plan, true)]) expect(html).not.toContain("Loading the saved plan…");
+});
+
+it("lists on a question every colleague who needs the same thing, with what each asked and why, and none of their choices", () => {
+  const ask = (prompt: string, why: string, ...labels: string[]) => ({ title: "Till access", details: [{ label: "Why", value: why }], questions: [{ id: "q", prompt, options: labels.map(label => ({ id: label, label })) }] });
+  const own = ask("Can you reconnect the till?", "The sandwich readout is blocked", "It is an outage"), other = ask("Can you connect the till for the stock check?", "Nobody can see what ran out", "Leave it disconnected");
+  const render = (also?: { name: string; args: object }[]) => shown(<QuestionCard args={own} id="prompt:c" respond={vi.fn()} also={also} />);
+  const html = render([{ name: "Mia", args: other }]);
+  for (const said of ["Can you reconnect the till?", "The sandwich readout is blocked", "Mia asked too", "Can you connect the till for the stock check?", "Why: Nobody can see what ran out"]) expect(html).toContain(said);
+  expect(html).not.toContain("Leave it disconnected");
+  expect(render()).not.toContain("asked too");
 });
 
 it("shows a routine request as one compact card: its name, its schedule in words, yes, no, or a change", () => {

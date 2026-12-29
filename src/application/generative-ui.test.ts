@@ -138,3 +138,22 @@ it("sends back a card that is well written but shows the owner a blank, and only
     expect(JSON.stringify(told)).toContain(says);
   }
 });
+
+it("no longer offers the source card, and still opens and changes an answer saved with one", async () => {
+  const { defaultGenerativeUILibrary: library } = await import("@assistant-ui/generative-ui/react");
+  const source = { type: "Citation", props: { title: "Orders guide", url: "https://example.com/orders" } };
+  const spec = { root: "root", elements: { root: { type: "Card", props: {}, children: ["sales", "source"] }, sales: { type: "Fact", props: { label: "Sales", value: "$90" } }, source } };
+  expect(await createPresentationTools().read_me.execute({ modules: ["spec"] })).not.toContain("Citation");
+  const refused = await createPresentationTools().render_spec.execute({ title: "sales", spec } as never);
+  expect(refused).toMatchObject({ ok: false, version: 1 });
+  expect(JSON.stringify(refused)).toContain("Citation");
+  // Saved when the library's whole vocabulary was offered.
+  const { catalog } = toSpecCatalog(library), saved = await createSpecTools(catalog).render_spec.execute({ title: "sales", spec } as never);
+  expect(saved).toMatchObject({ ok: true, version: 1 });
+  async function* history() { yield { type: "mcp_call", server_label: "aicafe", name: "render_spec", status: "completed", error: null, arguments: JSON.stringify({ title: "sales", spec }),
+    output: { _meta: null, content: [{ type: "text", text: JSON.stringify(saved) }], structuredContent: null } } as unknown as AgentSessionItem; }
+  const restored = await restorePresentationTools(history());
+  // The next change leaves the card out, and is the next version of the same answer.
+  const patches = [{ op: "remove", path: "/elements/source" }, { op: "replace", path: "/elements/root/children", value: ["sales"] }].map(patch => JSON.stringify(patch)).join("\n");
+  expect(await restored.render_spec.execute({ title: "sales", patches } as never)).toMatchObject({ ok: true, version: 2 });
+});

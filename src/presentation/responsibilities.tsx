@@ -3,12 +3,20 @@
 import { useRef, useState, type RefObject } from "react";
 import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import { dollars } from "./cafe-opening";
 import { CardPicture } from "./card-pictures";
 import { Icon } from "./icons";
 
 /** What a card waits for, in the owner's words. */
 export const startLabel = (card: Pick<LibraryCardView, "start">) =>
   card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "One sign-in" : "Needs info";
+
+/** What each card of the library is worth, shown as a discount to nothing. Display only: nothing is charged for a card. */
+const cardPriceCents = 500;
+export function CardPrice() {
+  return <span className="duty-price"><s aria-hidden="true">{dollars(cardPriceCents)}</s><span className="tag ok" aria-hidden="true">Free</span>
+    <span className="sr-only">Price {dollars(cardPriceCents)}, free now</span></span>;
+}
 
 const outcomeLabels: Record<LibraryCardView["outcome"], string> = {
   guests: "More guests", money: "Save money", time: "Save time", rules: "Stay on the right side of the rules",
@@ -74,6 +82,7 @@ function CardTile({ card, name, latest, onOpen, onSwitch }: {
       <button className="duty-open" onClick={onOpen}>
         <CardPicture id={card.id} />
         <b>{card.title}</b>
+        {"start" in card && <CardPrice />}
         <small>{last ? `Latest: ${last.results[0]?.lesson}` : line}</small>
       </button>
       <div className="duty-foot">
@@ -172,6 +181,7 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
       <div className="g-row static"><span className="tt"><b>{card.active ? "On" : "Off"}</b>
         <small>{card.active ? `${name} does this while it's on.` : "Switch it on when you want it."}</small></span>
         <button ref={toggle} className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`} disabled={busy} onClick={() => setConfirming(!card.active)} /></div>
+      {library && <div className="g-row static"><span className="tt"><b>Price</b></span><CardPrice /></div>}
     </div>
     {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} returnTo={toggle} onNo={() => setConfirming(null)}
       onYes={() => { setBusy(true); void onSwitch(card, confirming).finally(() => { setBusy(false); setConfirming(null); }); }} />}

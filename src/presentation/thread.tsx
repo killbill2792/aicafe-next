@@ -18,7 +18,7 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { Icon } from "./icons";
 import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
-import { toolLabel } from "./tool-labels";
+import { sourceLine, toolLabel } from "./tool-labels";
 import { OwnerApproval } from "./rich";
 import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
 import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
@@ -141,7 +141,11 @@ const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartCompo
   : props.messages!==undefined
   ? <TaskCard part={{...props, argsText:"", result:undefined}}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} argsText="" result={undefined}/>;
-function MessageFooter(){return <><MessageBrowserApprovals/><MessageArtifacts/></>}
+function MessageSources() {
+  const line = useAuiState(s => sourceLine(s.message.metadata.custom.sources as string[] | undefined ?? []));
+  return line ? <p className="answer-source">{line}</p> : null;
+}
+function MessageFooter(){return <><MessageSources/><MessageBrowserApprovals/><MessageArtifacts/></>}
 // Progress and reasoning stay in the native history. Tool groups, owner
 // actions, colleague cards and final messages have separate native slots.
 const conversationComponents = { ReasoningGroup: () => null, TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };

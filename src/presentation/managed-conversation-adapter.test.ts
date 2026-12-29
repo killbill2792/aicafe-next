@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { colleagueReads } from "../application/conversation-contract";
+import { colleagueReads, planPrefix, planReply } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import { keepSending, postNativeToolResult } from "./managed-conversation-adapter";
 import {
@@ -267,6 +267,23 @@ it("round-trips composer quotes, images and text files through native input", ()
     attachments: [{ type: "image", content: [{ image: "data:image/png;base64,AA" }] }, { type: "document", name: "stock & counts.csv" }],
     metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday." } } },
   });
+});
+
+it("shows the owner their own words about a plan, not what the app wrote around them for the employee", () => {
+  const plan = "Sundays are slow.\nOffer half-price samosas on Sunday.", decision = { id: "p1", revision: 2 };
+  const shown = (text: string) => {
+    const [message] = toAssistantMessages({ ...initial, kind: "work", items: [{ id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text }] }] });
+    return [(message.content as { type: string; text: string }[]).map(({ type, text: words }) => ({ type, text: words })), message.metadata?.custom?.quote];
+  };
+  // The shapes saved conversations already hold.
+  expect(shown(planReply + plan + "\n" + JSON.stringify({ decision, ownerWords: "try Tuesday\nnot \"Sunday\"" })))
+    .toEqual([[{ type: "text", text: "try Tuesday\nnot \"Sunday\"" }], { text: plan, messageId: "" }]);
+  const approved = (more: object) => planPrefix + plan + "\n" + JSON.stringify({ decision, measure: { metric: "samosas" }, ...more, appDoes: [] });
+  expect(shown(approved({ ownerNote: "Small ones only" }))).toEqual([[{ type: "text", text: "Small ones only" }], { text: plan, messageId: "" }]);
+  expect(shown(approved({}))).toEqual([[{ type: "text", text: "Approved" }], { text: plan, messageId: "" }]);
+  // Anything else stays as it was written, whatever it starts with.
+  for (const text of ["try Tuesday", planReply + "Can it be smaller?", planPrefix + plan, planReply + plan + "\n{}", 'Why does it say {"decision":1}?'])
+    expect(shown(text)).toEqual([[{ type: "text", text }], undefined]);
 });
 
 it("reads standard SSE frames across chunk boundaries", async () => {
@@ -632,6 +649,25 @@ it("restores native Interactables history from a saved Managed Sessions input wi
  ]);
  // A single ordinary owner message is never treated as a metadata block.
  expect(toAssistantMessages({...initial,items:[{...user,content:[content[1]]}]} )[0]).toMatchObject({content:[{type:"text",text:content[1].type==="input_text"?content[1].text:""}]});
+});
+
+it("names under an answer what its own turn read, and nothing under one that read nothing", () => {
+  const say = (turn_id: string, role: "user" | "assistant", text: string): ConversationItem => ({ id: turn_id + role, type: "message", turn_id, role, status: "completed",
+    phase: role === "user" ? null : "final_answer", content: [role === "user" ? { type: "input_text", text } : { type: "output_text", text }] });
+  const read = (turn_id: string, id: string, source?: string): ConversationItem => ({ id, type: "mcp_call", turn_id, server_label: "aicafe", name: "a_read", status: "completed", failed: !source, ...(source ? { source } : {}) });
+  const sources = (history: Partial<ConversationHistory>) => toAssistantMessages({ ...initial, ...history }).filter(message => message.role === "assistant").map(message => message.metadata.custom.sources);
+  const items = [say("t1", "user", "How did we do?"), read("t1", "r1", "toast"), read("t1", "r2", "toast"), read("t1", "r3", "google_gmail"), read("t1", "r4"), say("t1", "assistant", "Well."),
+    say("t2", "user", "Why?"), say("t2", "assistant", "It was sunny.")];
+  expect(sources({ items })).toEqual([["toast", "google_gmail"], undefined]);
+  // Not while it is still being written, when it was stopped, or under a step that answers nothing.
+  expect(sources({ items: items.slice(0, 6), status: "in_progress", activeTurnId: "t1", latestTurn: { id: "t1", status: "in_progress" } })).toEqual([undefined]);
+  expect(sources({ items: items.slice(0, 6), latestTurn: { id: "t1", status: "cancelled" } })).toEqual([undefined]);
+  expect(sources({ items: items.slice(0, 5) })).toEqual([undefined]);
+  // A card or a question answers too, and what a helper read belongs to the turn that asked it.
+  const card: ConversationItem = { id: "card", type: "mcp_call", turn_id: "t1", server_label: "aicafe", name: "render_spec", status: "completed", arguments: { title: "Sales", spec: {} }, output: { ok: true } };
+  expect(sources({ items: [...items.slice(0, 2), card] })).toEqual([["toast"]]);
+  const task: ConversationItem = { id: "delegate", type: "send_subagent_input_call", turn_id: "t1", status: "completed", sender_agent_id: "parent", recipient_agent_id: "helper" };
+  expect(sources({ items: [items[0], task, read("child", "r5", "square"), items[5]], subagentTurns: { child: "helper" } })).toEqual([["square"]]);
 });
 
 it("native MCP Apps metadata originates in the trusted catalog and is bound to the saved call",()=>{

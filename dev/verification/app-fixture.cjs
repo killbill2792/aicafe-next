@@ -139,7 +139,7 @@ async function startSupabase(db) {
       const account = url.searchParams.get("grant_type") === "password" ? accounts.get(input.email)
         : [...accounts.values()].find(a => a.user.id === input.refresh_token) ?? accounts.get(ownerEmail);
       if (!account || (url.searchParams.get("grant_type") === "password" && input.password !== account.password)) {
-        return send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials", code: "invalid_credentials" });
+        return send(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
       }
       if (!account.confirmed) return send(res, 400, { code: "email_not_confirmed", error_code: "email_not_confirmed", msg: "Email not confirmed" });
       return send(res, 200, session(account));

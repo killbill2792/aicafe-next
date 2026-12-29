@@ -22,16 +22,16 @@ import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunc
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
-import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
+import { connectLiveToast, connectToastAccount, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastAccount, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
-import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary } from "./workspace-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
+import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -407,6 +407,11 @@ type ExternalBinding = ExternalMcpBinding & { endpoints: Readonly<Record<string,
 const squareConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), expires: z.number(),
   redirectUri: z.string(), environment: z.enum(["production", "sandbox"]), consent: z.string() });
 const googleConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), verifier: z.string(), expires: z.number(), clientId: z.string(), redirectUri: z.string() });
+/** How long after its time a job an employee set for itself is still run once the model service answers again. Its own words say
+ * what it is for, so the employee judges what is left of it. A spending limit can last until the month ends. */
+const lateFollowUpSeconds = 7 * 86_400;
+/** States in which the owner has a connection to make. One that could not be checked is not among them. */
+const unconnected: ReadonlySet<string> = new Set(["not connected", "disconnected", "needs-reconnect"]);
 type PeerRead = (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>;
 export type EvidenceDelivery = <T>(deliver: () => T | Promise<T>) => Promise<T>;
 
@@ -421,6 +426,7 @@ export class Workforce {
     private readonly googleConfig?: GoogleOAuthConfig,
     private readonly instagram?: ComposioInstagram,
     private readonly square?: SquareConfig,
+    private readonly toastAccount?: (businessId: string) => Promise<ToastAccount>,
   ) {}
 
   private token(id: string) {
@@ -1837,7 +1843,7 @@ export class Workforce {
   }
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, replaces?: string) {
+    standing?: { sessionId: string; resume: boolean }, replaces?: Automation) {
     const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing, false, replaces));
     if (!result) throw conflict();
     return result;
@@ -1846,7 +1852,7 @@ export class Workforce {
   /** `replaces` is a one-time routine that ran without its work being done. OpenAI neither reschedules nor moves one that
    * has run, so the same request gets a new one in the employee's current work. Its receipt changes only once that exists. */
   private async createRoutineLocked(connection: WorkforceConnection, owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: string) {
+    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: Automation) {
     const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId.toLowerCase() };
     let digest = this.digest(JSON.stringify([schedule, instructions]));
     const employee = await this.store.employee(owner, employeeId, connection);
@@ -1860,16 +1866,25 @@ export class Workforce {
     // Ordinary create/retry requests must still match their original payload.
     const standingResume = !!(standing?.resume && receipt?.dispatched &&
       request.id === starterId(owner, standingKey + sessionId));
-    const replacing = replaces !== undefined && receipt?.native_id === replaces;
+    const replacing = replaces !== undefined && receipt?.native_id === replaces.id;
     if (replacing) digest = receipt.input_digest;
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
-    // One that was created for this request although the answer to that was lost. What is replaced has already run.
+    // One that was created for this request although the answer to that was lost, whether or not it has run since. What is
+    // replaced, and anything older, is not it. One that has run stays with the day it was sent to, so a replacement is looked
+    // for in every day's work since the one it replaces: a job that can act must never run twice.
+    const replacedIn = replacing && replaces?.target.type === "existing_session" ? replaces.target.session_id : undefined;
     const unconfirmed = async () => {
-      for await (const candidate of this.agents.routines(sessionId)) {
-        if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId && !(replacing && candidate.status === "completed")
-            && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
+      let day: string | undefined = sessionId;
+      for (let days = 0; day && days <= lateFollowUpSeconds / 86_400; days++) {
+        for await (const candidate of this.agents.routines(day)) {
+          if (candidate.target.type === "existing_session" && candidate.target.session_id === day && !(replacing && (candidate.id === replaces!.id || candidate.created_at <= replaces!.created_at))
+              && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
+        }
+        if (!replacing || day === replacedIn) return;
+        const before: string | undefined = (await this.sessionIfPresent(day))?.metadata.aicafe_predecessor;
+        day = before && await this.sessionIfPresent(before) ? before : undefined;
       }
     };
     if (receipt?.dispatched && !replacing) {
@@ -1919,7 +1934,8 @@ export class Workforce {
         }
         const binding = await this.confirmedSessionMcpScope(employee, session, connection);
         return this.agents.schedule(sessionId, {
-          ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed ? { aicafe_managed_routine: "true" } : {}) },
+          ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed || replaces?.metadata?.aicafe_managed_routine === "true" ? { aicafe_managed_routine: "true" } : {}),
+            ...(replaces?.metadata?.aicafe_combined === "true" ? { aicafe_combined: "true" } : {}) },
         }, instructions, binding);
       });
     } catch (error) {
@@ -2083,23 +2099,28 @@ export class Workforce {
 
   /** The café's integrations and their state, as the owner's Settings shows them. An
    * unconnected integration has no native tool, so without this an employee cannot tell
-   * that it exists or ask the owner to connect it. */
+   * that it exists or ask the owner to connect it. Only one known not to be connected says who connects it:
+   * a check that failed says just that, and is no news about the connection. */
   private async connections(owner: Owner) {
-    const google = this.googleConfig
-      ? await this.googleConnection(owner).then(({ state, services }) => ({ state, services }), () => ({ state: "unknown" }))
-      : { state: "unavailable" };
-    return {
+    const managedBy = "The owner connects these in Settings.";
+    const unchecked = (service: string) => (error: unknown) => {
+      console.warn("Connection could not be checked", { service, detail: error instanceof ToolFailure ? error.message : error instanceof Error ? error.name : undefined });
+      return { state: "could not be checked", detail: `${service} could not be reached just now. This does not mean it is disconnected.` };
+    };
+    const [toast, square, google] = await Promise.all([
       // The café's own connection: live Toast returns its verified locations only while its
-      // credentials are connected, the same answer the toast_locations tool gives. A café that
-      // has not connected a point of sale may use any system; name only what AI Cafe can connect.
-      pointOfSale: await (async () => {
-        const state = !this.liveToast ? "not connected" : await this.liveToast(owner.businessId).then(toast => toast.locations())
-          .then(found => (found as { locations: unknown[] }).locations.length ? "connected" : "not connected", () => "unknown");
-        return state === "connected" ? { system: "Toast", state } : { state, connectable: ["Toast", ...(this.square ? ["Square"] : [])] };
-      })(),
-      ...(this.square ? { square: await this.squareConnection(owner).then(({ state }) => ({ state }), () => ({ state: "unknown" })) } : {}),
+      // credentials are connected, the same answer the toast_locations tool gives.
+      !this.liveToast ? { state: "not connected" } : this.liveToast(owner.businessId).then(live => live.locations())
+        .then(found => ({ state: (found as { locations: unknown[] }).locations.length ? "connected" : "not connected" }), unchecked("Toast")),
+      this.square ? this.squareConnection(owner).then(({ state }) => ({ state, ...(unconnected.has(state) ? { managedBy } : {}) }), unchecked("Square")) : undefined,
+      this.googleConfig ? this.googleConnection(owner).then(({ state, services }) => ({ state, services,
+        ...(unconnected.has(state) || state === "connected" && services.length < Object.keys(googleEndpoints).length ? { managedBy } : {}) }), unchecked("Google")) : { state: "unavailable" },
+    ]);
+    return {
+      // A café that has not connected a point of sale may use any system; name only what AI Cafe can connect.
+      pointOfSale: toast.state === "not connected" ? { ...toast, connectable: ["Toast", ...(square && unconnected.has(square.state) ? ["Square"] : [])], managedBy } : { system: "Toast", ...toast },
+      ...(square ? { square } : {}),
       googleWorkspace: google,
-      managedBy: "The owner connects these in Settings.",
     };
   }
 
@@ -2870,6 +2891,33 @@ export class Workforce {
     return { state: binding.tools.length ? "connected" : "needs-reconnect", environment };
   }
 
+  async toastConnection(owner: Owner): Promise<ToastConnectionSummary> {
+    if (!this.toastAccount) return { state: "unavailable" };
+    await this.transaction(connection => this.verifyOwner(connection, owner));
+    return (await this.toastAccount(owner.businessId)).status();
+  }
+
+  connectToast(owner: Owner, input: ToastConnectionInput) { return this.changeToast(owner, (account, commit) => account.connect(input, commit)); }
+  disconnectToast(owner: Owner) { return this.changeToast(owner, (account, commit) => account.disconnect(commit)); }
+
+  /** One change at a time for the café: employees read Toast through the app, so unlike Square no session has to let go of it.
+   * Asking Toast takes seconds, in which the owner's access can end. So the account writes only inside `commit`, which holds
+   * the owner's membership as it was when they asked: whoever ends it waits for the write, or comes first and stops it. */
+  private async changeToast(owner: Owner, change: (account: ToastAccount, commit: <T>(write: () => Promise<T>) => Promise<T>) => Promise<ToastConnectionSummary>) {
+    const open = this.toastAccount;
+    if (!open) throw new AccessError(503, "The Toast connection is being configured.");
+    const result = await this.store.lock("toast-account:" + owner.businessId, async connection => {
+      const version = await this.store.transaction(connection, () => this.ownerVersion(connection, owner));
+      const commit = <T>(write: () => Promise<T>) => this.store.transaction(connection, async () => {
+        if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+        return write();
+      });
+      return change(await open(owner.businessId), commit).catch(error => { throw error instanceof ToolFailure ? new AccessError(409, error.message) : error; });
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
   private squareStateSignature(payload: string) {
     return createHmac("sha256", this.grantSecret).update("square-consent:" + payload).digest();
   }
@@ -3274,7 +3322,7 @@ export class Workforce {
       // What stood behind each entry this work saved is added first, so that the form is about the entries as they are then.
       const behind = !state.form && unread.length ? await this.savedOn(source.id, unread) : undefined;
       if (behind) await this.keepProof(owner, employee, source.id, behind);
-      // Proposals from this work that still have no measure get one in the same form.
+      // Proposals the owner was asked about in this work that still have no measure get one in the same form.
       const asked = !state.form && unread.length ? await this.formPlans(owner, employee, unread, checks.length > 0) : undefined;
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
       const { record, to, reads, said } = workRecord([...await this.measuredEarlier(source.id, checks, unread), ...unread],
@@ -3459,17 +3507,16 @@ export class Workforce {
       if (item.type !== "function_call" || item.name !== promptUserTool.name) return [];
       let args: unknown = item.arguments;
       try { if (typeof args === "string") args = JSON.parse(args); } catch { return []; }
-      const asked = ownerQuestions.safeParse(args);
-      return (asked.success ? asked.data.questions : []).flatMap(question => question.options ?? [])
-        .flatMap(option => option.proposal ? [[option.proposal.id, item.turn_id] as const] : []);
+      return askedPlans(args).map(id => [id, item.turn_id] as const);
     });
   }
 
-  /** The plans a form is about. Proposals this work saved, or asked the owner about, that nothing says how to check,
-   * whether or not they have said yes. And once the work measured a plan, the employee's proposals the owner has not
-   * answered: they were written before its result was known. */
+  /** The plans a form is about. Proposals the owner was asked about in this work that nothing says how to check, whether or
+   * not they have said yes. A decision the employee only saved is its own record: it becomes a plan for the owner when the
+   * employee asks them (propose_plan or prompt_user), never because the app gave it a goal. And once the work measured a
+   * plan, the employee's proposals the owner has not answered: they were written before its result was known. */
   private async formPlans(owner: Owner, employee: Employee, items: readonly AgentSessionItem[], measured: boolean) {
-    const turns = new Map([...[...savedEntries(items)].map(([id, { turn }]) => [id, turn] as const), ...this.offeredPlans(items)]);
+    const turns = new Map(this.offeredPlans(items));
     if (!turns.size && !measured) return { rows: [], waiting: [], shown: [], people: [], today: "", form: {} };
     return this.withEmployeeRead(owner, employee.id, async (current, connection) => {
       const own = (row: CafeKnowledge) => row.kind === "decision" && row.contributor_id === current.id && !row.role && !row.retired;
@@ -4935,15 +4982,81 @@ export class Workforce {
       const at = !deliveryFailed && review.measurable ? await this.agents.refusedSince(delivery) : undefined;
       if ((at !== undefined) !== refused) continue;
       delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed,
-        refused:at === undefined ? undefined : {at,name:routine.name,instructions:routine.target.instructions}});
+        refused:at === undefined ? undefined : {at,routine,instructions:routine.target.instructions}});
     }
     return delivered;
   }
 
-  /** Schedules again each plan check the model service may have refused, once this employee's work has started and finished
-   * after that refusal: the service answers again. A check only reads, so doing it late or twice changes nothing. */
+  /** When the model service turned a delivery away before any of its work was done. What a job of the employee's own does can
+   * reach people, so unlike a plan's check it counts as refused only when its run left nothing behind: no call and no words. */
+  private async refusedOutright(delivery:{session_id:string|null;created_at:number}) {
+    const runs=await this.agents.refusedRuns(delivery);
+    for(const run of runs)for await(const item of this.agents.turnItems(delivery.session_id!,run.id))
+      if(item.type!=="reasoning" && !(item.type==="message" && item.role==="user") && !(item.type==="mcp_call" && item.name===connectionStep))return;
+    return runs.length ? Math.max(...runs.map(run=>run.completed_at ?? run.created_at)) : undefined;
+  }
+
+  /** What the owner sees of a delivered routine that the model service turned away, and whether it is still to run again. */
+  async refusedDelivery(owner:Owner, employee:Employee, routine:Automation, delivery:NonNullable<Awaited<ReturnType<ManagedAgents["latestRoutineDelivery"]>>>) {
+    if(delivery.status!=="completed" || routine.target.type!=="existing_session" || delivery.session_id!==routine.target.session_id ||
+      await this.refusedOutright(delivery)===undefined)return;
+    return {again:!!await this.ownFollowUp(owner,employee.id,routine)};
+  }
+
+  /** The request behind a one-time job an employee set for itself, while this is still its latest run and not long past. */
+  private async ownFollowUp(owner:Owner, employeeId:string, routine:Automation) {
+    const {metadata}=routine;
+    if(routine.type!=="once" || routine.status!=="completed" || routine.run_at<Date.now()/1000-lateFollowUpSeconds ||
+      metadata?.aicafe_managed_routine!=="true" || !metadata.aicafe_request_id)return;
+    const request:WorkRequest={businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:metadata.aicafe_request_id};
+    const receipt=await this.withOwnerRead(owner,c=>this.store.workRequest(c,request));
+    return receipt?.native_id===routine.id && receipt.recipient_id===employeeId && receipt.input_digest===metadata.aicafe_request_digest ? request : undefined;
+  }
+
+  /** The employee's own one-time jobs that never ran because the model service refused them. One that has run stays with the
+   * day's work it was sent to, so this looks there and in the days before, up to the second that finished any work: in the first, setting it again can
+   * itself have failed after that day's last work. */
+  private async refusedFollowUps(owner:Owner, employeeId:string) {
+    // The app's own receipts say whether the employee has any beside its daily routine. Without one there is nothing to ask OpenAI.
+    const {employee,own}=await this.withEmployeeRead(owner,employeeId,async(current,connection)=>({employee:current,
+      own:(await this.store.employeeRequests(connection,current)).some(({kind,native_id,request_id})=>kind==="routine" && native_id &&
+        request_id!==starterId(owner,standingKey+current.work_session_id))}));
+    const refused:{request:WorkRequest;refused:{at:number;routine:Automation;instructions:string}}[]=[], active:Automation[]=[];
+    if(!own || !ready(employee) || !employee.autonomous || employee.authorized_by!==owner.userId)return refused;
+    let sessionId=employee.work_session_id ?? undefined, worked=0;
+    for(let day=0;sessionId && day<=lateFollowUpSeconds/86_400;day++){
+      const session=await this.sessionIfPresent(sessionId);
+      if(!session)break;
+      for await(const routine of this.agents.routines(session.id)){
+        if(routine.target.type!=="existing_session" || routine.target.session_id!==session.id)continue;
+        if(routine.status==="active")active.push(routine);
+        const request=await this.ownFollowUp(owner,employeeId,routine);
+        const delivery=request && await this.agents.latestRoutineDelivery(routine.id);
+        if(!delivery || delivery.status!=="completed" || delivery.session_id!==session.id)continue;
+        const at=await this.refusedOutright(delivery);
+        if(at!==undefined)refused.push({request,refused:{at,routine,instructions:routine.target.instructions}});
+      }
+      if(day){
+        let finished=false;
+        for await(const turn of this.agents.turns(session.id,"desc")){
+          if(turn.subagent_id)continue;
+          finished=turn.status==="completed";
+          break;
+        }
+        if(finished && ++worked===2)break;
+      }
+      sessionId=session.metadata.aicafe_predecessor;
+    }
+    // One the employee has since set again itself is not set twice.
+    return refused.filter(({refused:{routine,instructions}})=>!active.some(other=>other.name===routine.name &&
+      other.target.type==="existing_session" && other.target.instructions===instructions));
+  }
+
+  /** Schedules again each plan check and each job of the employee's own that the model service refused, once this employee's
+   * work has started and finished after that refusal: the service answers again. A check only reads, so doing it late or
+   * twice changes nothing; a job is repeated only when it never ran (refusedOutright), in its own words. */
   private async repeatRefusedChecks(owner:Owner, employeeId:string, workedIn:string) {
-    const checks=await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true});
+    const checks=[...await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true}),...await this.refusedFollowUps(owner,employeeId)];
     if(!checks.length)return;
     let answered=0;
     for await(const turn of this.agents.turns(workedIn,"desc")){
@@ -4951,9 +5064,9 @@ export class Workforce {
       if(turn.status==="completed")answered=turn.created_at;
       break;
     }
-    for(const {request,nativeId,refused} of checks)if(answered>refused!.at)
-      await this.createRoutine(owner,employeeId,request.id,{type:"once",name:refused!.name,run_at:Math.ceil(Date.now()/1000)+60},
-        refused!.instructions,undefined,nativeId!);
+    for(const {request,refused} of checks)if(answered>refused!.at)
+      await this.createRoutine(owner,employeeId,request.id,{type:"once",name:refused!.routine.name,run_at:Math.ceil(Date.now()/1000)+60},
+        refused!.instructions,undefined,refused!.routine);
   }
 
   /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from:
@@ -5839,7 +5952,7 @@ export class Workforce {
       if (result) await this.groupRepeats(owner, session.id);
       // One that could not be sent now is asked for again after the employee's next work.
       if (result && idle) await this.repeatRefusedChecks(owner, employee_id, session.id).catch(error =>
-        console.error("A plan's check could not be repeated", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
+        console.error("Refused work could not be repeated", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       if (result && idle && kind === "work") {
         const standing=await this.standingDelivery(owner,employee_id,session.id);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,{standing});
@@ -6085,7 +6198,7 @@ export class Workforce {
   }
 
   private async publication(employee: Pick<Employee, "id" | "business_id">, input: Contribution, people: () => Promise<Person[]>, collect = false, proof?: SavedProof | "at the end"): Promise<CafeKnowledgeInput> {
-    const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
+    const {basis = [], measurement, review, ownWork, outcome, ...rest} = input, goal = review && goalOf(review);
     // A saved plan reads as what the owner is asked, wherever its text is shown or searched. It is theirs to decide from
     // the moment it is saved; the days it is about are its period.
     const value = "lesson" in rest ? rest : {...rest,lesson:planText({...review!,...goal!})};
@@ -6112,6 +6225,9 @@ export class Workforce {
       // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.
       const outside = !who || who.trim().toLowerCase() === "outside", team = outside ? [] : await people(), person = outside ? undefined : whoActs({name:who},team);
       if (!outside && !person) throw new ToolFailure("who is not one person here: "+team.map(one=>one.name+" ("+one.role+")").join(", ")+". Give the full name of the one who does what doing says. When two people share it, name the one who answers for it. For someone who is not listed, use: outside, and name them in doing.");
+      // The owner decides what the café does, not what its employees look up or follow up among themselves. A plan that names
+      // the owner, a staff member or someone from outside is theirs to decide, whatever else was said about it.
+      if (ownWork && person?.kind === "employee") throw new ToolFailure("Not saved as a plan: this is an employee's own work and needs no yes from the owner. Scheduled follow-ups and saved decisions are shown to them under Chores.");
       evidence.review = {...measure,...goal!,employeeId:employee.id,due:at,...(period ? {period} : {}),...(person ? {who:{id:person.id,name:person.name}} : {})};
     }
     if (outcome) {
@@ -6206,8 +6322,8 @@ export class Workforce {
     const desktopTools: DesktopTools | undefined = desktop ? {
       agent: sharingScreenshots(async action => (await desktop()).agent(action), async data => {
         const id = randomUUID();
-        await this.store.addCafeImage(admitted.business_id, { id, employee_id: admitted.id, revises: null,
-          description: "Screenshot of the café's computer", content_type: "image/png", data });
+        await withCurrent((_, connection) => this.store.addCafeImage(admitted.business_id, { id, employee_id: admitted.id, revises: null,
+          description: "Screenshot of the café's computer", content_type: "image/png", data }, connection));
         return id;
       }),
       owner: async (action, id) => (await desktop()).owner(action, id),
@@ -6243,8 +6359,9 @@ export class Workforce {
         const image = await this.agents.createImage(description, size, references);
         await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
-        await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
-          description, content_type: image.type, data: image.data, piece: piece ?? null, size });
+        // Drawing takes a while: an employee whose access ended meanwhile adds nothing to the café's pictures.
+        await withCurrent((_, connection) => this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
+          description, content_type: image.type, data: image.data, piece: piece ?? null, size }, connection));
         return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
       reference: query => withCurrent(async (_, connection) => {
@@ -6528,6 +6645,7 @@ export function configuredWorkforce() {
         ? new ComposioInstagram(env.COMPOSIO_API_KEY,fetch,env.OPENAI_WEBHOOK_SECRET ? env.COMPOSIO_OAUTH_CALLBACK_VERIFIER_URL : undefined) : undefined,
       // Like Google, revocation reaches running sessions through the signed native idle webhook.
       env.OPENAI_WEBHOOK_SECRET ? squareConfig(env) : undefined,
+      env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY && env.TOAST_ALLOWED_API_HOSTS ? connectToastAccount : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };

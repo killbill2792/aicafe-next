@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { Workspace, type Account, type AuthActions, type OwnerSession } from "../src/presentation/workspace";
+import { signInStep } from "../src/application/sign-in-words";
 import type { CafeOpening } from "../src/application/workspace-contract";
 import { auth, authorizedFetch, watchWorkspace } from "./session";
 
@@ -39,25 +40,14 @@ export function OwnerApp({ admin }: { admin?: boolean }) {
   }, []);
 
   const actions: AuthActions = useMemo(() => ({
-    signIn: async (email, password) => {
-      const result = await auth?.signInWithPassword({ email, password });
-      if (result?.error?.code === "email_not_confirmed") return "Confirm your email address first. The link is in the email we sent you.";
-      return result?.error ? "That email and password didn't match. Try again." : null;
-    },
-    signUp: async (email, password, cafe) => {
-      // The café's details travel with the account until its owner confirms the address (OpenCafe).
-      const result = await auth?.signUp({ email, password, options: { data: { cafe }, emailRedirectTo: location.origin } });
-      return result?.error ? "We couldn't create the account. Check the email address and use at least 8 characters for the password." : null;
-    },
-    requestReset: async (email) => {
-      const result = await auth?.resetPasswordForEmail(email, { redirectTo: location.origin });
-      return result?.error ? "We couldn't send a reset link. Check the email address and try again." : null;
-    },
+    signIn: (email, password) => signInStep("signIn", async () => auth?.signInWithPassword({ email, password })),
+    // The café's details travel with the account until its owner confirms the address (OpenCafe).
+    signUp: (email, password, cafe) => signInStep("signUp", async () => auth?.signUp({ email, password, options: { data: { cafe }, emailRedirectTo: location.origin } })),
+    requestReset: email => signInStep("reset", async () => auth?.resetPasswordForEmail(email, { redirectTo: location.origin })),
     completeRecovery: async (password) => {
-      const result = await auth?.updateUser({ password });
-      if (result?.error) return "That password couldn't be saved. Use at least 8 characters.";
-      setStatus("signed-in");
-      return null;
+      const failure = await signInStep("password", async () => auth?.updateUser({ password }));
+      if (!failure) setStatus("signed-in");
+      return failure;
     },
   }), []);
 
@@ -76,8 +66,8 @@ export function OwnerApp({ admin }: { admin?: boolean }) {
         // USER_UPDATED is delivered through the existing Auth subscription.
       },
       updatePassword: async (password) => {
-        const { error } = await client.updateUser({ password });
-        if (error) throw new Error("That password couldn't be saved. Use at least 8 characters.");
+        const failure = await signInStep("password", () => client.updateUser({ password }));
+        if (failure) throw new Error(failure);
       },
       signOut: async () => { await client.signOut(); },
       fetch,

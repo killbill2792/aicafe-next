@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { enoughResults, lessonRow, lessonTally, packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminLessons, type AdminOverview, type UniversalLesson } from "../application/workspace-contract";
 import { dayOf, dollars } from "./cafe-opening";
 import { Icon } from "./icons";
+import { AreYouSure } from "./ui";
 import type { Account } from "./workspace-data";
 
 const states: Record<AdminCafe["state"], string> = { waiting: "Waiting for approval", choose: "Approved, not started", ended: "Free days ended", paused: "Paused", limit: "Weekly limit reached", open: "Running" };
@@ -115,7 +116,8 @@ function Codes({ codes, busy, change }: { codes: AdminOverview["codes"]; busy: b
     {codes.map(code => <section key={code.id} className="card admin-cafe" aria-label={"Code ending " + code.hint}>
       <div className="top"><b>…{code.hint}</b><span className="state">{code.active ? `Used ${code.used} of ${code.maxCafes}` : "Off"}</span></div>
       <p>{[code.trialDays ? `${code.trialDays} free days` : "No free days", code.percentOff ? `${code.percentOff}% off` : "Full price", code.note].filter(Boolean).join(" · ")}</p>
-      {code.active && <div className="btnrow"><button className="btn danger" disabled={busy} onClick={() => void change({ action: "stop-code", code: code.id })}>Turn off</button></div>}
+      {code.active && <div className="btnrow"><AreYouSure question={`Turn off the code ending ${code.hint}?`} action="Turn off" onYes={() => void change({ action: "stop-code", code: code.id })}
+        button={<button className="btn danger" disabled={busy}>Turn off</button>}>No more cafés can use it, and it can’t be turned on again.</AreYouSure></div>}
     </section>)}
   </>;
 }

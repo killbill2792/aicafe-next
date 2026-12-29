@@ -310,7 +310,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
 it("takes an answer given while the employee is still writing, once, and passes it to the others who asked the same", async () => {
   const live = { id: "live", status: "in_progress", subagent_id: null }, owner = { businessId: "biz", userId: "owner" };
   const question = { questions: [{ id: "tea", prompt: "Do you like tea?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] };
-  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?" }] } });
+  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?", options: [{ id: "fine", label: "Tea is fine" }, { id: "coffee", label: "Coffee instead" }] }] } });
   // Saved history has nothing of the running turn until it ends.
   const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [], older: [] };
   // This answer also decides a plan that another chat asked about in its earlier wording.
@@ -352,6 +352,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
   expect((await send({ asked })).status).toBe(503);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
   await vi.waitFor(() => expect(settled.size).toBe(3));
+  // A colleague who offered other choices gets the question that was answered and the owner's words, never a choice of its own ticked.
   // The chat that decided is not told again.
   expect(recordChoice.mock.calls.map(([, , session]) => session)).toEqual(["chat", "older"]);
   expect(submitToolResult.mock.calls).toHaveLength(3);
@@ -430,6 +431,10 @@ it("preserves native execution items and keeps provider-only fields private", as
           output: { _meta: null, content: [{ type: "text", text: "The business service could not complete this operation." }], isError: true, structuredContent: null } };
         yield { ...item, id: "outside", type: "mcp_call", server_label: "unverified", name: "external",
           arguments: { authorization: "private" }, output: { content: [{ type: "text", text: "private" }] } };
+        yield { ...item, id: "till", type: "mcp_call", server_label: "aicafe", name: "toast_locations", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "[]" }], structuredContent: null } };
+        yield { ...item, id: "refused", type: "mcp_call", server_label: "square", name: "make_api_request", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "private" }], isError: true, structuredContent: null } };
         yield { ...item, id: "spawn", type: "create_subagent_call", agent_id: "root",
           content: [{ type: "output_text", text: "Check deliveries." }, { type: "encrypted_content", encrypted_content: "private" }] };
         yield { ...item, id: "wait", type: "wait_for_subagents_call", sender_agent_id: "root", recipient_agent_ids: ["delegate"] };
@@ -450,6 +455,8 @@ it("preserves native execution items and keeps provider-only fields private", as
       arguments: { sql: "select count(*) from orders" }, output: [{ count: 4 }], failed: false },
     { ...item, id: "card", type: "mcp_call", name: "render_spec", failed: true },
     { ...item, id: "outside", type: "mcp_call", name: "external", server_label: "unverified" },
+    { ...item, id: "till", type: "mcp_call", name: "toast_locations", server_label: "aicafe", source: "toast" },
+    { ...item, id: "refused", type: "mcp_call", name: "make_api_request", server_label: "square" },
     { ...item, id: "spawn", type: "create_subagent_call", content: [{ type: "output_text", text: "Check deliveries." }] },
     { ...item, id: "wait", type: "wait_for_subagents_call", recipient_agent_ids: ["delegate"] },
     { ...item, id: "reply", type: "agent_message", content: [{ type: "output_text", text: "Delivery confirmed." }] },
@@ -458,6 +465,8 @@ it("preserves native execution items and keeps provider-only fields private", as
     { ...item, id: "fn", type: "function_call", call_id: "call", arguments: { day: "Tuesday" }, output: { verified: true } },
   ]);
   expect(JSON.stringify(items)).not.toContain('"private"');
+  // Only a read that worked names where it came from, and names nothing more.
+  expect(items.flatMap(item => "source" in item ? [[item.id, item.source]] : [])).toEqual([["search", "web"], ["till", "toast"]]);
 });
 
 it("preserves native child relationships and only the receipt-authorized coworker transcript", async () => {
@@ -843,7 +852,7 @@ it("keeps Google content with Google: no Gmail call or approval arguments reach 
   } as unknown as Workforce;
   const history = await conversationHistory(workforce, "s");
   expect(history.items).toEqual([
-    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", status: "completed", failed: false },
+    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", source: "google_gmail", status: "completed", failed: false },
   ]);
   expect(history.approvals).toEqual([expect.not.objectContaining({ arguments: expect.anything() })]);
 });

@@ -22,7 +22,9 @@ export type AskedOwnerQuestion = { employeeId: string; sessionId: string; callId
    * keeps its record, so each says this, even when there is nothing to compare. */
   text: string | undefined;
   /** The version of a plan it asks yes or no to. */
-  plan?: { id: string; revision: number } };
+  plan?: { id: string; revision: number };
+  /** The plans it asks about when that is not all it asks. */
+  plans?: string[] };
 export type OpenQuestion = { employeeId: string; sessionId: string; callId: string; key: string; text: string; compared: boolean };
 /** What the team is waiting on from people, and when a person last said anything: the shared "has anything changed?" state. */
 export type PeopleWaits = {
@@ -712,12 +714,12 @@ export class WorkforceStore {
       const inserted = await connection.query(
         `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
          select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
-           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$11::bigint,'dated',$12::boolean,'reminders',0,'title',$7::text,'held',$9::jsonb,'chat',$10::jsonb,'text',$13::text,'plan',$14::jsonb)))
+           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$11::bigint,'dated',$12::boolean,'reminders',0,'title',$7::text,'held',$9::jsonb,'chat',$10::jsonb,'text',$13::text,'plan',$14::jsonb,'plans',$15::jsonb)))
          from aicafe_workforce.employees e where e.business_id=$1 and e.id=$3
          on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
         [owner.businessId, owner.userId, q.employeeId, q.sessionId, q.callId, q.key, q.title.slice(0, 300), now,
           open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null,
-          q.ownerPresent ? "true" : null, Math.min(q.originAt ?? now, now), q.originAt !== null, q.text ?? null, q.plan ? JSON.stringify(q.plan) : null]);
+          q.ownerPresent ? "true" : null, Math.min(q.originAt ?? now, now), q.originAt !== null, q.text ?? null, q.plan ? JSON.stringify(q.plan) : null, q.plans ? JSON.stringify(q.plans) : null]);
       if (inserted.rowCount === 1) recorded.push({ employeeId: q.employeeId, sessionId: q.sessionId, callId: q.callId, held: !!open });
       // Only the newest version of a plan is asked about in one conversation (`rewords`), whichever question is read first.
       if (q.plan) await connection.query(
@@ -1527,6 +1529,20 @@ export class WorkforceStore {
     return (await connection.query<{ id: string }>(`select id from (select distinct on (id) id, kind, retired from aicafe_workforce.cafe_knowledge
       where business_id=$1 order by id, revision desc) latest where retired and kind='decision'`, [businessId])).rows.map(row => row.id);
   }
+  /** What the café's employees noted for themselves in the last week and the owner was never asked about: decisions they saved that
+   * nobody has to say yes to. The latest version speaks for each. */
+  async chores(businessId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ id: string; employeeId: string; title: string; at: Date }>(
+      `select id, contributor_id as "employeeId", subject as title, recorded_at as at from (
+         select distinct on (id) * from aicafe_workforce.cafe_knowledge where business_id=$1 order by id, revision desc) latest
+       where kind='decision' and author='employee' and status='proposed' and role is null and not retired
+         and (effective_until is null or effective_until > transaction_timestamp()) and recorded_at > transaction_timestamp() - interval '7 days'
+         and not coalesce(evidence ?| array['review','choice','outcome','handoff','daily'],false)
+         -- One a question puts to the owner is theirs to answer.
+         and not exists (select from aicafe_workforce.widget_interactions w where w.business_id=$1 and w.tool_call_id like 'question:%'
+           and (w.interaction#>>'{payload,plan,id}'=latest.id::text or w.interaction#>'{payload,plans}' ? latest.id::text))
+       order by recorded_at desc, id`, [businessId])).rows;
+  }
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
     reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>, meaning?: number[]) {
     const { terms, period, words } = knowledgeSearch(query.search, opening);
@@ -1984,14 +2000,13 @@ export class WorkforceStore {
   }
 
   /** Keep an image an employee made (supabase/migrations/20261216000000_cafe_images.sql). */
-  async addCafeImage(businessId: string, image: CafeImage) {
-    await this.withConnection(connection => this.transaction(connection, async () => {
-      await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
-      await connection.query(
-        `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data,piece,size)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data, image.piece ?? null, image.size ?? null]);
-    }));
+  async addCafeImage(businessId: string, image: CafeImage, connection?: WorkforceConnection): Promise<void> {
+    if (!connection) return this.withConnection(c => this.transaction(c, () => this.addCafeImage(businessId, image, c)));
+    await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
+    await connection.query(
+      `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data,piece,size)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data, image.piece ?? null, image.size ?? null]);
   }
 
   /** The signs and other pieces the café keeps in one shape, newest first (supabase/migrations/20261230000000_cafe_pieces.sql). */

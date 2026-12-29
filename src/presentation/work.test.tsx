@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import type { ConversationSummary } from "../application/workspace-contract";
 import { EmployeeStatus } from "./thread";
 import { NavContext, type Nav } from "./ui";
-import { Work } from "./work";
+import { byChore, useWorkRows, Work } from "./work";
 import { useNeeds } from "./needs-you";
 import { useWorkspace, type CardAnswer, type PendingItem } from "./workspace-data";
 
@@ -39,6 +39,20 @@ it("shows the most recently active conversations first in Work", () => {
     "Newest update", "Middle update", "Oldest update",
   ]);
   expect(conversations.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+});
+
+it("shows what employees do once as chores, the next one first, apart from the routines that come back", () => {
+  const luna = { id: "a", name: "Luna", role: "General manager", state: "active" as const, autonomous: true, conversationId: null, appearance: {} };
+  const at = Date.parse("2026-12-28T17:00:00Z") / 1000, once = (id: string, name: string, run_at: number, status: "active" | "completed" = "active") => ({ id, name, type: "once" as const, status, run_at, created_at: at });
+  vi.mocked(useWorkspace, { partial: true }).mockReturnValue({ conversations: [], decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true }, employees: [luna],
+    routinesOf: () => ({ certainty: "confirmed", routines: [once("over", "Check the holiday hours", at - 9, "completed"), once("later", "Recheck Sunday cover", at + 90), once("next", "Recheck Saturday cover", at + 9),
+      { id: "weekly", name: "Weekly owner briefing", type: "periodic", status: "active", expression: "0 8 * * 1", created_at: at }] }) });
+  const nav = { view: { name: "work" }, panel: null, family: "pantry", go: vi.fn(), openPanel: vi.fn() } as unknown as Nav;
+  let rows: ReturnType<typeof useWorkRows> = [];
+  const Probe = () => { rows = useWorkRows([{ id: "note", employeeId: "a", title: "Keep the deposit question open", at: "2026-12-27T17:00:00Z" }, { id: "gone", employeeId: "removed", title: "Nobody's", at: "2026-12-27T17:00:00Z" }]); return null; };
+  renderToStaticMarkup(<NavContext.Provider value={nav}><Probe /></NavContext.Provider>);
+  expect(rows.filter(row => row.s === "routine").map(row => row.title)).toEqual(["Weekly owner briefing"]);
+  expect(rows.filter(row => row.s === "chore").sort(byChore).map(row => row.title)).toEqual(["Recheck Saturday cover", "Recheck Sunday cover", "Keep the deposit question open", "Check the holiday hours"]);
 });
 
 it("asks about a saved plan once: as it is now, and not again while its answer is being saved", () => {

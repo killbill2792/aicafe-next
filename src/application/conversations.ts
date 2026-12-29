@@ -9,6 +9,7 @@ import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type 
 import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
+import { answerSource } from "./learning";
 import { sharedImageId } from "../integration/vercel-desktop";
 import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, ownerRequestApproval, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords } from "./conversation-contract";
 import type {
@@ -100,9 +101,10 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
   if (item.type === "function_call_output") return;
   // Every native activity has a timeline entry. Forward the original kind,
   // identity and owner-visible fields without serializing provider secrets.
+  const source = answerSource(item);
   const native: NativeTraceItem = {
     type: item.type, id: item.id, turn_id: item.turn_id,
-    status: "status" in item ? callStatus(item.status) : "completed",
+    status: "status" in item ? callStatus(item.status) : "completed", ...(source ? { source } : {}),
   };
   switch (item.type) {
     case "mcp_call": {

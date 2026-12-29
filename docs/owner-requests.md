@@ -44,8 +44,10 @@ Records of questions no longer open are kept two days for the views and removed 
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question
 in other words, from another employee or another chat, is compared once by a small model call (`repeats` in
-`src/ai/managed-agents.ts`) with the questions still open. Those that ask the same become one question and one reminder,
-with everyone who asked named on it, and one answer reaches each of them. It is shown from an employee who can be answered, so pausing one never hides a colleague's question. A yes to a plan is
+`src/ai/managed-agents.ts`) with the questions still open. They are compared by what the owner has to do or decide, not by why each employee asks: reconnecting one service for two reasons
+is one question, ordering oat milk and ordering almond milk are two. Those become one question and one reminder. The card shows
+the newest one with its choices, and under it each colleague who asked too with their own question and facts, so every reason is there. One answer reaches each of them,
+as the question that was answered and what the owner said, because a colleague may have offered other choices; none of those is ticked for the owner. It is shown from an employee who can be answered, so pausing one never hides a colleague's question. A yes to a plan is
 never passed on, and sending anything still needs its own approval. When the comparison fails, each question is shown. Past the café's weekly limit nothing is compared or paid for; it is compared once there is room again. Shared waits use the same
 per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
 
@@ -164,6 +166,20 @@ A separate Send, Decline or native action is still necessary for anything that l
 `src/application/plan-words.ts`. How it is checked, its source and its revision stay in the record for the employees and
 are never on the owner's screen. The employee writes the problem and the goal as everyday sentences; the
 app writes the target in the goal from the saved figure, so the owner reads exactly what they accept.
+
+**An employee's own work is not a card.** Only what an employee puts to the owner, with `propose_plan` or `prompt_user`, becomes a plan
+to approve. A decision an employee just saved stays its own record, also when its work ends. `propose_plan` says whether only
+AI employees act and nothing changes for guests, staff, prices, money or anyone outside (`ownWork`); such work is refused as a plan. A plan that
+names the owner, a staff member or someone from outside is always the owner's to decide. The owner sees the employees' own work under
+**Chores**, in Work and on the employee's page beside Routines: follow-ups scheduled once, and decisions the employee saved in the last week that no
+question or plan put to the owner (`chores` in `src/business/workforce-store.ts`). Work that comes back is a routine.
+
+**A one-time job the AI service refused.** OpenAI marks a scheduled job as delivered before its work starts, so a spending limit or
+an outage can leave one "completed" that never ran. The app runs an employee's own job again, once for each refusal and in its own
+words, after that employee's next finished work, also when that is in a later day's session (`refusedFollowUps`). A job can reach
+people, so it is repeated only when its run left nothing behind and nothing else could have been it (`refusedOutright`). Not repeated: one that
+was stopped, one the employee set again, and one more than a week past its time. Its page says that it didn't run. A plan's check
+only reads and keeps its wider rule (`repeatRefusedChecks`), and a daily routine simply comes back.
 
 **A sign or poster.** A plan that needs a printed piece says so (`material`), and its card has a link that writes "I don't have
 a sign. Please design one." on the line, for the owner to send or change. The note reaches the proposing employee even when a person carries the plan out, and `create_image`

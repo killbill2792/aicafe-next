@@ -47,6 +47,9 @@ export type ReviewEntry = {
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
 
+/** Something an employee noted to do on its own. The owner sees it and is not asked about it. `at` is when it last changed. */
+export type Chore = { id: string; employeeId: string; title: string; at: string };
+
 /** Whether a question names this plan as it is now: the version the owner sees, or the same one before the app added its measure. */
 export const namesPlan = (plan: Pick<ReviewEntry, "id" | "revision" | "of">, ref: { id: string; revision: number }) =>
   plan.id === ref.id && [plan.revision, plan.of].includes(ref.revision);
@@ -139,6 +142,8 @@ export type RoutineDelivery = {
   createdAt: number;
   scheduledAt: number | null;
   source: "manual" | "automation";
+  /** The AI service turned the run away before it did anything, and whether the job is still to run again by itself. */
+  refused?: { again: boolean };
 };
 export type RoutineDetailSummary = RoutineSummary & { latestDelivery: RoutineDelivery | null };
 
@@ -233,6 +238,15 @@ export type InstagramConnectionSummary = { state: "unavailable" | "disconnected"
 export type SquareConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
   environment?: "production" | "sandbox"; sessionsPending?: boolean };
 
+/** `unreachable`: Toast, or the app's own saved connection, did not answer just now, which says nothing about whether it is connected. */
+export type ToastConnectionSummary = { state: "unavailable" | "disconnected" | "connected" | "needs-reconnect" | "unreachable";
+  /** The café's locations, to say which Toast location each one is. */
+  locations?: { id: string; name: string }[];
+  /** Keys from before a disconnect are still kept, so it can be connected again without new ones. */
+  saved?: boolean };
+/** The keys the owner made in Toast, with the Toast location each of the café's own is. A café without a location of its own sends an empty one. */
+export type ToastConnectionInput = { action: "reconnect" } | { action: "connect"; clientId: string; clientSecret: string; locations: { id: string; restaurantId: string }[] };
+
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
   access: "/api/workspace/access",
@@ -242,6 +256,7 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   square: "/api/workspace/square",
+  toast: "/api/workspace/toast",
   employees: "/api/workforce",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",

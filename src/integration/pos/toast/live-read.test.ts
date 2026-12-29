@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from "vitest";
 vi.mock("server-only",()=>({}));
-import {toastReadPath} from "./live-read.server";
+import {toastFailureText,toastReadPath} from "./live-read.server";
+import {ToastApiError} from "./client";
 import {TOAST_LIVE_READ_OPERATIONS,toastReadToolName} from "./readOperations";
 const restaurantId="00000000-0000-4000-8000-000000000001";
 const entityId="00000000-0000-4000-8000-000000000002";
@@ -12,6 +13,13 @@ describe("native Toast live read transport",()=>{
       .toContain("%2B0000");
     expect(toastReadPath("orders/v2/payments/{guid}",{restaurantId,entityId}).path).toBe("/orders/v2/payments/"+entityId);
     expect(toastReadPath("restaurants/v1/restaurants/{restaurantGUID}",{restaurantId}).path).toBe("/restaurants/v1/restaurants/"+restaurantId);
+  });
+  it("never calls a fault in AI Cafe's own saved connection an answer from Toast",()=>{
+    const own=toastFailureText(new ToastApiError("saved_connection_unavailable"));
+    expect(own).toContain("does not mean Toast is disconnected");
+    expect(own).not.toMatch(/Toast API/);
+    expect(toastFailureText(new ToastApiError("unavailable",503))).toBe("Toast API unavailable (HTTP 503)");
+    expect(toastFailureText(new ToastApiError("rate_limited",429,"2027-01-01T00:00:00Z"))).toBe("Toast API rate_limited (HTTP 429); retry after 2027-01-01T00:00:00Z");
   });
   it("encodes shift boundaries as UTC milliseconds without moving the interval",()=>{
     const shifts=(query:Record<string,string>)=>new URL(toastReadPath("labor/v1/shifts",{restaurantId,query}).path,"https://toast.invalid").searchParams;
