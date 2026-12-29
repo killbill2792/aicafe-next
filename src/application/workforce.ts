@@ -3891,11 +3891,12 @@ export class Workforce {
   private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
     record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][],
     plans?: Awaited<ReturnType<Workforce["formPlans"]>>) {
-    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId);
+    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId), now = cafeNow(form.at, await this.cafeZone(owner.businessId));
     const session = await this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
-        input: learningInput(record, related.notes, related.shared, checks, plans),
+        // A lesson that names a day names the café's.
+        input: learningInput(record, related.notes, related.shared, checks, plans), now,
         schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads, form.plans?.length, form.people?.length, [...menuRoles().keys()], form.waiting?.length)),
         metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id },
         spendLimitCents });

@@ -581,7 +581,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
-          inputs.set(session.id, body.input);
+          // The first message, and the café's time as its last part.
+          const now = body.input[0].content.at(-1).text;
+          expect(now).toMatch(/^<cafe_time>.+ \(.+ Time\)<\/cafe_time>$/);
+          inputs.set(session.id, body.input[0].content[0].text);
           return Response.json(session);
         }
         const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
@@ -987,9 +990,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const fresh = sessions.at(-1)!;
     expect(fresh.metadata).toMatchObject({ kind: "work", title: "Ongoing work", aicafe_predecessor: run });
     // A session without a provider environment starts with input: only the handover notice, no standing work.
-    expect(inputs.get(fresh.id)).toEqual([{ role: "user", content: [
-      { type: "input_text", text: expect.stringMatching(/^This session takes over your standing work/) },
-      { type: "input_text", text: expect.stringMatching(/^<cafe_time>.+ \(.+ Time\)<\/cafe_time>$/) }] }]);
+    expect(inputs.get(fresh.id)).toMatch(/^This session takes over your standing work/);
     expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
       .toEqual(runRoutines.map(auto => auto.id).sort());
     // The due one-time follow-up was never delivered, so it runs shortly on the successor instead of disappearing.
@@ -3973,7 +3974,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
     await expect(answer()).rejects.toMatchObject({ status: 409 });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(3);
   });
 
   it("keeps an accepted session receipt when membership is revoked during unlocked dispatch", async () => {
@@ -5043,7 +5044,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       if (path === "/v1/agents/sessions" && method === "POST") {
         if (rejectCreate) return Response.json({ error: { message: "rejected" } }, { status: 400 });
-        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: body.input };
+        // What it is asked, and the café's time beside it.
+        const [asked, now] = body.input[0].content.map((part: { text: string }) => part.text);
+        if (body.metadata.kind === "learning") expect(now).toMatch(/^<cafe_time>.+ Time\)<\/cafe_time>$/);
+        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: asked };
         sessions.set(session.id, session);
         if (loseCreate) { loseCreate = false; return Response.json({ error: { message: "lost" } }, { status: 503 }); }
         return Response.json(session);

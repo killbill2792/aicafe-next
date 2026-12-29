@@ -554,7 +554,7 @@ export class ManagedAgents {
   }
 
   /** A short run of the same employee that only answers a form: no tools, and an answer that matches the schema. */
-  createForm(input: { agentId: string; instructions: string; input: string; schema: Record<string, unknown>; metadata: Record<string, string>; spendLimitCents: number }) {
+  createForm(input: { agentId: string; instructions: string; input: string; now: string; schema: Record<string, unknown>; metadata: Record<string, string>; spendLimitCents: number }) {
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: this.delegation, instructions: input.instructions, tools: [],
@@ -562,7 +562,7 @@ export class ManagedAgents {
       environment: { type: "none" },
       spend_control: { limit: input.spendLimitCents },
       metadata: input.metadata,
-      input: input.input,
+      input: [message([{ type: "input_text", text: input.input }], input.now)],
     }, { maxRetries: 0 });
   }
 
