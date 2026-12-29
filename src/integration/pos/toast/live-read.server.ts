@@ -105,13 +105,25 @@ export async function reconcileToastConnections() {
   return reconcileSavedToastConnections(serviceDatabase());
 }
 
+/** What a failed read says. A fault in AI Cafe's own saved connection is not an answer from Toast. */
+export function toastFailureText(error:ToastApiError) {
+  if(error.category==="pagination_invalidated")
+    return "Toast API pagination_invalidated (HTTP 409): configuration changed during page-token pagination; restart this operation from the first page without pageToken.";
+  if(error.category==="saved_connection_unavailable")
+    return "AI Cafe could not read its own saved Toast connection just now. This is not an answer from Toast, and it does not mean Toast is disconnected.";
+  return "Toast API "+error.category+(error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:"");
+}
+
 export function configuredToastLiveRead(businessId:string):ToastLiveTools {
   const client=createToastClient(serviceDatabase(),businessId);
   return {
     locations:async()=>{
       let saved:Awaited<ReturnType<typeof client.verifiedLocations>>;
       try { saved=await client.verifiedLocations(); }
-      catch { throw new ToolFailure("The verified Toast locations could not be retrieved."); }
+      catch(error) {
+        throw new ToolFailure(error instanceof ToastApiError&&error.category==="saved_connection_unavailable"?toastFailureText(error)
+          :"The verified Toast locations could not be retrieved.");
+      }
       const now=new Date();
       const locations=saved.configuration?saved.locations.map(({restaurant_guid,toast_time_zone:zone,closeout_hour:hour})=>{
         // Missing or obsolete configuration cannot establish a reporting day.
@@ -153,12 +165,7 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
           paginationMode:operation.page?(operation.endpoint==="orders/v2/ordersBulk"?"fixed-page-link":"page-token"):null,
           payload:retained};
       }catch(error){
-        if(error instanceof ToastApiError){
-          if(error.category==="pagination_invalidated")
-            throw new ToolFailure("Toast API pagination_invalidated (HTTP 409): configuration changed during page-token pagination; restart this operation from the first page without pageToken.");
-          throw new ToolFailure("Toast API "+error.category+
-            (error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:""));
-        }
+        if(error instanceof ToastApiError)throw new ToolFailure(toastFailureText(error));
         throw error;
       }
     }

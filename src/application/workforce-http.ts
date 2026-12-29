@@ -84,10 +84,11 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       // particular completed turn. Never link a session outside this scope.
       const deliveredSessionId = delivery?.session_id === existing.target.session_id
         ? existing.target.session_id : null;
+      const refused = delivery && await workforce.refusedDelivery(owner, current, existing, delivery);
       return json({ ...routineSummary(existing), latestDelivery: delivery ? {
         id: delivery.id, sessionId: deliveredSessionId,
         status: delivery.status, createdAt: delivery.created_at, scheduledAt: delivery.scheduled_at,
-        source: delivery.source.type,
+        source: delivery.source.type, ...(refused ? { refused } : {}),
       } : null });
     });
   }

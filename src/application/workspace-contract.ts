@@ -142,6 +142,8 @@ export type RoutineDelivery = {
   createdAt: number;
   scheduledAt: number | null;
   source: "manual" | "automation";
+  /** The AI service turned the run away before it did anything, and whether the job is still to run again by itself. */
+  refused?: { again: boolean };
 };
 export type RoutineDetailSummary = RoutineSummary & { latestDelivery: RoutineDelivery | null };
 

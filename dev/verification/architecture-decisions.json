@@ -38060,7 +38060,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
-          "after": "c9286c27020d8766555dbe1aeee82ffc9a7b9d6bf3f2cb6ff059043b53b216b8",
+          "after": "6b3cea4de2f914bde4e2c4f83de367bdd8cf3e0e9b5a4f9cea7244f63a04fa0c",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -38068,7 +38068,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "3b7b84626cada6451708b7a96678efb9337cf80da25e4c413ab3a8aa6c8dfff2",
+          "after": "392c78029627bc9b1dbb5ad3c4afd33f664e5039f85f2e77e65f59bc11fc1d69",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38084,7 +38084,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "c52209e4454fa6bff4bbcad61be97a6873c9e3b93f8a4b2373ddda35769fbf0f",
+          "after": "02ba55e238bbde016e17b0f4e26ae3114a5772bf675616acab3d75551b9981d4",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38092,7 +38092,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
-          "after": "ec995497a527ca205091630f1be0375d84e038c32be34e9b739e93df8c445d89",
+          "after": "7ab07566188925157bb1821e5098dcbee07848857dc9ebab3affb8f96bb8174f",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -38100,7 +38100,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
-          "after": "c9286c27020d8766555dbe1aeee82ffc9a7b9d6bf3f2cb6ff059043b53b216b8",
+          "after": "6b3cea4de2f914bde4e2c4f83de367bdd8cf3e0e9b5a4f9cea7244f63a04fa0c",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -38130,17 +38130,17 @@
           ]
         },
         {
-          "id": "artifact:src/application/workforce-http.ts",
-          "before": "dbfbf5b0e34465df70fa9c77a1f42604b61ff1dc1d6dd63304ba88d255934406",
-          "after": "b27ae00ded07248bd08e0e528c7520ec252bfedaad102ba06cff64aa20ce14af",
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "9b9078899403b790a54be6c5b801a650b51e891b23c41b5b91868aae0b251a78",
+          "after": "5e3cd1c09701c1a007a5d791358174e3b5908fddb82f8723cffb34e5535e1409",
           "locations": [
-            "src/application/workforce-http.ts"
+            "src/application/workforce-reliability.test.ts"
           ]
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
-          "after": "ce9d428b24b4541aa8deb8727ad9e783a8d669fbe9a1d0d9528ea9a376d701cc",
+          "after": "b873a0473c994841165d4d107b10718a2ee502bada59633b27cf485208c96990",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -38148,7 +38148,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "ab362ebfec3a7baeb8a1b0ebf2cdf30be09d9c0c4b8f2e05effb5c80d8f3695c",
-          "after": "2455dce241a77592cd5fc72decedca90044bd9c75018e2bde31776ab4e5d08b6",
+          "after": "55a78a8d3df32aa9793dced2f3756c418196df8b2ce67829f5c7cfc50e90658e",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -38183,6 +38183,22 @@
           "after": "e09c7e05d16ba2ae9a9e296f51e370a50d6b257c2b7d98a1669912cf1b452005",
           "locations": [
             "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "5074c37176cbc64b0ebf74ef6e1ef3956a3fd413cf4b9ccea2f7fea87a663d1a",
+          "after": "283ae66ef3673398ed0394f99ee214c913ffe25446987faf6a43c0804688eb43",
+          "locations": [
+            "src/integration/pos/toast/client.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
+          "before": "b3a46c282c3476a1a1323faf175a19b2f740202bcf1cec6e57577737ccca7cea",
+          "after": "b9e521a2140fb2f71ccd171e890743f1f7a93ab7a491a339189be8c8d63fe28c",
+          "locations": [
+            "src/integration/pos/toast/live-read.test.ts"
           ]
         },
         {
@@ -38236,7 +38252,7 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": "959f82ce9002f40db3720bf4cbb87b1c76182cbfaf380b61993a301fdc7be4f7",
-          "after": "660008fb097099a7450a3c081441502d3238e4c1616c031f0da6da685cea3be2",
+          "after": "2b1e00eb222485577d6a5adf5bc87091d7d7b56504bb494e8fe5729d23761bde",
           "locations": [
             "src/presentation/work.tsx"
           ]
@@ -38252,7 +38268,7 @@
         {
           "id": "cross-block-use:application->src/integration/business-mcp.ts",
           "before": "32ec366c51e3aa7aa3daba621c3bb3eb1bcc1c7ade7a2f08e8b1daeb14a84285",
-          "after": "640091bb83a282f5aab5a641600cd3c194652f6a86c4e44cbc60e033a282d2b5",
+          "after": "d6bb1d1ec86a152111180c19557c47557a05331ecab5f00289f6bef9c5d28c48",
           "locations": [
             "app/api/employee-mcp/route.ts",
             "src/application/decision-review.ts",
@@ -38262,6 +38278,7 @@
             "src/application/mcp-calls.ts",
             "src/application/meeting.ts",
             "src/application/workforce-http.ts",
+            "src/application/workforce-reliability.test.ts",
             "src/application/workforce.ts"
           ]
         },
@@ -38371,9 +38388,17 @@
           ]
         },
         {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "15ac6b372f98b4fc157bcd1a6ebbc52408e1807e20e424345eb0bf045ceaa3fd",
+          "after": "b15bcd4042804c83001489f2d509ea3b0c52bcd028a8fa10a15b5964beb89e8b",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "60b2bfb003812788072a3e4904008c56c87d93626eb716930231c5aec98bcf76",
-          "after": "1ddcd2790ac84c38fad0f5fc8cae17a81da0b11104d4f7dd4e95a326e4209ded",
+          "after": "7e9a6bcb75fda8fa8a2d453d78e8a966788162f01fc275156067341f2b09df4d",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -38417,6 +38442,14 @@
           "locations": [
             "src/business/workforce-store.ts"
           ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.test.ts",
+          "before": "fbb2d4c9a844bc9283b17bfa334da03ce196d77b9543c86c640bd6be4b4f2a5e",
+          "after": "24849adca77952eeb219f8a93c7ef83f40354447a0b60e4304e797737c4b3ae8",
+          "locations": [
+            "src/integration/pos/toast/client.test.ts"
+          ]
         }
       ]
     },
@@ -38428,12 +38461,12 @@
       "nativeAlternatives": [
         {
           "name": "Assistant UI generative UI vocabulary, Citation",
-          "reference": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/generative-ui",
+          "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
           "result": "No longer offered: its source is the model's own claim, and it is drawn as a box for each. It stays in the owner's renderer for answers saved with it."
         },
         {
           "name": "Assistant UI source message parts and the registry's Sources",
-          "reference": "https://www.assistant-ui.com/docs/ui/sources",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
           "result": "Not used. A source part is a web address or a document. What was read here is a service, with no address to open."
         },
         {
@@ -38594,6 +38627,118 @@
           "after": "98799c6c312599a35a2af2c694c6fcfd6026d212242157a009207e91506d2b12",
           "locations": [
             "src/presentation/design/generative-ui-tokens.css"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unreached-is-not-disconnected-20261229",
+      "title": "A connection check that failed says so, and only a known missing connection points to the owner",
+      "owner": "application",
+      "necessity": "The employees' profile gave the same shape to a café that never connected a till and to one whose saved connection could not be read for some hours, with an offer to connect it and the reason dropped. On December 27 one employee saved that as the owner's choice. A failed read of the app's own database was reported as an answer from Toast.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API MCP connection records",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Not enough: a server that did not connect is recorded for the session, but Toast is read by the app's own server, and an unconnected service has no server at all."
+        },
+        {
+          "name": "Toast API errors",
+          "reference": "https://doc.toasttab.com/doc/devguide/authentication.html",
+          "result": "Used as they are for what Toast answers. They cannot describe a request that never left because the app could not read its own saved connection."
+        }
+      ],
+      "ownership": "Integration says whether Toast or the app's own database failed. Application says connected, known not to be connected or not checked for each service.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "replacementImpact": "Changed: the connections part of employee_profile. `managedBy` stands with each service that is known not to be connected instead of once for all, and a failed check has its own state and sentence. No rule or instruction for employees, tool, route or table.",
+      "authorization": "Owner's yes in the project chat, Dec 29, 2026, to say that a service could not be reached just now, for every service, and to ask for a connection only when it is known to be missing.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "The December 27 outage names no owner, no Settings and nothing to connect. A new café still sees what it can connect and who does it."
+        },
+        {
+          "path": "src/integration/pos/toast/client.test.ts",
+          "observation": "A failed read of the saved connection is the app's own fault and sends nothing to Toast. Toast refusing is still Toast's."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "9bf9789968cd74283eba1f2659643712491b6b0798ade9cac693e18cda712aa6",
+          "after": "79a1f9c43836a2418da324b1dcaea8566432ddf383f98fb9a3e8d607de1f486e",
+          "locations": [
+            "src/integration/pos/toast/client.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "c1c634a49ae7a079de656cb985591a117d15aac3dc515da5683ee3bd1615a446",
+          "after": "29442e5c755bcd7f751c03ec963ee24050f9cde4a91d89646f54304522d6b800",
+          "locations": [
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "repeat-refused-own-jobs-20261229",
+      "title": "An employee's own one-time job that the AI service refused runs again, when it is clear that it never ran",
+      "owner": "application",
+      "necessity": "OpenAI marks a scheduled job as delivered before its work starts and runs a one-time automation once. The app repeated only the checks of accepted plans after a refusal, so an employee's own retry was lost on December 28.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API automations: manual run, update or a second run of the same automation",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Rejected for the reasons measured on December 24: a manual run goes to the first session, and one that has run can be neither moved nor rescheduled (409)."
+        },
+        {
+          "name": "OpenAI Agents API session turns and items",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents",
+          "result": "Used. Turn times, status, error code and items show whether the run did anything. A delivery names no turn, so any other possible explanation means the job is not repeated."
+        }
+      ],
+      "ownership": "AI finds the runs a delivery can have started and whether each was refused (refusedRuns). Application decides which jobs may be repeated and schedules them through the path that already repeats a plan's check (repeatRefusedChecks, createRoutine). Presentation says that one didn't run.",
+      "capabilities": [
+        "managed-scheduling-and-recovery"
+      ],
+      "replacementImpact": "Extended, not duplicated: the same trigger, lock, authority, receipt and lookup as for a plan's check. A replaced job keeps its marks, so its employee can still stop it. After finished work the app makes about five more provider reads for the employee. No scheduler, table, tool or instruction to employees.",
+      "authorization": "Owner requests in the project chat, Dec 29, 2026: a run that was not successful because the usage limit was reached should run again, and their yes to add it.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "The December 28 shape (delivered, refused without items, next day's work finished in a new session) is repeated once in the current work, also after days without finished work. Eleven cases in which it is unclear, stopped, set again or too late are not."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app the job's page says that it didn't run and when it is run again."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "b90d62f9ba481d6f60bbc1cdd9594a67137cf940b49b11865a930dc74d38dc35",
+          "after": "265bf2146ef0dc33f1d24d4cb81a23008c27266f503933d4c440d6c12cdbe210",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "dbfbf5b0e34465df70fa9c77a1f42604b61ff1dc1d6dd63304ba88d255934406",
+          "after": "5aaa8afb9b6ace80af96a82fc820fce725b10c2cb11a667b3aafbcf7a31eb719",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "84befe1c8c0291635f5925a07914648bc3bb00c6435353fcdbb9c5eb280f8437",
+          "after": "98cec5952af8d738a5b175b61d3c3596797f0aec14feb71168f8ee7ecdef852d",
+          "locations": [
+            "src/ai/managed-agents.ts"
           ]
         }
       ]

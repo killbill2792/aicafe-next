@@ -6,7 +6,8 @@ import {getCache} from "@vercel/functions";
 import type {RuntimeCache} from "@vercel/functions";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
-export type ToastFailure = "invalid_request"|"invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
+/** `saved_connection_unavailable`: AI Cafe's own database did not answer. Every other one is about Toast or what was asked of it. */
+export type ToastFailure = "invalid_request"|"invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"saved_connection_unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
 export class ToastApiError extends Error {
   constructor(public readonly category:ToastFailure, public readonly status?:number, public readonly retryAt?:string, public readonly toastCode?:string, public readonly toastMessage?:string) {
     super("Toast request failed: "+category);
@@ -190,7 +191,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
         .eq("business_id",businessId).neq("state","disconnected").maybeSingle(),
       db.from("toast_location_mappings").select(locationColumns).eq("business_id",businessId),
     ]);
-    if(credential.error||locations.error)throw new ToastApiError("unavailable");
+    if(credential.error||locations.error)throw new ToastApiError("saved_connection_unavailable");
     const parsed=savedConnection.safeParse({businessId,credential:credential.data??null,locations:locations.data??[]});
     if(!parsed.success)throw new ToastApiError("invalid_response");
     return parsed.data;
@@ -245,7 +246,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
         .eq("api_origin", expected.api_origin).eq("client_id", expected.client_id)
         .neq("state", "disconnected").select("business_id").maybeSingle()
       : await update;
-    if (result.error) throw new ToastApiError("unavailable");
+    if (result.error) throw new ToastApiError("saved_connection_unavailable");
     if (expected && !result.data) { await forget(); throw new ToastApiError("authorization_changed", 409); }
     await forget();
   }
@@ -275,7 +276,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
         if(current.retry_after&&Date.parse(current.retry_after)>Date.now())
           throw new ToastApiError("rate_limited",429,current.retry_after);
         const {data:claimed,error:claimError}=await db.rpc("toast_claim_auth_lease",{p_business_id:businessId});
-        if(claimError)throw new ToastApiError("unavailable");
+        if(claimError)throw new ToastApiError("saved_connection_unavailable");
         if(!claimed){await wait(400);continue;}
         try{
           // A token may have been refreshed while this worker claimed its lease.
@@ -310,7 +311,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
             p_ciphertext:encryptToken(accessToken),
             p_expires_at:new Date(Date.now()+expiresIn*1000).toISOString(),
           });
-          if(saveError)throw new ToastApiError("unavailable");
+          if(saveError)throw new ToastApiError("saved_connection_unavailable");
           if(!committed)continue; // Lease expired or credential rotated. Never use stale token.
           await connection(true);
           return accessToken;
@@ -336,7 +337,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
     const retryAt=toastRetryAt(response);
     const hash=createHash("sha256").update(clientId).digest("hex");
     const {error}=await db.rpc("toast_claim_client_budget",{p_hash:hash,p_block_until:retryAt});
-    if(error)throw new ToastApiError("unavailable");
+    if(error)throw new ToastApiError("saved_connection_unavailable");
     const ttl=Math.ceil((Date.parse(retryAt)-Date.now())/1000);
     if(ttl>0)try { await cache.set(blockKey(clientId),retryAt,{ttl,name:"toast-client-block"}); } catch { /* Toast still answers 429. */ }
   }
@@ -411,7 +412,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
           const {error}=await db.rpc("toast_invalidate_token_if_match",{
             p_business_id:businessId,p_expected_ciphertext:latest.bearer_token_enc,
           });
-          if(error)throw new ToastApiError("unavailable");
+          if(error)throw new ToastApiError("saved_connection_unavailable");
           // The rejected token may still be saved on other instances.
           await forget();
           bearer=await token(pinned);
@@ -481,7 +482,7 @@ export async function reconcileSavedToastConnections(db:SupabaseClient,cache:Toa
     db.from("toast_api_credentials").select("business_id,state,"+fingerprintColumns),
     db.from("toast_location_mappings").select("business_id,"+locationColumns),
   ]);
-  if(credentials.error||locations.error)throw new ToastApiError("unavailable");
+  if(credentials.error||locations.error)throw new ToastApiError("saved_connection_unavailable");
   const credentialRows=(credentials.data??[]) as unknown as {business_id:string;state:string}[];
   const locationRows=(locations.data??[]) as unknown as {business_id:string}[];
   const current:Record<string,string>={};

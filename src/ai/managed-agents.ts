@@ -25,6 +25,8 @@ export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automatio
 const refusals = new Set<NonNullable<Turn["error"]>["code"] | undefined>(["session_budget_exceeded", "usage_limit_exceeded", "project_spend_limit_exceeded",
   "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "billing_not_active", "credit_balance_exhausted", "rate_limit_exceeded",
   "flex_unavailable", "server_overloaded", "connection_failed", "server_error", "request_timeout", "internal_error"]);
+/** How long after a delivery its input can still be what started a run. */
+const arrivalSeconds = 300;
 export type AgentInput = AgentSessionInputMessageParam["content"];
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
@@ -814,6 +816,25 @@ export class ManagedAgents {
         if (!turn.subagent_id && turn.status === "failed" && refusals.has(turn.error?.code)) return turn.completed_at ?? turn.created_at;
       }
     } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+  }
+
+  /** The runs a delivery started, when the model service turned every one of them away. A delivery names no turn, and its input
+   * can arrive some time after it, so this answers only when there is no other explanation: nothing was running when it was
+   * delivered, and whatever started in the minutes after it was refused. */
+  async refusedRuns(delivery: { session_id: string | null; created_at: number }) {
+    const runs: Turn[] = [];
+    try {
+      for await (const turn of this.turns(delivery.session_id!, "desc")) {
+        if (turn.subagent_id || turn.created_at > delivery.created_at + arrivalSeconds) continue;
+        if (turn.created_at < delivery.created_at) {
+          if ((turn.completed_at ?? Infinity) > delivery.created_at) return [];
+          break;
+        }
+        if (turn.status !== "failed" || !refusals.has(turn.error?.code)) return [];
+        runs.push(turn);
+      }
+    } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; return []; }
+    return runs;
   }
 
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {

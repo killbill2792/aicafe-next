@@ -49,7 +49,7 @@ export function useWorkRows(noted: readonly Chore[] = []) {
     for (const r of routines) {
       const once = r.type === "once", over = r.status === "completed";
       rows.push({ key: "r" + r.id, s: !over && (r.status === "paused" || ownerPaused) ? "paused" : once ? "chore" : "routine", title: r.name, ...(once ? { chore: { from: "schedule", at: (r.run_at ?? 0) * 1000, over } } : {}),
-        why: r.status === "completed" ? "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
+        why: over ? once ? describeSchedule(r) + " · open to see if it ran" : "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
     }
   }
   for (const { id, employeeId, title, at } of noted) {
@@ -382,7 +382,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
     : { type: "once", name: r.name, run_at: r.run_at, instructions };
   return (
     <div className="panel-body">
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : routine.type === "once" ? "chore" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "completed" ? "Schedule completed" : routine.status === "paused" ? "Paused" : routine.type === "once" ? "Chore" : "Routine"}</span></div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : routine.type === "once" ? "chore" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "completed" ? delivery?.routineId === routineId && delivery.value?.refused ? "Didn’t run" : routine.type === "once" ? "Its time has passed" : "Schedule completed" : routine.status === "paused" ? "Paused" : routine.type === "once" ? "Chore" : "Routine"}</span></div>
       <h2 style={{ fontSize: 20, letterSpacing: "-.015em", margin: "0 0 14px" }}>{routine.name}</h2>
       <dl className="kv">
         <dt>Owner</dt><dd><EmployeeMark employee={employee} size={22} />{employee.name}</dd>
@@ -393,7 +393,9 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
       </dl>
       <div className="p-sect">Latest delivery</div>
       {delivery?.routineId === routineId && (
-        <p className="foot">{delivery.value
+        <p className="foot">{delivery.value?.refused
+          ? `Didn’t run. It was due ${new Date(delivery.value.createdAt * 1000).toLocaleString()}, but the AI service couldn’t take on work then.${delivery.value.refused.again ? ` ${employee.name} gets it again after their next finished work.` : ""}`
+          : delivery.value
           ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${new Date(delivery.value.createdAt * 1000).toLocaleString()}. Delivery does not confirm work completion.`
           : "No delivery recorded by OpenAI."}</p>
       )}
@@ -401,7 +403,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
         <button className="btn sm" onClick={() => { nav.openPanel(null); nav.go({ name: "thread", id: delivery.value!.sessionId! }); }}>Open receiving conversation</button>
       )}
       {deliveryError && <p className="foot" role="alert">{deliveryError}</p>}
-      <div className="btnrow"><button className="btn sm" disabled={deliveryBusy} onClick={() => void checkDelivery()}>{deliveryBusy ? "Checking…" : "Check latest delivery"}</button></div>
+      <div className="btnrow"><button className="btn sm" disabled={deliveryBusy} onClick={() => void checkDelivery()}>{deliveryBusy ? "Checking…" : routine.type === "once" && routine.status === "completed" ? "Check if it ran" : "Check latest delivery"}</button></div>
       {employee.state === "paused" ? (
         // Routines can't change while their employee is paused; say how to continue instead of offering controls that fail.
         <p className="empty" style={{ padding: 0 }}>{employee.name} is paused. Resume {employee.name} from their profile to change this routine.</p>

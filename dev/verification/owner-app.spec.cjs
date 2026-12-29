@@ -700,6 +700,15 @@ test("what an employee plans to do once shows as a chore, never as a card to app
   await page.locator(".lrow", { hasText: "Recheck Saturday evening cover" }).click();
   await expect(page.locator("aside.panel")).toContainText("Chore");
   await expect(page.locator("aside.panel").getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  // One the AI service turned away is never called done. The reliability test covers how the app knows.
+  await page.route("**/api/workforce/*/routines/*", async route => {
+    const response = await route.fetch(), detail = await response.json();
+    await route.fulfill({ response, json: { ...detail, latestDelivery: { ...detail.latestDelivery, refused: { again: true } } } });
+  });
+  await page.locator("aside.panel").getByRole("button", { name: "Check latest delivery" }).click();
+  await expect(page.locator("aside.panel")).toContainText(/Didn’t run\. It was due .* Luna gets it again after their next finished work\./);
+  await expect(page.locator("aside.panel")).not.toContainText("Delivered");
+  await capture(page, "chore-did-not-run", testInfo);
 });
 
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {

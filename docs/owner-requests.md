@@ -172,6 +172,13 @@ names the owner, a staff member or someone from outside is always the owner's to
 **Chores**, in Work and on the employee's page beside Routines: follow-ups scheduled once, and decisions the employee saved in the last week that no
 question or plan put to the owner (`chores` in `src/business/workforce-store.ts`). Work that comes back is a routine.
 
+**A one-time job the AI service refused.** OpenAI marks a scheduled job as delivered before its work starts, so a spending limit or
+an outage can leave one "completed" that never ran. The app runs an employee's own job again, once for each refusal and in its own
+words, after that employee's next finished work, also when that is in a later day's session (`refusedFollowUps`). A job can reach
+people, so it is repeated only when its run left nothing behind and nothing else could have been it (`refusedOutright`). Not repeated: one that
+was stopped, one the employee set again, and one more than a week past its time. Its page says that it didn't run. A plan's check
+only reads and keeps its wider rule (`repeatRefusedChecks`), and a daily routine simply comes back.
+
 **A sign or poster.** A plan that needs a printed piece says so (`material`), and its card has a link that writes "I don't have
 a sign. Please design one." on the line, for the owner to send or change. The note reaches the proposing employee even when a person carries the plan out, and `create_image`
 makes the piece, or returns the one the café already has in the same shape. `piece` holds everything asked for in it and is

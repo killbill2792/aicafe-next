@@ -267,3 +267,23 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** What the app can observe is not asked from the model. A part of a library that lets a claim look verified is not offered until something checks it.
 
 **The repair.** The source card is no longer offered. The app names under each answer the services that were really read in that turn, by the same test that stands behind a save (`answerSource` in `src/application/learning.ts`), in one small line. Saved cards still open, without the box. Not covered: an answer that only builds on an earlier turn, a saved note or a colleague's message has no line, and an employee can still write a link in its own words.
+
+### 2026-12-29 · A check that failed is not the answer "not connected"
+
+**What went wrong.** On December 27 the café's till was connected, and for some hours the app could not read its own saved connection to it. The employees' profile then said the till's state was "unknown" and listed it as one to connect, with "The owner connects these in Settings." One employee believed that, asked the owner to connect it or leave it disconnected, and saved the answer as the owner's choice. Hours after the till worked again that employee still said it was disconnected. Another kept a retry of its own and lost nothing.
+
+**Why.** That shape was made for cafés that had connected nothing yet. "Not connected" and "could not be checked" went through the same line, and the reason was dropped. A failed read of the app's own database was also reported as "Toast API unavailable".
+
+**The rule.** A failed check is no news about what it checks. Whoever acts on a state is told which of the two it is, and an offer to connect something needs to know that it is not connected.
+
+**The repair.** For every service in the profile, only a known state names who connects it. A check that failed says that the service could not be reached just now and that this does not mean it is disconnected. A fault in the app's own saved connection has its own reason. No instruction to employees was added: another employee had already planned a retry without one.
+
+### 2026-12-29 · Work left out for a reason still needs someone to finish it
+
+**What went wrong.** An employee's own retry was delivered on December 28 while the usage limit was reached. OpenAI marked it completed and its run was refused, so it never ran, and nothing said so or ran it again.
+
+**Why.** #189 repaired this on December 24 for the checks of accepted plans, and left out all other one-time work on purpose: it can act, and any refusal since the delivery counted as possibly its own. The reason was right. That such work was then simply lost, and shown as completed, was not among the open points.
+
+**The rule.** When a case is left out because acting on it could do harm, say what happens to it instead, and look for what would make it safe.
+
+**The repair.** The same path repeats an employee's own one-time job, with a test that leaves no other explanation: nothing was running when it was delivered, every run that started in the minutes after it was refused, and none of them left a call or a word. That is the shape measured for #189 (delivery at 69 seconds, refused run at 70, no saved items). When that isn't clear, the job isn't repeated, and its page still says only that it was delivered.

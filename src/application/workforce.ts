@@ -407,6 +407,11 @@ type ExternalBinding = ExternalMcpBinding & { endpoints: Readonly<Record<string,
 const squareConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), expires: z.number(),
   redirectUri: z.string(), environment: z.enum(["production", "sandbox"]), consent: z.string() });
 const googleConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), verifier: z.string(), expires: z.number(), clientId: z.string(), redirectUri: z.string() });
+/** How long after its time a job an employee set for itself is still run once the model service answers again. Its own words say
+ * what it is for, so the employee judges what is left of it. A spending limit can last until the month ends. */
+const lateFollowUpSeconds = 7 * 86_400;
+/** States in which the owner has a connection to make. One that could not be checked is not among them. */
+const unconnected: ReadonlySet<string> = new Set(["not connected", "disconnected", "needs-reconnect"]);
 type PeerRead = (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>;
 export type EvidenceDelivery = <T>(deliver: () => T | Promise<T>) => Promise<T>;
 
@@ -1837,7 +1842,7 @@ export class Workforce {
   }
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, replaces?: string) {
+    standing?: { sessionId: string; resume: boolean }, replaces?: Pick<Automation, "id" | "metadata">) {
     const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing, false, replaces));
     if (!result) throw conflict();
     return result;
@@ -1846,7 +1851,7 @@ export class Workforce {
   /** `replaces` is a one-time routine that ran without its work being done. OpenAI neither reschedules nor moves one that
    * has run, so the same request gets a new one in the employee's current work. Its receipt changes only once that exists. */
   private async createRoutineLocked(connection: WorkforceConnection, owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: string) {
+    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: Pick<Automation, "id" | "metadata">) {
     const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId.toLowerCase() };
     let digest = this.digest(JSON.stringify([schedule, instructions]));
     const employee = await this.store.employee(owner, employeeId, connection);
@@ -1860,7 +1865,7 @@ export class Workforce {
     // Ordinary create/retry requests must still match their original payload.
     const standingResume = !!(standing?.resume && receipt?.dispatched &&
       request.id === starterId(owner, standingKey + sessionId));
-    const replacing = replaces !== undefined && receipt?.native_id === replaces;
+    const replacing = replaces !== undefined && receipt?.native_id === replaces.id;
     if (replacing) digest = receipt.input_digest;
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
@@ -1919,7 +1924,8 @@ export class Workforce {
         }
         const binding = await this.confirmedSessionMcpScope(employee, session, connection);
         return this.agents.schedule(sessionId, {
-          ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed ? { aicafe_managed_routine: "true" } : {}) },
+          ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed || replaces?.metadata?.aicafe_managed_routine === "true" ? { aicafe_managed_routine: "true" } : {}),
+            ...(replaces?.metadata?.aicafe_combined === "true" ? { aicafe_combined: "true" } : {}) },
         }, instructions, binding);
       });
     } catch (error) {
@@ -2083,23 +2089,28 @@ export class Workforce {
 
   /** The café's integrations and their state, as the owner's Settings shows them. An
    * unconnected integration has no native tool, so without this an employee cannot tell
-   * that it exists or ask the owner to connect it. */
+   * that it exists or ask the owner to connect it. Only one known not to be connected says who connects it:
+   * a check that failed says just that, and is no news about the connection. */
   private async connections(owner: Owner) {
-    const google = this.googleConfig
-      ? await this.googleConnection(owner).then(({ state, services }) => ({ state, services }), () => ({ state: "unknown" }))
-      : { state: "unavailable" };
-    return {
+    const managedBy = "The owner connects these in Settings.";
+    const unchecked = (service: string) => (error: unknown) => {
+      console.warn("Connection could not be checked", { service, detail: error instanceof ToolFailure ? error.message : error instanceof Error ? error.name : undefined });
+      return { state: "could not be checked", detail: `${service} could not be reached just now. This does not mean it is disconnected.` };
+    };
+    const [toast, square, google] = await Promise.all([
       // The café's own connection: live Toast returns its verified locations only while its
-      // credentials are connected, the same answer the toast_locations tool gives. A café that
-      // has not connected a point of sale may use any system; name only what AI Cafe can connect.
-      pointOfSale: await (async () => {
-        const state = !this.liveToast ? "not connected" : await this.liveToast(owner.businessId).then(toast => toast.locations())
-          .then(found => (found as { locations: unknown[] }).locations.length ? "connected" : "not connected", () => "unknown");
-        return state === "connected" ? { system: "Toast", state } : { state, connectable: ["Toast", ...(this.square ? ["Square"] : [])] };
-      })(),
-      ...(this.square ? { square: await this.squareConnection(owner).then(({ state }) => ({ state }), () => ({ state: "unknown" })) } : {}),
+      // credentials are connected, the same answer the toast_locations tool gives.
+      !this.liveToast ? { state: "not connected" } : this.liveToast(owner.businessId).then(live => live.locations())
+        .then(found => ({ state: (found as { locations: unknown[] }).locations.length ? "connected" : "not connected" }), unchecked("Toast")),
+      this.square ? this.squareConnection(owner).then(({ state }) => ({ state, ...(unconnected.has(state) ? { managedBy } : {}) }), unchecked("Square")) : undefined,
+      this.googleConfig ? this.googleConnection(owner).then(({ state, services }) => ({ state, services,
+        ...(unconnected.has(state) || state === "connected" && services.length < Object.keys(googleEndpoints).length ? { managedBy } : {}) }), unchecked("Google")) : { state: "unavailable" },
+    ]);
+    return {
+      // A café that has not connected a point of sale may use any system; name only what AI Cafe can connect.
+      pointOfSale: toast.state === "not connected" ? { ...toast, connectable: ["Toast", ...(square && unconnected.has(square.state) ? ["Square"] : [])], managedBy } : { system: "Toast", ...toast },
+      ...(square ? { square } : {}),
       googleWorkspace: google,
-      managedBy: "The owner connects these in Settings.",
     };
   }
 
@@ -4934,15 +4945,77 @@ export class Workforce {
       const at = !deliveryFailed && review.measurable ? await this.agents.refusedSince(delivery) : undefined;
       if ((at !== undefined) !== refused) continue;
       delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed,
-        refused:at === undefined ? undefined : {at,name:routine.name,instructions:routine.target.instructions}});
+        refused:at === undefined ? undefined : {at,routine,instructions:routine.target.instructions}});
     }
     return delivered;
   }
 
-  /** Schedules again each plan check the model service may have refused, once this employee's work has started and finished
-   * after that refusal: the service answers again. A check only reads, so doing it late or twice changes nothing. */
+  /** When the model service turned a delivery away before any of its work was done. What a job of the employee's own does can
+   * reach people, so unlike a plan's check it counts as refused only when its run left nothing behind: no call and no words. */
+  private async refusedOutright(delivery:{session_id:string|null;created_at:number}) {
+    const runs=await this.agents.refusedRuns(delivery);
+    for(const run of runs)for await(const item of this.agents.turnItems(delivery.session_id!,run.id))
+      if(item.type!=="reasoning" && !(item.type==="message" && item.role==="user") && !(item.type==="mcp_call" && item.name===connectionStep))return;
+    return runs.length ? Math.max(...runs.map(run=>run.completed_at ?? run.created_at)) : undefined;
+  }
+
+  /** What the owner sees of a delivered routine that the model service turned away, and whether it is still to run again. */
+  async refusedDelivery(owner:Owner, employee:Employee, routine:Automation, delivery:NonNullable<Awaited<ReturnType<ManagedAgents["latestRoutineDelivery"]>>>) {
+    if(delivery.status!=="completed" || routine.target.type!=="existing_session" || delivery.session_id!==routine.target.session_id ||
+      await this.refusedOutright(delivery)===undefined)return;
+    return {again:!!await this.ownFollowUp(owner,employee.id,routine)};
+  }
+
+  /** The request behind a one-time job an employee set for itself, while this is still its latest run and not long past. */
+  private async ownFollowUp(owner:Owner, employeeId:string, routine:Automation) {
+    const {metadata}=routine;
+    if(routine.type!=="once" || routine.status!=="completed" || routine.run_at<Date.now()/1000-lateFollowUpSeconds ||
+      metadata?.aicafe_managed_routine!=="true" || !metadata.aicafe_request_id)return;
+    const request:WorkRequest={businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:metadata.aicafe_request_id};
+    const receipt=await this.withOwnerRead(owner,c=>this.store.workRequest(c,request));
+    return receipt?.native_id===routine.id && receipt.recipient_id===employeeId && receipt.input_digest===metadata.aicafe_request_digest ? request : undefined;
+  }
+
+  /** The employee's own one-time jobs that never ran because the model service refused them. One that has run stays with the
+   * day's work it was sent to, so this looks there, in the day before, and further back while no day finished any work. */
+  private async refusedFollowUps(owner:Owner, employeeId:string) {
+    const employee=await this.withEmployeeRead(owner,employeeId,async current=>current);
+    const refused:{request:WorkRequest;refused:{at:number;routine:Automation;instructions:string}}[]=[], active:Automation[]=[];
+    if(!ready(employee) || !employee.autonomous || employee.authorized_by!==owner.userId)return refused;
+    let sessionId=employee.work_session_id ?? undefined;
+    for(let day=0;sessionId && day<=lateFollowUpSeconds/86_400;day++){
+      const session=await this.sessionIfPresent(sessionId);
+      if(!session)break;
+      for await(const routine of this.agents.routines(session.id)){
+        if(routine.target.type!=="existing_session" || routine.target.session_id!==session.id)continue;
+        if(routine.status==="active")active.push(routine);
+        const request=await this.ownFollowUp(owner,employeeId,routine);
+        const delivery=request && await this.agents.latestRoutineDelivery(routine.id);
+        if(!delivery || delivery.status!=="completed" || delivery.session_id!==session.id)continue;
+        const at=await this.refusedOutright(delivery);
+        if(at!==undefined)refused.push({request,refused:{at,routine,instructions:routine.target.instructions}});
+      }
+      if(day){
+        let finished=false;
+        for await(const turn of this.agents.turns(session.id,"desc")){
+          if(turn.subagent_id)continue;
+          finished=turn.status==="completed";
+          break;
+        }
+        if(finished)break;
+      }
+      sessionId=session.metadata.aicafe_predecessor;
+    }
+    // One the employee has since set again itself is not set twice.
+    return refused.filter(({refused:{routine,instructions}})=>!active.some(other=>other.name===routine.name &&
+      other.target.type==="existing_session" && other.target.instructions===instructions));
+  }
+
+  /** Schedules again each plan check and each job of the employee's own that the model service refused, once this employee's
+   * work has started and finished after that refusal: the service answers again. A check only reads, so doing it late or
+   * twice changes nothing; a job is repeated only when it never ran (refusedOutright), in its own words. */
   private async repeatRefusedChecks(owner:Owner, employeeId:string, workedIn:string) {
-    const checks=await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true});
+    const checks=[...await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true}),...await this.refusedFollowUps(owner,employeeId)];
     if(!checks.length)return;
     let answered=0;
     for await(const turn of this.agents.turns(workedIn,"desc")){
@@ -4950,9 +5023,9 @@ export class Workforce {
       if(turn.status==="completed")answered=turn.created_at;
       break;
     }
-    for(const {request,nativeId,refused} of checks)if(answered>refused!.at)
-      await this.createRoutine(owner,employeeId,request.id,{type:"once",name:refused!.name,run_at:Math.ceil(Date.now()/1000)+60},
-        refused!.instructions,undefined,nativeId!);
+    for(const {request,refused} of checks)if(answered>refused!.at)
+      await this.createRoutine(owner,employeeId,request.id,{type:"once",name:refused!.routine.name,run_at:Math.ceil(Date.now()/1000)+60},
+        refused!.instructions,undefined,refused!.routine);
   }
 
   /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from:
@@ -5838,7 +5911,7 @@ export class Workforce {
       if (result) await this.groupRepeats(owner, session.id);
       // One that could not be sent now is asked for again after the employee's next work.
       if (result && idle) await this.repeatRefusedChecks(owner, employee_id, session.id).catch(error =>
-        console.error("A plan's check could not be repeated", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
+        console.error("Refused work could not be repeated", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       if (result && idle && kind === "work") {
         const standing=await this.standingDelivery(owner,employee_id,session.id);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,{standing});
