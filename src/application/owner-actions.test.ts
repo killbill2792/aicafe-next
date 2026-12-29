@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { actionFunctions, actionId, actionKey, actionProblem, actions, actionView, drawDetails, readAction, requestActionName, services } from "./owner-actions";
+import { earlierRequest } from "./earlier-requests";
 
 const until = { validFrom: "2026-01-01T00:00:00Z", expiresAt: "2126-01-01T00:00:00Z" };
 const photo = "11111111-1111-4111-8111-111111111111", plan = { id: photo, revision: 2 };
@@ -82,6 +83,16 @@ it("names the exact content in the approval, and reads a request from before the
     .toEqual(["email:s:t:c", "routine:s:t:c", "publication:s:t:c", "action:t:c"]);
   expect(readAction("request_instagram", { accountId: "301", ...until, content: { type: "reply", mediaId: "1", commentId: "2", message: "Yes" } }))
     .toMatchObject({ account: "301", words: { done: "sent" }, known: { action: "reply", services: ["instagram"], details: { postId: "1", commentId: "2", text: "Yes" } } });
+});
+
+it("still knows an answer given before there was one kind of receipt, from what its receipt was made of", () => {
+  const details = readAction("send_email", { body: "Hi", subject: "Menu", to: ["a@example.test"], purpose: order }).known!.details;
+  const made = (tool: string, asked: object) => JSON.stringify(earlierRequest(tool)!.receipt({ yes: true, approvalId: "publication:t:c", details, ...asked }));
+  const written = '"purpose":' + JSON.stringify(order) + ',"to":["a@example.test"],"subject":"Menu","body":"Hi"';
+  expect(made("send_email", { linkedPlan: plan })).toBe('["send",{' + written + ',"decision":' + JSON.stringify(plan) + "}]");
+  expect(made("send_email", { yes: false })).toBe('["discard",{' + written + "}]");
+  expect(made("request_instagram", { yes: false })).toBe('[false,"publication:t:c"]');
+  expect(made("request_instagram", { linkedPlan: plan })).toBe('[true,"publication:t:c",' + JSON.stringify(plan) + "]");
 });
 
 it("offers one tool in owner conversations and standing work only, with the services this deployment can connect", () => {

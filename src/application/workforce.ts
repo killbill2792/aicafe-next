@@ -18,7 +18,7 @@ import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { actionFunctions, actionId, actionKey, actionProblem, actionWords, approvedText, orderTerms, photoLimit, readAction, serviceNames, services, socialServices, type ActionAnswer, type ActionPlace, type EmailPurpose, type KnownAction, type ServiceId, type SocialService } from "./owner-actions";
-import { earlierReceiptKinds, earlierTools } from "./earlier-requests";
+import { earlierReceiptKinds, earlierRequest, earlierTools } from "./earlier-requests";
 import { parseRoutineAction, routineFunctions, routineNameLimit, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
@@ -210,6 +210,8 @@ type Place = {
   post?: string; purpose?: { type: EmailPurpose["type"]; terms?: ReturnType<typeof orderTerms> } | undefined;
 };
 const socialLabels: ReadonlySet<string> = new Set(Object.values(socialToolkits).map(toolkitLabel));
+/** Whether a receipt says that it happened. A routine's own receipt is marked when it is asked for, and names it once it exists. */
+const happened = (receipt: { kind: string; dispatched: boolean; native_id: string | null } | undefined) => !!receipt && (receipt.kind === "routine" ? !!receipt.native_id : receipt.dispatched);
 const unconfirmed = (service: ServiceId) => new AccessError(409, service === "gmail" ? "Gmail did not confirm this email. No duplicate was sent. Check Gmail Sent or retry verification."
   : services[service].name + " did not confirm this. Check it there before asking for another one.");
 const endpointsOf = (social: { label: string; endpoint?: string | undefined }[]) => Object.fromEntries(social.flatMap(({ label, endpoint }) => endpoint ? [[label, endpoint]] : []));
@@ -2516,7 +2518,7 @@ export class Workforce {
       const version = await this.ownerVersion(c, owner), places: ActionPlace[] = [];
       const [kind, turn, call] = id.split(":");
       for (const { service, receipt } of await this.actionPlaces(owner, known, [kind, turn, call].join(":"), c)) {
-        if (receipt?.dispatched) { places.push({ service, state: "done" }); continue; }
+        if (happened(receipt)) { places.push({ service, state: "done" }); continue; }
         try {
           const place = await this.placeFor(owner, service, known, c, { account });
           // Begun and not confirmed. What can be finished without doing it twice is asked for again as it was.
@@ -2566,13 +2568,19 @@ export class Workforce {
 
       const open = (service: ServiceId) => this.placeFor(owner, service, asked!, c, { account, employeeId });
       // A yes names the plan it is for. What an earlier yes did stays with the plan of that one.
-      const sameYes = ({ receipt }: Pick<Tried, "receipt">) => !receipt || (receipt.kind === "action" ? receipt.input_digest === digest : !linkedPlan);
+      const before = (yes: boolean) => known && this.digest(JSON.stringify(earlierRequest(call.name)?.receipt({ yes, approvalId, details: known.details, decision: known.decision, linkedPlan })));
+      const sameYes = ({ receipt }: Pick<Tried, "receipt">) => !receipt || receipt.input_digest === (receipt.kind === "action" ? digest : before(true));
+      // A no given before there was one kind of receipt, whose result did not reach the employee.
+      if (places.some(({ receipt }) => receipt && receipt.kind !== "action" && receipt.input_digest === before(false))) {
+        if (decision === "approve") throw new AccessError(409, "You already said no to this. Ask for a new one.");
+        return tell({ status: words.declined });
+      }
       if (linkedPlan && !places.every(sameYes)) throw new AccessError(409, "You already said yes to this for another plan. Choose that plan again, or none.");
       const deliver = (tried: Tried, state: "sent" | "discarded" | "unknown") => plan && sameYes(tried) ? this.recordDelivery(c, owner, plan, tried.service, tried.request.id, state, tried.place) : undefined;
       // What was begun before is settled first. A service that can say what it sent is asked; nothing is sent again.
       for (const tried of places) if (tried.receipt) {
-        const { request_id, kind, input_digest, dispatched, native_id } = tried.receipt, request = { ...tried.request, id: request_id, kind };
-        if (dispatched) { tried.state = "done"; tried.id = native_id ?? undefined; await deliver(tried, "sent"); continue; }
+        const { request_id, kind, input_digest, native_id } = tried.receipt, request = { ...tried.request, id: request_id, kind };
+        if (happened(tried.receipt)) { tried.state = "done"; tried.id = native_id ?? undefined; await deliver(tried, "sent"); continue; }
         tried.place = await this.store.transaction(c, () => open(tried.service)).catch(() => undefined);
         if (tried.place?.repeats) continue;
         await deliver(tried, "unknown");
@@ -2617,7 +2625,7 @@ export class Workforce {
         for (const tried of left) {
           const { request, service } = tried, place = tried.place!;
           const effects = place.effects.map(effect => ({ ...request, id: starterId(owner, effect) }));
-          let reserved = !!tried.receipt, attempted = false, did: Awaited<ReturnType<Place["run"]>>;
+          let reserved = tried.receipt?.kind === "action", attempted = false, did: Awaited<ReturnType<Place["run"]>>;
           const attempt = () => { attempted = true; };
           // The same owner, plan, time, account and words, checked again inside the transaction the effect runs in, which holds the
           // owner's membership: a revoked owner cannot send, and a revocation waits for a send that was accepted.

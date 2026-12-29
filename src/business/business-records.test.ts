@@ -3271,7 +3271,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await decide("tied",followUp,"approve",{linkedPlan:linked.decision});
       await expect(decide("tied",followUp,"approve",{linkedPlan:otherPlan})).rejects.toMatchObject({status:409,message:expect.stringContaining("another plan")});
       await decide("tied",followUp);
-      expect(emailResults.at(-1)).toEqual({status:"done",receipt:expect.any(String)});
+      expect(emailResults.at(-1)).toMatchObject({status:"done",receipt:expect.any(String)});
       expect([await sentFor(proposalId),await sentFor(secondPlan)]).toEqual([already[0]+1,already[1]]);
       const delivery=await knowledge.discover({relatedTo:proposalId});
       expect(JSON.stringify(delivery)).not.toContain("Private opt-in");
@@ -4409,6 +4409,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     loseResult = false;
     await answer("dismiss","deny","Fridays are better");
     expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better"});
+    expect(created).toHaveLength(1);
+    // Answered before there was one kind of receipt, with a result that never reached the employee: the answer given then still counts.
+    const legacy = async (callId: string, digest: unknown, native?: string) => {
+      const request = {businessId:owner.businessId,kind:"routine" as const,requesterId:owner.userId,id:starterId(owner,["routine",sessionId,"turn",callId].join(":"))};
+      await store.withConnection(async c=>{
+        await store.reserveRequest(c,request,id,(workforce as any).digest(JSON.stringify(digest)));
+        if(native)await store.recordRequest(c,request,native);
+      });
+      open = [{...ownerRequest(callId,periodic),name:"request_routine",arguments:{schedule:periodic}} as any];
+    };
+    const {instructions:_words,...timing} = periodic;
+    await legacy("legacy-added",[timing,periodic.instructions],"native-auto-earlier");
+    await expect(answer("legacy-added","deny")).rejects.toMatchObject({status:409,message:expect.stringContaining("already approved")});
+    await answer("legacy-added","approve");
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier"});
+    await legacy("legacy-declined",["declined",timing,periodic.instructions]);
+    await expect(answer("legacy-declined","approve")).rejects.toMatchObject({status:409,message:expect.stringContaining("already said no")});
+    await answer("legacy-declined","deny");
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined"});
     expect(created).toHaveLength(1);
     kind = "peer";
     open = [ownerRequest("retired-peer",periodic)];
