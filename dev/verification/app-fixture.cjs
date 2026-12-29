@@ -243,7 +243,8 @@ function emulator() {
     return { ...text(turn, "user", ""), content };
   };
   const inputText = (messages) => messages.flatMap(message => message.content)
-    .filter(part => part.type === "input_text").map(part => part.text).join("\n");
+    // The café's time comes with every message. The saved item keeps it, so the screens prove that they never show it.
+    .filter(part => part.type === "input_text" && !part.text.startsWith("<cafe_time>")).map(part => part.text).join("\n");
   // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
   // is a native async function call: the turn ends while it waits, and the owner's later answer starts a new turn.
   const present = (turn, tree) => ({

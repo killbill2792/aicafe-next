@@ -143,15 +143,15 @@ describe("what came of earlier decisions",()=>{
     const declined={...accepted("e"),recorded_at:"2026-01-09",lesson:"Longer hours",
       evidence:{basis:[],choice:{proposal:{id:"e",revision:1},response:"Declined",accepted:false,receipt:"r"}}};
     const rating={rating:"negative" as const,comment:"Too long",at:new Date("2026-01-10")};
-    const note=resultsNote("employee",[...records,declined,{...accepted("f"),contributor_id:"other"},ended("f","met")],[rating],1500)!;
+    const note=resultsNote("employee",[...records,declined,{...accepted("f"),contributor_id:"other"},ended("f","met")],[rating],1500,"UTC")!;
     expect(note.split("\n").slice(2)).toEqual(["- 2026-01-10 · The owner rated a reply bad: Too long","- 2026-01-09 · Longer hours · declined by the owner",
       ...["met","missed","unknown"].map(result=>"- 2026-01-04 · Second pickup counter · "+result+": 4 minutes.")]);
-    expect(resultsNote("employee",[playbook,accepted("d")],[],1500)).toBeUndefined();
-    expect(resultsNote("employee",Array(50).fill(declined),[rating],300)!.length).toBeLessThanOrEqual(300);
+    expect(resultsNote("employee",[playbook,accepted("d")],[],1500,"UTC")).toBeUndefined();
+    expect(resultsNote("employee",Array(50).fill(declined),[rating],300,"UTC")!.length).toBeLessThanOrEqual(300);
     // One long suggestion with a long result is shortened and leaves room for the rest.
     const long=[{...accepted("g"),recorded_at:"2026-01-11",lesson:"Longer. ".repeat(400)},{...ended("g","met"),evidence:{basis:[],
       outcome:{decision:{id:"g",revision:2},adoption:"observed" as const,result:"met" as const,comparison:"Counted. ".repeat(400)}}}];
-    const shortened=resultsNote("employee",[...long,declined],[{...rating,comment:"Too long. ".repeat(400)}],1500)!;
+    const shortened=resultsNote("employee",[...long,declined],[{...rating,comment:"Too long. ".repeat(400)}],1500,"UTC")!;
     expect(shortened).toContain(" · met: Counted.");
     expect(shortened).toContain("rated a reply bad: Too long.");
     expect(shortened).toContain("Longer hours · declined by the owner");
@@ -195,15 +195,14 @@ describe("a plan",()=>{
 });
 
 describe("daily summary",()=>{
-  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"UTC"});
   it("lists an accepted plan whose review is not yet concluded",()=>{
     const accepted={...plan,evidence:{...plan.evidence!,choice:{proposal:decision,response:"Yes",accepted:true,receipt:"r"}}};
-    const summary=dailySummary([accepted],"2026-01-05",date);
+    const summary=dailySummary([accepted],"2026-01-05","UTC");
     expect(summary.lesson).toBe("In progress: Second pickup counter. Checked 2026-01-11.");
     expect(summary.basis).toContainEqual({id:"plan",revision:2});
   });
   it("keeps a non-empty brief on a quiet day",()=>{
-    const summary=dailySummary([],"2026-01-05",date);
+    const summary=dailySummary([],"2026-01-05","UTC");
     expect(summary.lesson).toBe("Nothing new to report.");
     expect(summary.basis).toEqual([]);
   });
@@ -211,6 +210,6 @@ describe("daily summary",()=>{
     const accepted={...plan,evidence:{...plan.evidence!,choice:{proposal:decision,response:"Yes",accepted:true,receipt:"r"}}};
     const finding={...record("finding",{basis:[decision],outcome:{decision,adoption:"observed",result:"met",comparison:"Owner reported 4 minutes."}}),
       recorded_at:"2026-01-05"};
-    expect(dailySummary([accepted,finding],"2026-01-05",date).lesson).not.toContain("In progress");
+    expect(dailySummary([accepted,finding],"2026-01-05","UTC").lesson).not.toContain("In progress");
   });
 });

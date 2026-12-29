@@ -109,7 +109,7 @@ async function fixture(options?: { checkInWait?: number; signInWaits?: typeof qu
     catch (error) { const e = (error as Error).message; return new Response(null, { status: e === "private" ? 423 : e === "busy" ? 429 : 409 }); }
   });
   const meter = { admit: vi.fn(async () => {}), record: vi.fn(async (_use: DesktopUse) => {}) };
-  const make = (s = scope) => vercelDesktop(s, "secret", authorize, meter, provider as never, fetcher as never);
+  const make = (s: Parameters<typeof vercelDesktop>[0] = scope) => vercelDesktop(s, "secret", authorize, meter, provider as never, fetcher as never);
   const desktop = make();
   const owner = async (action: { type: string; [key: string]: unknown }) => await desktop.owner(action, scope.sessionId) as Record<string, any>;
   const agent = async (action: { type: string; [key: string]: unknown }) => await desktop.agent(action) as Record<string, any>;
@@ -163,6 +163,11 @@ describe("Café computer", () => {
     const run = f.vm.runCommand.mock.calls[0]![0];
     expect(run.env).toEqual({ VERCEL: "1", DESKTOP_TOKEN: expect.any(String), DESKTOP_RELAY_URL: "https://sb-relay.vercel.run" });
     expect(run.args.join(" ")).toContain("screen-relay install --yes");
+    // Its clock is the café's, for what a command and a page say the time is.
+    const local = await fixture();
+    local.fetcher.mockImplementationOnce(async () => new Response("starting")).mockImplementationOnce(async () => new Response("ready"));
+    await local.make({ ...scope, timeZone: "America/Los_Angeles" }).agent({ type: "open", url: site });
+    expect(local.vm.runCommand.mock.calls[0]![0].env).toMatchObject({ TZ: "America/Los_Angeles" });
     expect(f.fetcher.mock.calls.at(-1)![0]).toBe("https://sb-worker.vercel.run");
     f.box.persistent = false;
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("own storage");

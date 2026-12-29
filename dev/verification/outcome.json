@@ -1,12 +1,12 @@
 {
-  "goal": "When an employee needs a website's login, the owner types it once on a card, or opens the screen and types it there. If they choose to save it, the app signs in by itself the next time and asks only when that no longer works. The card stays until the website is signed in, or the owner says they are done or declines. No employee ever sees the password.",
+  "goal": "When an employee needs a website's login, the owner types it once on a card, or opens the screen and types it there. If they choose to save it, the app signs in by itself the next time and asks only when that no longer works. The card stays until the website is signed in, or the owner says they are done or declines. No employee ever sees the password. Everything an employee is told, and everything that happens at the café, goes by the café's time. What is about the person reading goes by their own device.",
   "base": "c4370d759bb58c189d2c6d67874be5b17cb65c3c",
   "prior": "f8e05a6abe67d2606a56a9770149a8f3b9e3090b",
-  "reason": "The computer's plan followed guides written by others about Grok Bot, which leave out its form and its vault. So the owner could only type on the computer's screen, and nothing was kept but the website's own sign-in.",
-  "failure": "On December 29 the owner sent pictures of the form, the vault and the card that stays, and asked whether the app follows them. It had no form and no vault, and giving the computer back without signing in closed the card.",
-  "preserve": "Taking over the screen, its clean account, what comes home from it and how a lost tab gives it back. Allowing a held send, saying it is done and declining. Google's own connection. The locks of the Toast keys and the Gmail grant, and every connection in Connections.",
-  "retirement": "Giving back, turning off and erasing no longer count as answers to a request. The styles of the retired hosted browser's sign-in form are deleted. There is no second tool, card, route for answers, computer screen or lock.",
-  "measure": "In production, how many sign-ins a saved login finished without the owner, how many cards stayed after the owner only looked, and how many websites answered with each outcome. The first real suppliers show which login pages the worker cannot read.",
+  "reason": "The computer's plan followed guides written by others about Grok Bot, which leave out its form and its vault. So the owner could only type on the computer's screen, and nothing was kept but the website's own sign-in. OpenAI gives its models the UTC date, and the app sent the owner's messages without a time.",
+  "failure": "On December 29 the owner sent pictures of the form, the vault and the card that stays, and asked whether the app follows them. It had no form and no vault, and giving the computer back without signing in closed the card. On the evening of December 27 Maya took it for December 28 and saved a note with that date, and other employees had done the same.",
+  "preserve": "Taking over the screen, its clean account, what comes home from it and how a lost tab gives it back. Allowing a held send, saying it is done and declining. Google's own connection. The locks of the Toast keys and the Gmail grant, and every connection in Connections. Saved moments stay exact, what Toast sends stays as it is, and a message sent again is still the same to the letter.",
+  "retirement": "Giving back, turning off and erasing no longer count as answers to a request. The styles of the retired hosted browser's sign-in form are deleted. There is no second tool, card, route for answers, computer screen or lock. The separate date helpers, their two fallbacks and every date format on a screen are gone for one clock.",
+  "measure": "In production, how many sign-ins a saved login finished without the owner, how many cards stayed after the owner only looked, and how many websites answered with each outcome. The first real suppliers show which login pages the worker cannot read. Notes saved on Pacific evenings with the next day's date, which should be none.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -18,7 +18,12 @@
       ]
     },
     "knowledge": {
-      "unaffected": "No login, website or outcome is written to the café's shared knowledge, and employees read and write it as before."
+      "expected": "Notes, questions and knowledge reach an employee with the café's date and time, the same exact moment. No login or website is written there.",
+      "negative": "src/integration/business-mcp.test.ts::gives the café's own records in café time, and leaves what Toast sent as it is",
+      "positive": "src/application/cafe-clock.test.ts::what an employee's session starts with says the café's date, time and zone, and dates its notes, questions and knowledge the same way",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
+      ]
     },
     "connector": {
       "expected": "The computer types a login only for a secure website, on the owner's own account and screen, and gives itself back however it went.",
@@ -56,14 +61,17 @@
       "unaffected": "Staff have no access to the computer, its requests or Connections, and none of their pages changed."
     },
     "conversation": {
-      "expected": "A request names its website by its real address, on the same card in the chat, on Home and in Work, and closes with where it was signed in.",
+      "expected": "A request names its website by its real address on the one card. Every message and answer an employee gets carries the café's time, and no screen shows that part.",
       "negative": "src/application/conversation-contract.test.ts::reads the website a sign-in is for from its real address, and leaves Google to its own connection",
-      "positive": "src/presentation/rich.test.tsx::says what came of a computer request, and names the website it was signed in to"
+      "positive": "src/ai/managed-agents.test.ts::sends the café's time with everything an employee is told, and nobody else ever meets it",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
+      ]
     },
     "verification": {
-      "expected": "Every step on a page runs in a real browser against made-up websites that try to take the password, and the journey runs in the app on a phone and a desktop.",
+      "expected": "Every step on a page runs in a real browser against made-up websites that try to take the password, and the journey runs in the app on a phone and a desktop. A date formatted outside the one clock fails a test.",
       "negative": "src/application/site-logins.test.ts::opens a login only for its owner, café and website, with the server's key",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer accounts types a login on the same clean screen, in a new profile of the owner's account that the employee's screen never shows"
+      "positive": "src/application/cafe-clock.test.ts::has no other clock: every date and time in the app is worked out here"
     },
     "recovery": {
       "expected": "A delivery that comes twice signs in once. A login refused by its website waits for the owner. A computer that is busy is asked again later, and the employee stays out until a failed give-back succeeds.",
@@ -77,7 +85,9 @@
       "unaffected": "Messages between colleagues are sent, held and approved as before, and carry nothing of a login."
     },
     "deadlines": {
-      "unaffected": "A computer request has no closing time of its own. It waits as long as the owner needs, as before."
+      "expected": "A routine and an answer-by time are the café's and name its zone when the reader's device shows another time. A computer request has no closing time.",
+      "negative": "src/presentation/workspace-data.test.ts::shows the reader's own time beside a chat and the café's for a routine, which then names its zone",
+      "positive": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day"
     },
     "meetings": {
       "unaffected": "A meeting does not ask for a login or use the café computer's sign-in steps."

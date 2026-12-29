@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type Chore, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { CardPlaceContext } from "./decision-card";
+import { cafeWords, dateTime, dayWords } from "../application/cafe-clock";
 import { NeedsYou, PlanReview, StillSending, useNeeds } from "./needs-you";
 import { PlanFacts } from "./rich";
 import { Icon, StatusIcon } from "./icons";
@@ -49,12 +50,12 @@ export function useWorkRows(noted: readonly Chore[] = []) {
     for (const r of routines) {
       const once = r.type === "once", over = r.status === "completed";
       rows.push({ key: "r" + r.id, s: !over && (r.status === "paused" || ownerPaused) ? "paused" : once ? "chore" : "routine", title: r.name, ...(once ? { chore: { from: "schedule", at: (r.run_at ?? 0) * 1000, over } } : {}),
-        why: over ? once ? describeSchedule(r) + " · open to see if it ran" : "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
+        why: over ? once ? describeSchedule(r, data.business?.timezone) + " · open to see if it ran" : "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r, data.business?.timezone)} · ${owner.name} is paused` : describeSchedule(r, data.business?.timezone), side: r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
     }
   }
   for (const { id, employeeId, title, at } of noted) {
     const employee = data.employees.find((e) => e.id === employeeId);
-    if (employee) rows.push({ key: "n" + id, s: "chore", title, why: "Noted " + new Date(at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), side: "", employeeId,
+    if (employee) rows.push({ key: "n" + id, s: "chore", title, why: "Noted " + cafeWords(at, data.business?.timezone, { weekday: "short", month: "short", day: "numeric" }), side: "", employeeId,
       chore: { from: "note", at: Date.parse(at) }, open: () => nav.go(employee.conversationId ? { name: "thread", id: employee.conversationId } : { name: "home", employee: employeeId }) });
   }
   return rows;
@@ -98,7 +99,7 @@ function PostMetrics({receipt,refresh}:{receipt:ReviewEntry["deliveries"][number
 // Fetch the owner's existing private thread only when they ask to link it.
 // The shared observation carries no staff identifier, message or name.
 function StaffLink(){
-  const {request}=useWorkspace();
+  const {request,business}=useWorkspace();
   const [members,setMembers]=useState<{id:string;name:string|null;email:string|null}[]>();
   const [member,setMember]=useState("");
   const [messages,setMessages]=useState<{id:string;body:string;author:string;replyTo?:string;at:string}[]>([]);
@@ -128,7 +129,7 @@ function StaffLink(){
         {messages.filter(m=>m.author==="manager").map(m=>{
           const response=messages.find(r=>r.author==="staff" && r.replyTo===m.id);
           return <option key={m.id} value={JSON.stringify({member,request:m.id,reply:response?.id})}>
-            {new Date(m.at).toLocaleDateString()} · {m.body} · {response?.body??"Waiting for reply"}
+            {cafeWords(m.at, business?.timezone, { month: "short", day: "numeric", year: "numeric" })} · {m.body} · {response?.body??"Waiting for reply"}
           </option>;
         })}
       </select></label>}
@@ -197,7 +198,6 @@ function DailySummary({reviews}:{reviews:ReviewEntry[]}){
 }
 
 /** A day as the owner reads it, such as "Wed, Dec 23". */
-const dayWords=(day:string)=>new Date(day+"T12:00:00Z").toLocaleDateString(undefined,{timeZone:"UTC",weekday:"short",month:"short",day:"numeric"});
 
 /** Plans, reviews and reports waiting or done, as Work and Home both show them. Null when they could not be read. */
 export function useBrief(shown = true) {
@@ -278,7 +278,7 @@ export function Work() {
       </section>}
       {brief && days.map(day => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
-          <h2 className="group-h">Daily brief · {dayWords(day)}</h2>
+          <h2 className="group-h">Daily brief · {dayWords(day,{weekday:"short",month:"short",day:"numeric"})}</h2>
           {delivered.has(day) ? <p className="brief-summary">{delivered.get(day)?.stale ?
             "Something changed after this was written. The latest is below." : delivered.get(day)?.summary}</p> :
           <DailySummary reviews={byDay.get(day)??[]}/>}
@@ -386,7 +386,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
       <h2 style={{ fontSize: 20, letterSpacing: "-.015em", margin: "0 0 14px" }}>{routine.name}</h2>
       <dl className="kv">
         <dt>Owner</dt><dd><EmployeeMark employee={employee} size={22} />{employee.name}</dd>
-        <dt>Schedule</dt><dd>{describeSchedule(routine)}</dd>
+        <dt>Schedule</dt><dd>{describeSchedule(routine, data.business?.timezone)}</dd>
         {routine.timezone && <><dt>Time zone</dt><dd>{routine.timezone}</dd></>}
         <dt>Set up by</dt><dd>{routine.created_by?.type === "agent" ? `${employee.name}, within their authority` : "You"}</dd>
         {routine.pause_reason && <><dt>Note</dt><dd>Paused because its conversation stopped with a problem.</dd></>}
@@ -394,9 +394,9 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
       <div className="p-sect">Latest delivery</div>
       {delivery?.routineId === routineId && (
         <p className="foot">{delivery.value?.refused
-          ? `Didn’t run. It was due ${new Date(delivery.value.createdAt * 1000).toLocaleString()}, but the AI service couldn’t take on work then.${delivery.value.refused.again ? ` ${employee.name} gets it again after their next finished work.` : ""}`
+          ? `Didn’t run. It was due ${cafeWords(delivery.value.createdAt * 1000, data.business?.timezone, dateTime)}, but the AI service couldn’t take on work then.${delivery.value.refused.again ? ` ${employee.name} gets it again after their next finished work.` : ""}`
           : delivery.value
-          ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${new Date(delivery.value.createdAt * 1000).toLocaleString()}. Delivery does not confirm work completion.`
+          ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${cafeWords(delivery.value.createdAt * 1000, data.business?.timezone, dateTime)}. Delivery does not confirm work completion.`
           : "No delivery recorded by OpenAI."}</p>
       )}
       {delivery?.routineId === routineId && delivery.value?.sessionId && (

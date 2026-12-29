@@ -129,11 +129,12 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   const context = workingContext([{ path: "prefs.md", content: "Owner prefers short summaries", updated_at: now / 1000 }],
     records, "finance manager", now);
   const lines = context.split("\n");
-  expect(lines[0]).toBe(`${workingContextHeader} Loaded 2026-12-11T12:00:00.000Z.`);
-  expect(lines[1]).toBe("- your note prefs.md (updated 2026-12-11T12:00:00.000Z): Owner prefers short summaries");
-  // Every recalled record is exactly what cafe_knowledge returns, so no field (topic, id, revision) can drift.
+  const clock = "Loaded Friday, Dec 11, 2026, 4:00 AM (Pacific Time), café time. The café's time zone is America/Los_Angeles, and the times here are on its clock. A UTC date from anywhere else can already be the next day.";
+  expect(lines[0]).toBe(`${workingContextHeader} ${clock}`);
+  expect(lines[1]).toBe("- your note prefs.md (updated Dec 11, 2026, 4:00 AM): Owner prefers short summaries");
+  // Every recalled record is exactly what cafe_knowledge returns, its times on the café's clock, so no field (topic, id, revision) can drift.
   expect(lines.slice(2).map(line => JSON.parse(line.replace("- café knowledge: ", ""))))
-    .toEqual([records[4], records[1], records[0], records[2]]);
+    .toEqual([records[4], records[1], records[0], records[2]].map(record => ({ ...record, recorded_at: "2026-12-10T04:00:00-08:00" })));
   expect(context).not.toContain("Weekly post");
   // What the session is about comes first, in cafe_knowledge's own ranked order, without duplicates;
   // a relevant playbook for another role is still excluded.
@@ -152,14 +153,14 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(small).toContain("a".repeat(400));
   expect(small).not.toContain("b".repeat(400));
   expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
-  expect(workingContext([], [], "Finance Manager", now)).toBe("");
+  expect(workingContext([], [], "Finance Manager", now)).toBe(clock);
   // What the team is waiting on from people comes first, so a fresh session neither asks nor chases it again.
   const waiting = workingContext([], records, "Finance Manager", now, 12_000, [], [],
     [{ at: now / 1000 - 3600, text: "Find December actual costs: Where are the café's December costs kept?", by: "Leo" },
       { at: now / 1000 - 7200, staffId: "staff-1", text: "" }]);
   expect(waiting.split("\n").slice(1, 3)).toEqual([
-    "- the team is waiting on the owner's answer to a question Leo asked (2026-12-11T11:00:00.000Z); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: Find December actual costs: Where are the café's December costs kept?",
-    "- the general manager is waiting for a staff reply (since 2026-12-11T10:00:00.000Z)"]);
+    "- the team is waiting on the owner's answer to a question Leo asked (Dec 11, 2026, 3:00 AM); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: Find December actual costs: Where are the café's December costs kept?",
+    "- the general manager is waiting for a staff reply (since Dec 11, 2026, 2:00 AM)"]);
   // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
   const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
     [entry({ subject: "Correction", lesson: "Use 4°C", status: "confirmed", author: "owner" })], "Finance Manager", now);

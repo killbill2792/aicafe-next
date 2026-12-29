@@ -397,3 +397,15 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** A request ends with what the owner said about it, or with the thing it asked for having happened. Every other step leaves it open.
 
 **The repair.** Only signed in, done, allowed and declined answer the request. The panel has a button for "done" beside the one that gives control back.
+
+### 2026-12-29 · The café's time for the café, the device's for the person holding it
+
+**What went wrong.** On December 27 at 7:28 PM, Maya took it for December 28, noticed, and eight minutes later still saved a note about "the owner's Dec 28 request". Other evenings, Alex, Leo and Maya saved notes with the next day's date. On screens, some times followed the café and others followed the phone or computer in the owner's hand.
+
+**Why.** OpenAI gives its models the date in UTC, which in California is already the next day from 4 PM in winter and 5 PM in summer. The app put a UTC time at the top of each session as well, sent the owner's messages with no time at all, and wrote its notes, questions and knowledge in UTC. Each place that needed a date had its own few lines for it. Five of them were helpers, about forty more formatted a date where they stood, and when the time zone was missing some fell back to UTC and some to California. Correcting the top of a session would not have been enough: Maya's was from that day and right, and by the evening it was nineteen hours old.
+
+The first repair then put every screen on café time. Before release the owner pointed out that some times belong to the device: a greeting, or when they last had a chat, is about the person reading.
+
+**The rule.** Everything an employee is told, and everything that happens at the café, is on the café's clock. What is about the person reading is on their device's. Only `src/application/cafe-clock.ts` works out either, and each screen says which one it means. What is saved stays an exact moment. Whatever goes to an employee says what time it is at the café when it is sent.
+
+**The repair.** The helpers are one file, which grew out of the one Toast's business day already used, and the copies are gone. A session starts with the café's date, time and time zone. Each message and each answer carries them too, as a last part that `managed-agents.ts` adds and takes out again wherever saved items are read, so no screen, title, search or copied text meets it. A screen uses `cafeWords` or `deviceWords`, and a café time names its zone when the device's clock shows another time. A message sent again carries the time of the first attempt, because OpenAI takes a retry only when it is the same to the letter. Tool results give the café's own records in café time, each still the same exact moment, and leave what Toast sent as it is. The tests stand at 7:28 PM in California, on both days the clocks change, and in three other zones, and one of them fails when a date is formatted anywhere else or a screen does not say whose time it shows.

@@ -46,7 +46,7 @@ async function answerQuestion(card, { choose, text } = {}) {
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
-  if (/^(sign-in-(?!unreach)|website-login)/.test(name)) { // SHOT temporary
+  if (/^(sign-in-(?!unreach)|website-login|work-)/.test(name)) { // SHOT temporary
     const picture = (await page.screenshot({ type: "jpeg", quality: 72 })).toString("base64");
     for (let i = 0; i * 60000 < picture.length; i++) console.log("SHOT " + testInfo.project.name + "-" + name + " " + i + " " + picture.slice(i * 60000, (i + 1) * 60000));
   }
@@ -2631,6 +2631,34 @@ test("shipped composer glow rotates only while running and honors reduced motion
   await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
+test("on a device in another part of the world, shows its own time beside chats and the café's time for the café", async ({ browser }, testInfo) => {
+  // The café is in California. Tokyo is on the next day for most of it, and its clock never shows the same time.
+  const open = async timezoneId => {
+    const context = await browser.newContext({ ...testInfo.project.use, timezoneId }), page = await context.newPage();
+    await signIn(page);
+    // The greeting is for the person holding the device.
+    const hour = await page.evaluate(() => new Date().getHours());
+    await expect(page.locator(".greet")).toContainText(hour < 5 ? /evening/i : hour < 12 ? /morning/i : hour < 18 ? /afternoon/i : /evening/i);
+    await page.goto(url() + "/#work");
+    await expect(page.locator(".lrow small", { hasText: "Every day at 6:40 AM" }).first()).toBeVisible({ timeout: 20_000 });
+    return { context, page, read: async () => ({ routines: await page.locator("section[aria-label='Regular work'] .lrow small").allTextContents(),
+      chats: await page.locator("section:is([aria-label='Working now'],[aria-label='Finished']) .side").allTextContents() }) };
+  };
+  const devices = await Promise.all([open("America/Los_Angeles"), open("Asia/Tokyo")]);
+  try {
+    await expect.poll(async () => {
+      const [home, away] = await Promise.all(devices.map(device => device.read()));
+      // A routine keeps the café's time and, away from it, says which zone that is. A chat's time is the device's own.
+      const named = home.routines.map(words => words.replace(/(\d+:\d\d [AP]M)/, "$1 ZONE"));
+      const kept = away.routines.map(words => words.replace(/ P[SD]T/, " ZONE"));
+      const times = home.chats.flatMap((words, i) => /\d:\d\d/.test(words) ? [[words, away.chats[i]]] : []);
+      return times.length && times.every(([here, there]) => here !== there) && JSON.stringify(named) === JSON.stringify(kept) ? "right" : JSON.stringify({ home, away });
+    }, { timeout: 20_000 }).toBe("right");
+    await capture(devices[0].page, "work-at-the-cafe", testInfo);
+    await capture(devices[1].page, "work-from-tokyo", testInfo);
+  } finally { await Promise.all(devices.map(device => device.context.close())); }
+});
+
 // The real reconnect route covers focus, draft, stable DOM identity, longer
 // and shorter authoritative completions, missing items and a fresh reader.
 // Do not duplicate this by substituting synthetic SSE at the browser.
@@ -2665,6 +2693,8 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await composer.press("Enter");
   const reply = page.getByText(shown, { exact: true });
   await expect(reply).toBeVisible({ timeout: 15000 });
+  // The café's time went with the message to the employee. The owner never sees it.
+  expect(await page.locator("body").textContent()).not.toContain("cafe_time");
   const first = await reply.elementHandle();
   await composer.fill("Please also check the invoice");
   await expect(composer).toBeFocused();

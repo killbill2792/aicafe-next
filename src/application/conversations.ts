@@ -501,9 +501,9 @@ export async function answerDecidedPlan(workforce: Workforce, owner: Owner, save
   if (!choice) return;
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
-  const zone = review && (await workforce.withOwnerRead(owner, c => workforce.store.cafeProfile(owner.businessId, c)))?.timezone;
+  const zone = await workforce.cafeZone(owner.businessId);
   const where = chat ? " in another chat." : " in Work.";
-  const text = (!choice.accepted ? "Declined" + where : "Approved" + where + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone ?? "UTC") : ""))
+  const text = (!choice.accepted ? "Declined" + where : "Approved" + where + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone) : ""))
     + (choice.note ? "\nNote from the owner: " + choice.note : "");
   const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
     const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];

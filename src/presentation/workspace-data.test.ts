@@ -8,6 +8,7 @@ import {
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 import { endedRequest } from "./managed-conversation-adapter";
+import { relativeTime, timeGroup } from "./ui";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
 // Catalog times are recent: an owner question older than 12 hours is scrapped (docs/owner-requests.md).
@@ -35,6 +36,22 @@ it("describes native routine schedules in plain language", () => {
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * *" })).toBe("Every hour");
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * 1-5" })).toBe("Every hour, weekdays");
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * 1 * *" })).toBe("0 * 1 * *");
+});
+
+it("shows the reader's own time beside a chat and the café's for a routine, which then names its zone", () => {
+  // 7:28 PM on Sunday, December 27 at the café in California. In Tokyo it is 12:28 PM on Monday.
+  const now = "2026-12-28T03:28:00.000Z", pacific = "America/Los_Angeles", seconds = Date.parse(now) / 1000;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+  const device = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+  onTestFinished(() => { vi.useRealTimers(); device.mockRestore(); });
+  const read = (timeZone: string) => {
+    device.mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+    return [relativeTime(seconds), relativeTime(seconds - 13 * 3600), describeSchedule({ type: "once", run_at: seconds }, pacific),
+      describeSchedule({ type: "periodic", expression: "40 6 * * *", timezone: pacific })];
+  };
+  expect(read(pacific)).toEqual(["7:28 PM", "6:28 AM", "Once, Sun, Dec 27, 7:28 PM", "Every day at 6:40 AM"]);
+  expect(read("Asia/Tokyo")).toEqual(["12:28 PM", "Yesterday", "Once, Sun, Dec 27, 7:28 PM PST", "Every day at 6:40 AM PST"]);
+  expect(timeGroup(seconds - 13 * 3600)).toBe("Yesterday");
 });
 
 it("gives every employee a stable default look and honours the owner's choice", () => {

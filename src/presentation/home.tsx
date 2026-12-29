@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import { Icon } from "./icons";
+import { deviceZone, localClock } from "../application/cafe-clock";
 import { resolveLook } from "./avatar";
 import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.aui";
 import { decisionSummary, useWorkspace } from "./workspace-data";
@@ -14,7 +15,7 @@ import { useBrief } from "./work";
 import { NeedsYou, StillSending, useNeeds } from "./needs-you";
 
 function greeting() {
-  const h = new Date().getHours();
+  const h = Math.floor(localClock(Date.now(), deviceZone()).minutes / 60);
   return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 

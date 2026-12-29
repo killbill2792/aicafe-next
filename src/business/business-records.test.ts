@@ -10,7 +10,8 @@ import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
-import { Workforce, cafeDay, priorLearningReminder, starterId } from "../application/workforce";
+import { Workforce, priorLearningReminder, starterId } from "../application/workforce";
+import { cafeDay, localClock } from "../application/cafe-clock";
 import { askedQuestion, colleaguePrefix, standingHandover } from "../application/conversation-contract";
 import { actionId, requestActionName } from "../application/owner-actions";
 import * as workforceRuntime from "../application/workforce";
@@ -25,7 +26,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp, withMeetingTools, localClock } from "../integration/business-mcp";
+import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp";
 import { Composio, ComposioError, type Toolkit } from "../integration/composio";
 import { facebookToolkit } from "../integration/composio-facebook";
 import { instagramToolkit } from "../integration/composio-instagram";
@@ -333,6 +334,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270104000000_site_logins.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270104120000_input_first_attempt.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`
@@ -412,13 +414,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it("binds replay to the first admitted payload and refuses missing or expired retry receipts", async () => {
-    expect(await store.admitInput("unseen", "owner-session-content", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", false)).toBe(true);
-    expect(await store.admitInput("same", "other", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", true)).toBe(true);
+    expect(await store.admitInput("unseen", "owner-session-content", true)).toBeNull();
+    const first = await store.admitInput("same", "owner-session-content", false);
+    expect(Math.abs(first!.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(await store.admitInput("same", "other", true)).toBeNull();
+    // A retry gets the time of the first attempt, whichever way it asks, so what it sends is the same to the letter.
+    expect(await store.admitInput("same", "owner-session-content", true)).toEqual(first);
+    expect(await store.admitInput("same", "owner-session-content", false)).toEqual(first);
     await admin.query("update aicafe_workforce.input_receipts set first_attempt = now() - interval '24 hours' where key_hash='same'");
-    expect(await store.admitInput("same", "owner-session-content", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", false)).toBe(false);
+    expect(await store.admitInput("same", "owner-session-content", true)).toBeNull();
+    expect(await store.admitInput("same", "owner-session-content", false)).toBeNull();
   });
 
   it("durably deduplicates simultaneous deliveries, reclaims failed work, and acknowledges once", async () => {
@@ -577,7 +582,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
-          inputs.set(session.id, body.input);
+          // The first message, and the café's time as its last part.
+          const now = body.input[0].content.at(-1).text;
+          expect(now).toMatch(/^<cafe_time>.+ \(.+ Time\)<\/cafe_time>$/);
+          inputs.set(session.id, body.input[0].content[0].text);
           return Response.json(session);
         }
         const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
@@ -2788,7 +2796,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
                   expect(session.agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
                   messages.get(session.id)!.push(...event.input.map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
                 }
-                if (event.type === "agent.session.input.tool_result") emailResults.push(JSON.parse(event.output));
+                if (event.type === "agent.session.input.tool_result") {
+                  const { cafeTime, ...answered } = JSON.parse(event.output);
+                  expect(cafeTime).toMatch(/ Time\)$/);
+                  emailResults.push(answered);
+                }
               }
             }
             return new Response(null, { status: 202 });
@@ -3833,7 +3845,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         required_actions: asked ? [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: asked.call_id,
           arguments: JSON.stringify({ reason: "Sign in to order milk.", signIn: asked.signIn }) }] : [] });
       if (path === "/v1/agents/sessions/sign-in-session/events") {
-        for (const { call_id, output } of JSON.parse(String(init?.body)).events) answers.push({ call_id, output });
+        for (const { call_id, output } of JSON.parse(String(init?.body)).events) {
+          // Every answer an employee gets also says what time it is at the café.
+          const { cafeTime, ...said } = JSON.parse(output);
+          expect(cafeTime).toMatch(/Time\)$/);
+          answers.push({ call_id, output: JSON.stringify(said) });
+        }
         asked = undefined;
         return new Response(null, { status: 202 });
       }
@@ -4110,7 +4127,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       store, "disposable-secret");
     const answer = () => workforce.submitToolResult(owner, id, "native-session", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
     await answer();
-    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }]);
+    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true,
+      output: expect.stringMatching(/^\{"label":"Yes","cafeTime":"[^"]+ Time\)"\}$/) }]);
+    // Sent again two hours later, it still carries the time of the first attempt.
+    await admin.query("update aicafe_workforce.input_receipts set first_attempt = first_attempt - interval '2 hours'");
+    await answer();
+    const said = (event: unknown) => JSON.parse((event as { output: string }).output).cafeTime as string;
+    expect(said(sent[1])).not.toBe(said(sent[0]));
+    await answer();
+    expect(sent[2]).toEqual(sent[1]);
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     try {
       await expect(answer()).rejects.toMatchObject({ status: 403 });
@@ -4119,7 +4144,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
     await expect(answer()).rejects.toMatchObject({ status: 409 });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(3);
   });
 
   it("keeps an accepted session receipt when membership is revoked during unlocked dispatch", async () => {
@@ -4567,7 +4592,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
     expect(scopeUpdates).toEqual([standing]);
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0",cafeTime:expect.stringMatching(/ Time\)$/)});
     open = [];
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
     open = [ownerRequest("dismiss",periodic)];
@@ -4576,7 +4601,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
     loseResult = false;
     await answer("dismiss","deny","Fridays are better");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better",cafeTime:expect.stringMatching(/ Time\)$/)});
     expect(created).toHaveLength(1);
     // Answered before there was one kind of receipt, with a result that never reached the employee: the answer given then still counts.
     const legacy = async (callId: string, digest: unknown, native?: string) => {
@@ -4593,11 +4618,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.actionPreview(owner,{id:actionId(open[0]),session:sessionId,tool:"request_routine",arguments:{schedule:periodic}})).toEqual({places:[{service:"aicafe",state:"done"}]});
     await expect(answer("legacy-added","deny")).rejects.toMatchObject({status:409,message:expect.stringContaining("already approved")});
     await answer("legacy-added","approve");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier",cafeTime:expect.stringMatching(/ Time\)$/)});
     await legacy("legacy-declined",["declined",timing,periodic.instructions]);
     await expect(answer("legacy-declined","approve")).rejects.toMatchObject({status:409,message:expect.stringContaining("already said no")});
     await answer("legacy-declined","deny");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",cafeTime:expect.stringMatching(/ Time\)$/)});
     expect(created).toHaveLength(1);
     kind = "peer";
     open = [ownerRequest("retired-peer",periodic)];
@@ -5189,7 +5214,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       if (path === "/v1/agents/sessions" && method === "POST") {
         if (rejectCreate) return Response.json({ error: { message: "rejected" } }, { status: 400 });
-        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: body.input };
+        // What it is asked, and the café's time beside it.
+        const [asked, now] = body.input[0].content.map((part: { text: string }) => part.text);
+        if (body.metadata.kind === "learning") expect(now).toMatch(/^<cafe_time>.+ Time\)<\/cafe_time>$/);
+        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: asked };
         sessions.set(session.id, session);
         if (loseCreate) { loseCreate = false; return Response.json({ error: { message: "lost" } }, { status: 503 }); }
         return Response.json(session);

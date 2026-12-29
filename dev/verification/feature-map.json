@@ -86,7 +86,8 @@
     "src/integration/square-sandbox-bridge.ts",
     "src/integration/pos/security/tokenCrypto.ts",
     "src/integration/vercel-desktop.ts",
-    "src/integration/desktop-viewer.ts"
+    "src/integration/desktop-viewer.ts",
+    "src/application/cafe-clock.ts"
   ],
   "connections": [
     {
@@ -308,6 +309,26 @@
       "identity": "No identity; the relay accepts only a Screen Relay grant minted for the authorized owner",
       "errors": "Throws if the packaged viewer changed shape, so the route fails instead of serving a modified viewer",
       "replacementImpact": "Replace with the relay's own viewer page if Screen Relay allows framing"
+    },
+    {
+      "to": "src/application/cafe-clock.ts",
+      "reason": "Show every date and time on the café's clock, whatever device it is read on",
+      "inputs": "A saved moment or calendar day, the café's IANA time zone and how to word it",
+      "outputs": "The café's date, time or day in words, or the same exact moment written on the café's clock",
+      "identity": "None; pure arithmetic on the café's own time zone",
+      "errors": "A missing or unknown time zone falls back to America/Los_Angeles",
+      "replacementImpact": "Replace the one clock; screens keep no date rules of their own",
+      "from": "presentation"
+    },
+    {
+      "to": "src/application/cafe-clock.ts",
+      "reason": "Give employees the times in tool results on the café's clock, and find Toast's business day",
+      "inputs": "A saved moment or calendar day, the café's IANA time zone and how to word it",
+      "outputs": "The café's date, time or day in words, or the same exact moment written on the café's clock",
+      "identity": "None; pure arithmetic on the café's own time zone",
+      "errors": "A missing or unknown time zone falls back to America/Los_Angeles",
+      "replacementImpact": "Replace the one clock; stored values and what Toast sent do not change",
+      "from": "integration"
     }
   ],
   "outcomes": [

@@ -40451,10 +40451,10 @@
       ]
     },
     {
-      "id": "website-login-vault-20261229",
-      "title": "A website login typed on the request's card, saved locked, and typed by the café computer",
+      "id": "website-login-vault-and-cafe-clock-20261229",
+      "title": "A website login typed on the request's card, saved locked, and typed by the café computer; one clock for the café's time and the reader's",
       "owner": "application",
-      "necessity": "The owner could give a website login only by typing on the computer's screen, again each time the website ended its sign-in, and a request closed when they only looked. The owner asked for a form, a saved login and a card that stays.",
+      "necessity": "The owner could give a website login only by typing on the computer's screen, again each time the website ended its sign-in, and a request closed when they only looked. The owner asked for a form, a saved login and a card that stays. In a Pacific evening employees worked with the next day's date and saved it in notes, because OpenAI tells its models the UTC date, sessions opened with a UTC time and the owner's messages carried none. Screens mixed the café's time with the device's. Five helpers and about forty separate formats worked out dates, with two different fallbacks.",
       "nativeAlternatives": [
         {
           "name": "OpenAI Agents API vaults",
@@ -40480,17 +40480,37 @@
           "name": "Vercel Sandbox credential injection",
           "reference": "https://vercel.com/changelog/safely-inject-credentials-in-http-headers-with-vercel-sandbox",
           "result": "Not usable: it adds headers to API calls, and a website login is typed into a page."
+        },
+        {
+          "name": "OpenAI Agents API time awareness",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Not used. The experimental setting reminds the model of the time now and then, has no documented time zone and shows UTC in its examples, which is the mistake itself."
+        },
+        {
+          "name": "OpenAI web search location",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-web-search",
+          "result": "Used. The café's time zone goes with the hosted web search, whose own date line is the likely source of the UTC date. It is documented for localizing results, not for that date, so it does not replace the time in each message."
+        },
+        {
+          "name": "OpenAI Agents API automations",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/automations",
+          "result": "Kept as they are. OpenAI starts each run with saved text only, so a run cannot be given its time. It goes by the café's time zone in its session's instructions."
+        },
+        {
+          "name": "JavaScript Intl.DateTimeFormat",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat",
+          "result": "Used, in one file. It knows every zone and clock change, so no date library is added."
         }
       ],
-      "ownership": "Application owns the request's meaning, when a saved login is used and its lock. Business owns the row, one for each owner and website. Integration owns the typing on the café computer. Presentation draws the form on the request's one card and lists the logins in Connections.",
+      "ownership": "Application owns the request's meaning, when a saved login is used and its lock. Business owns the row, one for each owner and website. Integration owns the typing on the café computer. Presentation draws the form on the request's one card and lists the logins in Connections. Application owns the clock (cafe-clock). AI adds the time to what is sent and takes it out of what is read. Integration words tool results with it. Business keeps exact moments and the time of a first attempt. Presentation has no date rules of its own.",
       "capabilities": [
         "conversation-presentation",
         "managed-sessions-and-history",
         "business-auth-data-storage-sync",
         "business-mcp"
       ],
-      "replacementImpact": "One table, one route for managing it and one small form are new. The request tool, the card, the route that answers it, the clean screen, the lock and the webhook are the ones that were there. Removed: closing a request by giving back, turning off or erasing, and the unused styles of the retired hosted sign-in. No dependency, environment variable, scheduler or worker.",
-      "authorization": "Owner requests in the project chat, Dec 29, 2026: build the vault and the café time, follow the single path that exists, and use one pull request. Applying the migration and merging wait for the owner's yes.",
+      "replacementImpact": "One table, one route for managing it and one small form are new. The request tool, the card, the route that answers it, the clean screen, the lock and the webhook are the ones that were there. Removed: closing a request by giving back, turning off or erasing, and the unused styles of the retired hosted sign-in. No dependency, environment variable, scheduler or worker. For the clock: Removed: sourceDates.ts, the second cafeDay, the two fallbacks and every date format on a screen. New: one file and one migration, in which admit_input answers with the time of the first attempt instead of yes. The version in production reads that as yes, so the migration goes first.",
+      "authorization": "Owner requests in the project chat, Dec 29, 2026: build the vault and the café time, follow the single path that exists, and use one pull request. What is about the person reading goes by their device. Applying the two migrations, correcting saved notes and merging wait for the owner's yes.",
       "evidence": [
         {
           "path": "src/integration/vercel-desktop.test.ts",
@@ -40507,6 +40527,26 @@
         {
           "path": "docs/cafe-computer-plan.md",
           "observation": "Section 4a names the path each part joins, what keeps the password in and the limits. The description of Grok Bot is corrected from its own documentation."
+        },
+        {
+          "path": "src/application/cafe-clock.test.ts",
+          "observation": "At 7:28 PM in California, when UTC is on the next day, on both days the clocks change and in three other zones the café's day is right. A date formatted anywhere else in the app fails the test."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "A first message, a later one and an answer carry the café's time, one sent again is the same to the letter, and nothing that reads saved items, pages or live events shows it."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: a retry gets the time of the first attempt, and an old or changed one is refused as before."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The café's own records come in café time, the same exact moment. What Toast sent is unchanged."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "The reader's own time stands beside a chat and the café's on a routine, on devices in three time zones."
         }
       ],
       "changes": [
@@ -40545,7 +40585,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9a017308f327f05dadd53fecdf1d4445b33c9f41816c16a614636b643ad20a1c",
-          "after": "76eecca14f4d6d76a1618703b6f6b30a84c666168610d39af11cbfb65a0abb5c",
+          "after": "ca3b2cfde00ad00c74e72cb459a93c1bf031a2cdc06b18c21fdc7ed0e5b54338",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -40561,7 +40601,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "843c79ff5bd79d5259bf0808e40d834c63a7ec841d3e574869300bfcc65490a7",
-          "after": "c5d4ee2145d3c48f68fbf5c5a1bd232338b4b36d224451b1cdf3d036c46bf0d1",
+          "after": "f41dd8adfdb07eba89ed6c0bed858ecca32d2f93f2da4df650a14cfc0bb83cf6",
           "locations": [
             "dev/verification/app-fixture.cjs"
           ]
@@ -40569,7 +40609,7 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "ed9251614f3ab4a8def9fba779923906f79369f77fddfc0bcb3f0219668a20e9",
-          "after": "59b6b9b808ce18f1e875b113a85d3d5230415e80ecb0780d1a1b354dca94d95c",
+          "after": "d341d28e87acb1f56c13ad9842a88e719cb4d5338abb0b1ec2cbc331392164ad",
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -40577,7 +40617,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "9d026c7ac706eb31e6e3d13df7f0a8358d0bb69ede46c51d787ae81ca249fa34",
-          "after": "d367535ac2d442cd94d41b5b1c8ed48e1c58744f788bfb7ab6b11244fb30e912",
+          "after": "7ad5c3b30f0308da86c65ec16e6387d40275d0000effe5b7e5342240a39775cc",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -40585,9 +40625,17 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "10717dc4f87b9d3a0a43d02bfa4061e51d7d7725eed4d950a2e541b0bc6c5c40",
+          "after": "22a829912ddb2cc909c8a5a5193e1a7a44587037c65f5a096574f669ebecf70c",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/responsibility-library.cjs",
+          "before": "66ea525892b33077b2007dc3157729531d51223b33eb2f1e22a077bccf2cb5be",
+          "after": "d18b6de98ece5ae78b632b03eb437bfba043883d8b338680c5c3cad90e8a0a87",
+          "locations": [
+            "dev/verification/responsibility-library.cjs"
           ]
         },
         {
@@ -40607,6 +40655,54 @@
           ]
         },
         {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "e1d48190454ee8124e08dc3f30051823dbee51efb53305a02dc4f94cb343a5b3",
+          "after": "2e9b28e7e0af3b8d57fa8dea3fdabe96bba209de78c021e204e7949ee9c4d637",
+          "locations": [
+            "lib/luna/workforce/native-skills.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "bae7f9e6dcd058777e71cc8df8c695e9731ae5450b442c6984f35654cccf0e33",
+          "after": "e228ddd51a2b388b220378ca648621fff5c6a0a6907e03cc09ece73736681c2e",
+          "locations": [
+            "src/ai/managed-agents.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "b2addd1af3df15167b97e40027eb309b075bf64f6cb938f09fa3c2900017dde7",
+          "after": "1f2314472a4b60d0ffbfa1cdda494bc046614a83e153e3157e2fdd5866321122",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-clock.test.ts",
+          "before": null,
+          "after": "7b5daa3b8a460d857011c87aa6e63372d6561361668b840b82dfe470ab2053a8",
+          "locations": [
+            "src/application/cafe-clock.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-clock.ts",
+          "before": null,
+          "after": "c9cb31374257e27d7d18e774d62ee3af62c4d29c932847a3d8231b91f1b6c046",
+          "locations": [
+            "src/application/cafe-clock.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-opening.ts",
+          "before": "9b7d47659c3a88e545b30734c0bbfa708187df427ed938be93cccff1a33b23ba",
+          "after": "b2a6d486338e21b6591161e8b20b92cff74169ee9c1e311943b5c1ce263e3750",
+          "locations": [
+            "src/application/cafe-opening.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/conversation-contract.test.ts",
           "before": "4ae06b03f6c8bd3e320734e23e1c47d28d47dbec6542f507aad8cd5103b097d8",
           "after": "d8b41377e41ddb2e34c02627269058ce8f3f213fbe278b836ce24be0d95be980",
@@ -40623,11 +40719,51 @@
           ]
         },
         {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "f31286b60e432e3bc5dfbdfaafe1d6f930a6470116981ad8ba1c8bda8cf8ffd1",
+          "after": "a85a4adfb4254ce8ce7b26728f7372981a3070267f2ddf3a59bf3050137a1f23",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "54084ddf5bc9325e5aa0fdc45ab04de860fc01643be74cb628e99f6e25b73395",
+          "after": "491f7e507f3bde48b5a3fcf229fd1e59b92053e3520b689c2de7efbc02255678",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.test.ts",
+          "before": "7c56c29075218faf240a44abd4c91f9efad7639537f78a82a33b544c4e82f7b0",
+          "after": "f5faa20c9dc83cd57a2fe6c3a76255ee3844290738d8dc3f2de03183340b322c",
+          "locations": [
+            "src/application/decision-review.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": "56a771966710e21f04cc3408ed8723cae9ead005cb84ec1b507aed034aac72b2",
+          "after": "d6d49b4bc12549c20edf1365c4d9317fa66db1ffe9a6e6b6ed0cd74bdd5ec2ab",
+          "locations": [
+            "src/application/decision-review.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/managed-lifecycle.ts",
           "before": "4f08d051814b34f2d7c4a9d7c58ceebdc79521c21051d2f2a115d20f9213f1d5",
           "after": "014260b49d1e92efe8fd3c39fbf49fc1eca65711c39fa3cdda93833f589647c4",
           "locations": [
             "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/plan-words.ts",
+          "before": "cf969ff7d276e97536efd9095253d497e18ee7f8f033198f79e7494b54f4427b",
+          "after": "e3f0bb91464bb55033f6fa507b248594cf06540882a48f54df7f187a5cc6f19e",
+          "locations": [
+            "src/application/plan-words.ts"
           ]
         },
         {
@@ -40655,9 +40791,49 @@
           ]
         },
         {
+          "id": "artifact:src/application/staff-http.test.ts",
+          "before": "0ffc1ae4a24c60ccde8c8fc8f77c421230f0a3b78b9e03462b400076eb942aff",
+          "after": "d318056487c5fab6e7c56438e4f306f10f939c407ac2a1fc35e24d8c768c2e74",
+          "locations": [
+            "src/application/staff-http.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "290803b3c1b7b7404e554313db63e9c447a838db6ec35b6cc2d489dbc7966301",
+          "after": "34440b0f672f4ce65aea30df25cab46fab5ce3fe1c46761671c15c2eefc120eb",
+          "locations": [
+            "src/application/staff-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/universal-lessons.ts",
+          "before": "44fb773e537987ed6b3b6a4dab7c60c5bca5b6039f294d7efea509d9af6e7154",
+          "after": "d71b63d4711bf5277af1cc3859ec525dfab3f6761fc6a842448bc4644d697af3",
+          "locations": [
+            "src/application/universal-lessons.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "7b23cc20138d790c97d6bf170c4b1bda8ecbad5ba6a3b9ce8828a9fe88ad1f0b",
+          "after": "cc77f8557b582b4a8c27ccef7c9d11108bc6858a487e441628d4568d9a8f5683",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "efefabe9aa4d36521863c96826e30cf32eb11dcf3c59dd04acaa98d52b175193",
+          "after": "1a4e98925285ccb02ab8a9feeb1ab5597a5bbf4eb0b4c53d2fbeac1c6a162a2b",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
           "before": "0f2118ed97aa96cc1fcc33e6a452d4c1f6ebb584ad697ce4da8eaf7218baed14",
-          "after": "0113ef58426d2aa0fabd225c282a1b0bf0434e066727d1337eaccbce5a213b50",
+          "after": "379a3b04662afbd5231daa2a432f5db0b450078f656cbd1fe3b14abf8029c501",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -40673,7 +40849,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "96bdd13398779d59af32488ab76503f845139cbb083703ed8a863b2411a7b8cb",
-          "after": "f3056fc5677eb3f8ca7bd0a6df203dedd9c504b2585ef95300a156d1a12da68d",
+          "after": "7597f4e116c75bf478e0f07e36d0a5e6676647db86b1d1b5ae4abe3d34d2939f",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -40681,7 +40857,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "2dcd4556b41a6aca0d74dfada9af7840db1fc01e7d8b91a9d2af2bba95aceb1f",
-          "after": "643b80b427a2d60d62448d70f42599330bd624a1d718d04585745d005797786b",
+          "after": "e1fe83ca8ea21fe4f6fa718af8c3bd11efc8f11b15150aac44c95eb18d8eb0ca",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -40689,7 +40865,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "0a8561a4c2f6e10b9f183b6b5a3497e5806f5fbe7087e66f598dc7e0a48e937e",
-          "after": "af80376bd745ced2065213653b0650f393da23e5edc830a175784a9496fc6b42",
+          "after": "02b70f388a8d936f1eae03d0ee984820879b14810a9c565ad27ef8af03817ecc",
           "locations": [
             "src/integration/business-mcp.test.ts"
           ]
@@ -40697,7 +40873,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "029c432ca17ce83ad6d86c0e7a846363f3947eeacfe69d3d0ed0ae764bacd5b5",
-          "after": "7f5abaeec5d1ddd56daa9082d4ec098e75bff3c6c3d31896d76710ab1a40b692",
+          "after": "262206d748912a3b9867034db5ecaa7eb9dee5912695037ab5bc5a35ba27db4d",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -40719,9 +40895,25 @@
           ]
         },
         {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "a7b3cbb41c8bfca0fabb0116a8e398e7e04fcd97e71949c8b3fd629aa662d9a8",
+          "after": "3ba16c6056370a796c33fb46d78256f9add4bbea797b9db475d3e8e9906ceb8b",
+          "locations": [
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/sourceDates.ts",
+          "before": "596a1cc00a89aa10d099d90b4301ccf90295399efa7434864e33cc6fb34f6fe6",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/sourceDates.ts"
+          ]
+        },
+        {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a52b7da68cd05945d6dd4af5e40366e30819b888de48229f3549949e4b84eeba",
-          "after": "aee8f210652da7ff86eea3e1ab399e91aa2aad611fe29ff25d00d8efd3aae321",
+          "after": "243bba1e2827488f950b7f988149b276f7ea1ab4a875503d6befcfed49f5475a",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ]
@@ -40729,9 +40921,25 @@
         {
           "id": "artifact:src/integration/vercel-desktop.ts",
           "before": "ce80a126d2752b2c6fc0f0e4a5618a8f8b07eb9ceecc941014afb52a2f6bb597",
-          "after": "f857c8cab691ee39fab548277acddc7f8be1e9b44497d7d1f86deb0000006b82",
+          "after": "8f611692b2c98315d5481875b1b6c9def7ff344b6b529808439895e132245d47",
           "locations": [
             "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/admin.tsx",
+          "before": "383782ceefdab95b6b4c986ab4cda2296a1b614d4704e3c2c10aa65f9a85db9b",
+          "after": "3dcd2e1a2266f029ce26f50d0618575019f78c39e21ea6c6bf75b12e19f63624",
+          "locations": [
+            "src/presentation/admin.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/cafe-opening.tsx",
+          "before": "f0d2fed273738ccf5882a59ec6b398b23880f34b7da3fc8796b68da7b5ca4a6d",
+          "after": "03f40521509598a23d67471700dd530617166fde010b2b9811ecc23585a278ac",
+          "locations": [
+            "src/presentation/cafe-opening.tsx"
           ]
         },
         {
@@ -40748,6 +40956,14 @@
           "after": "7119c534b8828e0bdeee88e8d9cc043ef6a304fa1655018d233ee93843178cc2",
           "locations": [
             "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "26d845de04ffd0b7fdc18b57ece384bbd1b88bcb31a8eff487873a3ec6d5a59b",
+          "after": "a0d52b6c25d544a183042605ddd8ac20020f3a5004e6dccc07fee77c534f32aa",
+          "locations": [
+            "src/presentation/home.tsx"
           ]
         },
         {
@@ -40775,6 +40991,14 @@
           ]
         },
         {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": "772a380a9b7d2d26dee1cbf87a3df2af12184dabd1a834da941a2f6629fb469c",
+          "after": "86e3ee1c5e5826afb5215f3ad906e8bc001d8af0a275cb9935fbfc9d17cf3de7",
+          "locations": [
+            "src/presentation/responsibilities.tsx"
+          ]
+        },
+        {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "83b4151277d225a25a6823e12db5aa7bb3748ca64678a47be46d40d594ff5c80",
           "after": "4dd04f886b5ab9081ffe6db70ce181f81b49a01e2bf5ac2f82b130bacaa22d09",
@@ -40785,7 +41009,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "bcae4bd5d79795e99532f9dc226571188452c35fec1ed7a3daca75ff15b3598f",
-          "after": "f248c70d386b256a44a3f152d6118efde73e8dc27041067b5d02a54fb3b0b9aa",
+          "after": "3a16f225f8e0a997dd587af9cbe046814f9e4de91eabae6344fae9d49177a4b7",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -40799,11 +41023,59 @@
           ]
         },
         {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "9f8b48d8c57919970f9f5b892676244a27a4f8cc913f87008148206286db2f89",
+          "after": "b7da311b8157fff773e863ee9868eb8ebe660af913c32e2a855541f6e3df5c70",
+          "locations": [
+            "src/presentation/staff.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "9146fc05adaf702bee5d790c272690c7973b817b6c29c4ecfcc1e7160a7bfabc",
+          "after": "9912dc946c1e2f9b7e06f8c7ca3ca0b82295155ed030d717b44166839e313b79",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "da9ab5fc551971b0b7521780b0916031a9b9a98f0c0a1d3267531f5e254e981e",
+          "after": "a4eb8b74e38f456f1827dfb21b8bed653464dff3d1d414c2c955658d8e878246",
+          "locations": [
+            "src/presentation/thread.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "8e72b425bbca10c35a349292ae83f01823e3cd7b6c53c450f79b2721392f3bb5",
+          "after": "33fe724a8dc2ad9bfa6601873576fa9b57677b116774052d2ac13952f60973a0",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "2b1e00eb222485577d6a5adf5bc87091d7d7b56504bb494e8fe5729d23761bde",
+          "after": "9a6a9082ce710c4c515c0615df006559b410e66e06b002a370b7639b07075383",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "9d0c20206aa7fd6bb4aac79df1632255ce6ea6b87d2027621fdaed160666aad8",
-          "after": "554737ba82489c7a7f50f933daafc78076d8865ecd591b63edae245b6ae124c8",
+          "after": "5302416bc1d9bf8030c9dbc42ebe78c03bde69b9dcab60b64dee235c59a72d68",
           "locations": [
             "src/presentation/workspace-data.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "6d56b7bbf0232455bdf9c4b7b743c2eb41a2fb45d6140012a7d381740380e397",
+          "after": "2967ccb2293560927ebce085712c7eb8a6d78d9f0ee8b669ac53dff12f8086dd",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
           ]
         },
         {
@@ -40823,6 +41095,14 @@
           ]
         },
         {
+          "id": "artifact:supabase/migrations/20270104120000_input_first_attempt.sql",
+          "before": null,
+          "after": "f5341330a268fb4da2cb1e35ce4c7ba74d49c32e75dfeb073237d6c1f8b37864",
+          "locations": [
+            "supabase/migrations/20270104120000_input_first_attempt.sql"
+          ]
+        },
+        {
           "id": "contract:application->src/integration/pos/security/tokenCrypto.ts",
           "before": "5e103ab4d9a64985ebf6a2ab917225e2d388de8b273284c0cb4ceb23f0ba08c0",
           "after": "3721b4ffa60e8404db692f8485980c9a53fe52b172ab7e639432fc24aee5f741",
@@ -40834,6 +41114,22 @@
           "id": "contract:application->src/integration/vercel-desktop.ts",
           "before": "ce35cba48220e0fcb57abc24b890f81c63626676712048f9d89d821c6ab6348c",
           "after": "49cae4b7d01b0e06875c1ba458155b0d1becfaef8c16a946f04e408bb0bf8012",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "contract:integration->src/application/cafe-clock.ts",
+          "before": null,
+          "after": "eddf0a06b10dc219d78c4a0256436f047b3ab11741e6b58ef21092c7aac879b9",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "contract:presentation->src/application/cafe-clock.ts",
+          "before": null,
+          "after": "0841c0c1252081d59931cd075b88863307776c9a45a0fcb2775d07e833eae16a",
           "locations": [
             "dev/verification/feature-map.json"
           ]
@@ -40864,6 +41160,23 @@
           ]
         },
         {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "c981fd2146c1ce62889468a56a0b333eb53fdc3817d282ffd8d1c946f2fd1ff3",
+          "after": "800eb82bc62088b57442fce545c12da559b680ac559e7e90e9ad932aaae1b92a",
+          "locations": [
+            "app/api/employee-mcp/route.ts",
+            "src/application/decision-review.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "cross-block-use:application->src/integration/pos/security/tokenCrypto.ts",
           "before": "23e8788afb4b7eab0daa3a03e39815d9d6836447a79e360096d4edc22bc45cdf",
           "after": "b15136b3a23c54f9fe742b1a23eecb332706b6943a040cdea938bd991533bb97",
@@ -40884,6 +41197,33 @@
             "src/application/mcp-calls.ts",
             "src/application/workforce-http.ts",
             "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:integration->src/application/cafe-clock.ts",
+          "before": null,
+          "after": "5041f270cd16126cf5b14a390dba8e7ab4fb41f06ba56777365b3e283e11c410",
+          "locations": [
+            "src/integration/business-mcp.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/cafe-clock.ts",
+          "before": null,
+          "after": "15fa77d42f0ee61f26b0765e5f6c22a54919aca5103facb960a9466c460b7d85",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx"
           ]
         },
         {
@@ -40944,12 +41284,33 @@
           ]
         },
         {
+          "id": "external-interface:application:node:fs",
+          "before": "f7dd66b30748682fa2ded3b2ad7f7472b1cccf0197dd4f1a4a0fedf948295e22",
+          "after": "0d326d7da85226b49ee739c7fed4d3d2f1a8f5349a551f91e8bd0a2f2d025018",
+          "locations": [
+            "next.config.ts",
+            "src/application/cafe-clock.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:node:path",
+          "before": "30fbcfe51206c46e8bd291976b56eff58e569a2e1f1925956b363cc48c9612cd",
+          "after": "e76a94b740baf6dec626fd2beaed98d545665a66148ac96b11b6fe6352d37eba",
+          "locations": [
+            "next.config.ts",
+            "src/application/cafe-clock.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "external-interface:application:vitest",
           "before": "0d84c48d55e349c4a2df8f48b9fc9527c0e266374060d513edc0009cadbf71dd",
-          "after": "984b62dd1f6ba5f9a9eb2c222c6b26e846b8186cb8636e26f4fe5203115b5032",
+          "after": "3a67e22e84c25e39317eb44e51e9b129274bfadc691a6e0b1986fe3ddd427a08",
           "locations": [
             "app/api/employee-mcp/route.test.ts",
             "src/application/cafe-access.test.ts",
+            "src/application/cafe-clock.test.ts",
             "src/application/cafe-opening.test.ts",
             "src/application/charge.test.ts",
             "src/application/conversation-contract.test.ts",
@@ -41134,11 +41495,35 @@
           ]
         },
         {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "922db40160acd38c7ffabb4cd3fa02559daf430f57730d7e85d202c5d97d3014",
+          "after": "b0dde66aae32330a9d24f1f16107eb710fd2c7164e2ead979e2680a2162f7120",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
           "before": "315bba95601959580ac62e11d681de7942d42d661673d904f80c8cf706de1c13",
           "after": "dd0204391a843b95c7ad3d5e8cc857cc85033c5b9c0f4ee004aaa22e6d81c9f4",
           "locations": [
             "src/integration/desktop/browser.mjs"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "60104290d6780ea0cfd50fda6c2f3e34f358d170171837b6108ddd36ab7f807b",
+          "after": "ea54b9abd192f20a17e9af6e71335497b2c363dc8650db9385549265b1f164a5",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/cafe-clock.ts",
+          "before": null,
+          "after": "c0cfe59452dfd3ff1ebbff3cb209905a4d8ce41cb1a21c142dfa47fd087d7a0c",
+          "locations": [
+            "src/application/cafe-clock.ts"
           ]
         },
         {
@@ -41160,7 +41545,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b571d12691fbe5cd4114af186d2f6e57982f544675556e821aca89d78818a511",
-          "after": "2dedf65ee6f20c051c4c48fab6b9210e7cb4a9080ef8f32c561ed1a90f009e19",
+          "after": "d82d9b567b0b9fee2a906ab2708ae0a6a03a8ca2ef5f3fc402b84bad3cc91317",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -41168,7 +41553,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "fe1092996931e6f59b20335f6340b052940b27dd2d7295f995a74e45e80ac2ba",
-          "after": "6d7d783d042e37b54679626daff5a35d5246be12377c77426fb61cce45949a81",
+          "after": "fa81dfa2186c9519556181cbc193a968664b234d735cf63ed5b51da82a929a7f",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -41176,7 +41561,7 @@
         {
           "id": "public-interface:src/integration/vercel-desktop.ts",
           "before": "e989099969e4e2ece9fc0edc23d2e24ac823e20312a6a6e3064e62652a49bf4e",
-          "after": "aac3881c7e34e982c1fb13f1fb2779d850c58fb0e7136147f85117ce689f4f18",
+          "after": "fc612b787094b93d69f68ace30111774f1223024e00a63d3eec718e2de0e1959",
           "locations": [
             "src/integration/vercel-desktop.ts"
           ]
@@ -41195,6 +41580,14 @@
           "after": "61cceb6a281233f058d7f0b2c5604f338447803b3762aa65892bb6333a25ca49",
           "locations": [
             "supabase/migrations/20270104000000_site_logins.sql"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20270104120000_input_first_attempt.sql",
+          "before": null,
+          "after": "f5341330a268fb4da2cb1e35ce4c7ba74d49c32e75dfeb073237d6c1f8b37864",
+          "locations": [
+            "supabase/migrations/20270104120000_input_first_attempt.sql"
           ]
         },
         {
@@ -41224,7 +41617,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "500e8b3d06a5476b6b6bf6811b7277b048f354f6c9e8086d4f5ed457a7bd7ede",
-          "after": "af23a4d8350ee1ca5b1561730f9eb47931454ec80e16645abaf7a3dd0b0069dc",
+          "after": "ba5fd0d72fd7fe4d390548274000ba1dc01859b900b4b0a80f66b81d938b7d63",
           "locations": [
             "src/business/workforce-store.ts"
           ]

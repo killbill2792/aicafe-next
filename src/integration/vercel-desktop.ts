@@ -13,6 +13,8 @@ export const desktopHandoffTool = {
 };
 export type DesktopScope = {
   businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion?: string;
+  /** The café's own, for the computer's clock. */
+  timeZone?: string;
 };
 export function desktopUrl(value: string) {
   const url = URL.parse(value);
@@ -241,13 +243,15 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
       // A competing open joins the same process. No user input enters a command,
       // environment variable, provider log or browser launch argument. The first start installs
       // the pinned Screen Relay engine and Google Chrome; the persistent disk keeps them.
+      // Its clock is set to the café's time zone, for commands and for the pages Chrome shows; it would be UTC.
       await vm.runCommand({ cmd: "flock", args: ["-n", "aicafe/.desktop-lock", "sh", "-ec", "cd aicafe; " +
+        "if [ -n \"$TZ\" ] && [ -f \"/usr/share/zoneinfo/$TZ\" ]; then sudo ln -sfn \"/usr/share/zoneinfo/$TZ\" /etc/localtime; fi; " +
         "if ! cmp -s package-lock.json .installed-lock; then npm ci --ignore-scripts --no-audit --no-fund && " +
         "node_modules/.bin/screen-relay install --yes && cp package-lock.json .installed-lock; fi; " +
         "if ! command -v google-chrome >/dev/null; then curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && " +
         "sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/chrome.deb && rm -f /tmp/chrome.deb; fi; " +
         "exec node start.mjs"],
-        detached: true, env: { VERCEL: "1", DESKTOP_TOKEN: token, DESKTOP_RELAY_URL: relay } });
+        detached: true, env: { VERCEL: "1", DESKTOP_TOKEN: token, DESKTOP_RELAY_URL: relay, ...(scope.timeZone ? { TZ: scope.timeZone } : {}) } });
       const deadline = Date.now() + 45000;
       while (!await ready()) {
         if (Date.now() >= deadline) throw new DesktopFailure("The café computer is still starting. Its first start takes about two minutes; try again shortly.");
