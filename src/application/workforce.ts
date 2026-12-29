@@ -25,14 +25,15 @@ import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type Agent
 import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, connectToastAccount, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastAccount, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
-import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
+import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, signInResult, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { Composio, ComposioError, composioRuntimeEndpoint, toolkitLabel } from "../integration/composio";
 import { socialToolkits } from "../integration/social";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
-import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, SocialConnectionSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
-import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, SocialConnectionSummary, SiteLoginSummary, SquareConnectionSummary, ToastConnectionInput, ToastConnectionSummary } from "./workspace-contract";
+import { planChoice, plansWrittenAbout, planReply, promptUserName, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey, signInPage, type SavedSignIn, type SignInOutcome } from "./conversation-contract";
+import { lockLogin, openLogin, signInInput, type loginInput, type SignInInput } from "./site-logins";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -347,9 +348,11 @@ export function requiredActions(session: AgentSession) {
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
     } else if (action.type === "function_call" && action.name === desktopHandoffTool.name) {
-      const reason = actionArguments(action.arguments)?.reason;
+      const { reason, url, signIn } = actionArguments(action.arguments) ?? {};
       approvals.push({ id: "desktop:" + action.call_id, turnId: action.turn_id, tool: "desktop_handoff",
-        server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser." });
+        server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser.",
+        // Home and Work draw the same card from this as the conversation does from the call.
+        arguments: Object.fromEntries(Object.entries({ reason, url, signIn }).filter(([, value]) => typeof value === "string")) });
     } else if (action.type !== "function_call" || ![routineToolName, promptUserTool.name].includes(action.name)) unsupportedActions++;
     // The server answers manage_routine. A legacy blocking prompt_user is an owner
     // request read from saved history (docs/owner-requests.md).
@@ -3183,6 +3186,30 @@ export class Workforce {
     return result;
   }
 
+  /** The websites the café computer can sign in to, for their owner. No password leaves the server this way. */
+  async siteLogins(owner: Owner): Promise<{ logins: SiteLoginSummary[] }> {
+    const rows = await this.transaction(async connection => { await this.verifyOwner(connection, owner); return this.store.siteLogins(owner, connection); });
+    const cipher = rows.length ? await tokenCrypto() : undefined;
+    // One that no longer opens can still be typed again or deleted.
+    return { logins: rows.map(row => { const login = openLogin(cipher!, owner, row); return { id: row.id, site: row.site, username: login?.username ?? "", refused: !login || row.outcome === "refused" }; }) };
+  }
+
+  async replaceSiteLogin(owner: Owner, { id, ...login }: z.infer<typeof loginInput>) {
+    const cipher = await tokenCrypto();
+    const replaced = await this.transaction(async connection => {
+      await this.verifyOwner(connection, owner);
+      const row = (await this.store.siteLogins(owner, connection)).find(saved => saved.id === id);
+      return !!row && this.store.replaceSiteLogin(owner, id, lockLogin(cipher, owner, row.site, login), connection);
+    });
+    if (!replaced) throw new AccessError(404, "This login is no longer saved.");
+    return this.siteLogins(owner);
+  }
+
+  async deleteSiteLogin(owner: Owner, id: string) {
+    await this.transaction(async connection => { await this.verifyOwner(connection, owner); await this.store.deleteSiteLogin(owner, id, connection); });
+    return this.siteLogins(owner);
+  }
+
   private squareStateSignature(payload: string) {
     return createHmac("sha256", this.grantSecret).update("square-consent:" + payload).digest();
   }
@@ -5690,15 +5717,114 @@ export class Workforce {
     return tools?businessMcpAppCatalog(tools):{};
   }
 
+  /** What is saved for the website a waiting request asks for. */
+  private async savedSignIn(owner: Owner, site: string, call: string): Promise<SavedSignIn> {
+    const [row] = await this.transaction(connection => this.store.siteLogins(owner, connection, site));
+    const login = row && openLogin(await tokenCrypto(), owner, row);
+    if (!login) return {};
+    return { username: login.username, trying: row.trying, ...(row.outcome && (row.tried_call === call || row.outcome === "refused") ? { outcome: row.outcome as SignInOutcome } : {}) };
+  }
+
+  /** Signs in to a website with the owner's login, on the café computer's clean screen: with what they typed on the card, or
+   * with the one saved for that website. The employee's request learns only whether it is signed in. Nothing when the saved
+   * one is not to be used now. */
+  private async signIn(owner: Owner, session: AgentSession, employee: Employee, call: string, asked: URL, input: SignInInput, byOwner: boolean) {
+    const access = (await this.store.cafeAccess(owner.businessId))?.state;
+    if (access !== "open") throw new AccessError(403, access === "limit" ? weekLimitReached : cafeAccessClosed);
+    const desktop = (await this.nativeAppTools(session, employee))?.desktop;
+    if (!desktop) throw missing();
+    const cipher = await tokenCrypto(), typed = "password" in input ? input : undefined;
+    const { version, row } = await this.transaction(async connection => {
+      const version = await this.ownerVersion(connection, owner), [saved] = typed ? [] : await this.store.siteLogins(owner, connection, asked.origin);
+      return { version, row: saved && openLogin(cipher, owner, saved) && await this.store.claimSiteLogin(owner, saved.id, call, byOwner, connection) };
+    });
+    const login = typed ?? (row && openLogin(cipher, owner, row));
+    if (!login) {
+      if (byOwner) throw new AccessError(409, "This login is no longer saved. Type it here.");
+      return;
+    }
+    // A saved login starts at the page it was saved with: an employee names the website, never the page it is typed on.
+    const place = typed ? { url: asked.href, site: new URL(typed.site ?? asked).origin } : { url: row!.page, site: row!.site };
+    const settle = async (outcome: string | null) => { if (row) await this.transaction(connection => this.store.settleSiteLogin(owner, row.id, call, outcome, connection)); };
+    let result: z.infer<typeof signInResult> & { saved?: boolean };
+    try {
+      const { username, password } = login;
+      result = signInResult.parse(await desktop.owner({ type: "signin", ...place, username, password, ...(byOwner ? {} : { saved: true }) }, session.id));
+    } catch (error) {
+      // Refused before it began, the login was not used: another conversation has the computer, or it is still starting.
+      const waiting = error instanceof DesktopFailure && !error.begun;
+      await settle(waiting ? null : "unreachable");
+      throw waiting ? error : new AccessError(502, "The café computer didn’t say how the sign-in went. Open the screen to see.");
+    }
+    await settle(result.signIn);
+    if (typed?.save && ["signed_in", "more"].includes(result.signIn)) {
+      const login = { id: randomUUID(), ...place, page: place.url, loginEnc: lockLogin(cipher, owner, place.site, typed) };
+      // Written under the owner's access as it was when they asked: signing in took a while.
+      const saved = await this.transaction(async connection => {
+        if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+        await this.store.saveSiteLogin(owner, login, call, connection);
+      }).then(() => true, () => false);
+      result = { ...result, saved };
+    }
+    return result;
+  }
+
+  private ownComputer(owner: Owner, session: AgentSession, employee: Employee) {
+    // A conversation or the employee's Ongoing work: an unattended routine's request reaches the owner in Work.
+    return session.metadata.requester === owner.userId && ["conversation", "work"].includes(session.metadata.kind) &&
+      session.metadata.aicafe_archived !== "true" && !session.metadata.aicafe_hosted_parent && employee.authorized_by === owner.userId;
+  }
+  /** Gives the employee what became of its computer request, once, while the request still waits. */
+  private answerComputerRequest(owner: Owner, employeeId: string, id: string, pending: { call_id: string; turn_id: string }, output: object) {
+    return this.submitOwnerInput(owner, employeeId, id, async (current, revalidate) => {
+      const fresh = await this.agents.session(id);
+      this.verifyNativeSession(owner, current, fresh);
+      if (fresh.metadata.requester !== owner.userId || !fresh.required_actions.some(a =>
+        a.type === "function_call" && a.name === desktopHandoffTool.name &&
+        a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
+      await revalidate();
+      await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id, output: JSON.stringify(output) },
+        this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
+    });
+  }
+
+  /** The existing signed lifecycle webhook, for a request to sign in to a website the owner saved a login for: the app signs in
+   * and answers the employee, and the owner is asked only when that did not do it. False to be asked again later. */
+  async reconcileSavedSignIn(sessionId: string) {
+    const waiting = (session: AgentSession) => session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
+    const session = await this.sessionIfPresent(sessionId);
+    const { business_id, employee_id } = session?.metadata ?? {};
+    const asking = session && waiting(session);
+    if (!session?.agent.id || asking?.type !== "function_call" || !signInPage(asking.arguments) || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    try {
+      const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
+      return !owner || await this.readConversation(owner, sessionId, async (current, employee) => {
+        const pending = waiting(current), page = pending?.type === "function_call" ? signInPage(pending.arguments) : undefined;
+        if (pending?.type !== "function_call" || !page || !this.ownComputer(owner, current, employee)) return true;
+        const [saved] = await this.transaction(connection => this.store.siteLogins(owner, connection, page.origin));
+        if (!saved) return true;
+        // Signed in before, with an answer that did not reach the employee.
+        const done = saved.tried_call === pending.call_id && saved.outcome === "signed_in"
+          || (await this.signIn(owner, current, employee, pending.call_id, page, { type: "signin", saved: true }, false))?.signIn === "signed_in";
+        if (done) await this.answerComputerRequest(owner, employee.id, sessionId, pending, { status: "signed_in", site: page.host });
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof DesktopFailure) return false;
+      if (error instanceof AccessError) return error.status !== 409;
+      // The owner's card is there either way. An error's own words can hold what was typed.
+      console.warn("aicafe.saved_sign_in.unavailable", { error: error instanceof Error ? error.name : "unknown" });
+      return true;
+    }
+  }
+
   desktopRequest(owner: Owner, id: string, body: unknown, signal?: AbortSignal) {
     const input = z.object({ action: z.object({ type: z.string() }).passthrough(), callId: z.string().optional() }).safeParse(body);
     if (!input.success) throw new AccessError(400, "Invalid browser operation.");
     const { action, callId } = input.data;
     const note = typeof action.note === "string" ? action.note.trim().slice(0, 4000) : undefined;
     return this.readConversation(owner, id, async (session, employee) => {
-      // A conversation or the employee's Ongoing work: an unattended routine's request reaches the owner in Work.
-      if (session.metadata.requester !== owner.userId || !["conversation", "work"].includes(session.metadata.kind) ||
-          session.metadata.aicafe_archived === "true" || session.metadata.aicafe_hosted_parent || employee.authorized_by !== owner.userId) throw missing();
+      if (!this.ownComputer(owner, session, employee)) throw missing();
       const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
       // The owner can start private control even when there was no working
       // connector or agent handoff. Never resume a tool call on this path.
@@ -5709,9 +5835,18 @@ export class Workforce {
       if ((callId || pending && ["allow", "done", "release", "stop", "decline", "forget"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
         throw new AccessError(409, "This browser request has already changed.");
+      const page = pending?.type === "function_call" && callId ? signInPage(pending.arguments) : undefined;
+      if (action.type === "login") return page && callId ? this.savedSignIn(owner, page.origin, callId) : {};
       let result: Record<string, unknown>;
+      if (action.type === "signin") {
+        const login = signInInput.safeParse(action);
+        if (!login.success || !page || pending?.type !== "function_call") throw new AccessError(400, "Enter the email or username and the password.");
+        result = await this.signIn(owner, session, employee, pending.call_id, page, login.data, true).catch((error: unknown) => {
+          throw error instanceof DesktopFailure ? new AccessError(409, error.message.startsWith("The owner has private control")
+            ? "You’re in control of the computer on another screen. Sign in there, or give it back first." : error.message) : error;
+        }) as Record<string, unknown>;
       // Neither touches the computer. Done says what the owner did; it never lets a page send anything, which only Allow does.
-      if ((action.type === "decline" || action.type === "done") && callId) {
+      } else if ((action.type === "decline" || action.type === "done") && callId) {
         result = action.type === "done" ? { done: true } : { declined: true };
       } else {
         // A café without access does not start its computer; one that is on can still be handed back or turned off.
@@ -5729,19 +5864,12 @@ export class Workforce {
           if (start.success) result = { ...result, restart: start.data.url };
         }
       }
-      if (pending?.type === "function_call" && (result.allowed || result.released || result.stopped || result.done || result.declined || result.forgotten)) {
-        await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
-          const fresh = await this.agents.session(id);
-          this.verifyNativeSession(owner, current, fresh);
-          if (fresh.metadata.requester !== owner.userId || !fresh.required_actions.some(a =>
-            a.type === "function_call" && a.name === desktopHandoffTool.name &&
-            a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
-          await revalidate();
-          await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
-            output: JSON.stringify(withNote({ status: result.allowed ? "allowed" : result.done ? "done" : result.released ? "control_returned" : "cancelled" }, note)) },
-            this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
-        });
-      }
+      // Giving the computer back, turning it off or erasing it says nothing about what was asked: the request waits until the
+      // website is signed in, or the owner says that it is done, allows it or declines.
+      if (result.released && action.done === true) result = { ...result, done: true };
+      const status = result.signIn === "signed_in" ? "signed_in" : result.allowed ? "allowed" : result.done ? result.released ? "control_returned" : "done" : result.declined ? "cancelled" : undefined;
+      if (pending?.type === "function_call" && status)
+        await this.answerComputerRequest(owner, employee.id, id, pending, withNote({ status, ...(status === "signed_in" ? { site: page!.host } : {}) }, note));
       return result;
     }, signal);
   }

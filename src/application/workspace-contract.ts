@@ -246,6 +246,8 @@ export type ToastConnectionSummary = { state: "unavailable" | "disconnected" | "
   locations?: { id: string; name: string }[];
   /** Keys from before a disconnect are still kept, so it can be connected again without new ones. */
   saved?: boolean };
+/** A website the café computer can sign in to with a login the owner saved. `refused`: the website did not take it the last time. */
+export type SiteLoginSummary = { id: string; site: string; username: string; refused: boolean };
 /** The keys the owner made in Toast, with the Toast location each of the café's own is. A café without a location of its own sends an empty one. */
 export type ToastConnectionInput = { action: "reconnect" } | { action: "connect"; clientId: string; clientSecret: string; locations: { id: string; restaurantId: string }[] };
 
@@ -260,6 +262,7 @@ export const workspaceEndpoints = {
   facebook: "/api/workspace/social/facebook",
   square: "/api/workspace/square",
   toast: "/api/workspace/toast",
+  logins: "/api/workspace/logins",
   employees: "/api/workforce",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",

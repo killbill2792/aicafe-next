@@ -452,7 +452,10 @@ It never copies a private page, screenshot or URL. The owner sees the revision
 after the existing writer acknowledges it. Private details should stay in chat
 or the original system. A public reply, purchase or submission remains with
 the owner in private control on sites without an authorized write connection.
-Returning control says nothing about whether the action succeeded.
+Returning control says nothing about whether the action succeeded, so it does not answer a waiting request either: the card
+stays until the website is signed in, or the owner says they are done, allows it or declines. A request that names a
+website's sign-in page takes the login on the card itself, and a login the owner saved is tried before they are asked
+([how](cafe-computer-plan.md#4a-signing-in-with-a-login-the-owner-typed-or-saved-dec-29-2026)).
 
 At an authenticated due review the application checks linked Gmail and post
 receipts using the current grant. Only a unique Sent header match confirms

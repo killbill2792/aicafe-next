@@ -377,3 +377,23 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** The owner approves what they see, so the card is drawn from the saved request itself, and the same saved request is what is carried out. A new service brings its connection and its entry in the list. If it seems to need a card, a form, a receipt or a function of its own, the shared one is missing something, and that is what to change.
 
 **The repair.** One request, one card and one function after the yes, in `src/application/owner-actions.ts`, `ActionCard` and `decideAction`. The three copies are deleted. Facebook was the first service added this way. The tests go through every detail of every action and look for it on the card, and through actions the app has never heard of.
+
+### 2026-12-29 · Read the maker's own documentation before copying its pattern
+
+**What went wrong.** The owner asked for sign-ins like Grok Bot's. The computer's plan described them from guides by others and said that a person always types the password on the computer. Grok's own documentation has a form on a card and a vault, which is what the owner meant, and what they were told the app already had.
+
+**Why.** The plan noted that no official page had been found, and nobody looked again before it was used as the answer to "do we follow the same pattern?".
+
+**The rule.** A pattern the owner names is compared with its maker's own pages, on the day it is compared, one part at a time: what we have, what is missing. A plan written from other sources says so and is checked again before anyone relies on it.
+
+**The repair.** The plan's section on Grok Bot is rewritten from the official pages, and section 4a adds the form and the vault.
+
+### 2026-12-29 · Leaving a request is not an answer to it
+
+**What went wrong.** Giving the café computer back, turning it off or erasing it answered the employee's waiting request, also when the owner had only looked. The card was gone, and the employee had to notice and ask again.
+
+**Why.** The end of private control and the end of the request were one step, from the time when taking control was the only thing an owner could do with one.
+
+**The rule.** A request ends with what the owner said about it, or with the thing it asked for having happened. Every other step leaves it open.
+
+**The repair.** Only signed in, done, allowed and declined answer the request. The panel has a button for "done" beside the one that gives control back.

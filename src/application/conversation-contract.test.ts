@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersColleague, colleaguePrefix, oneQuestion, openOwnerRequests, ownerSaid, planChoice, plansWrittenAbout, promptAnswer, promptControls, promptWords, recordWork, type ConversationHistory } from "./conversation-contract";
+import { answersColleague, colleaguePrefix, oneQuestion, openOwnerRequests, ownerSaid, planChoice, plansWrittenAbout, promptAnswer, promptControls, promptWords, recordWork, signInPage, type ConversationHistory } from "./conversation-contract";
 
 const plan = "11111111-1111-4111-8111-111111111111";
 const proposal = { title: "Mocha sign", questions: [{ id: "go", prompt: "Shall we try it?", options: [{ id: "yes", label: "Yes, put the sign up", proposal: { id: plan, revision: 1 } }] }] };
@@ -99,4 +99,15 @@ describe("who an employee's words are for", () => {
     expect(await reads(from("m1"), sent("m2", "m1"), from("m3", "m2"))).toBe(true);
     expect(await reads(from("m1"), { type: "function_call_output", call_id: "q" })).toBe(false);
   });
+});
+
+it("reads the website a sign-in is for from its real address, and leaves Google to its own connection", () => {
+  expect(signInPage({ reason: "Order milk", signIn: "https://shop.example/login" })?.origin).toBe("https://shop.example");
+  expect(signInPage(JSON.stringify({ signIn: "https://shop.example/login" }))?.host).toBe("shop.example");
+  // The name a look-alike address really has is what the owner is shown.
+  expect(signInPage({ signIn: "https://\u0430pple.com/login" })?.host).toBe("xn--pple-43d.com");
+  expect(signInPage({ signIn: "https://shop.example.evil.test/login" })?.host).toBe("shop.example.evil.test");
+  for (const signIn of ["http://shop.example/login", "https://shop.example@evil.test/", "https://user:pass@shop.example", "javascript:alert(1)", "shop.example", "", 4, undefined,
+    "https://accounts.google.com/signin", "https://google.com"]) expect(signInPage({ signIn })).toBeUndefined();
+  for (const args of [undefined, null, "not json", { url: "https://shop.example" }]) expect(signInPage(args)).toBeUndefined();
 });

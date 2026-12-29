@@ -7,8 +7,9 @@ import { z } from "zod";
 export const computerTool = "computer";
 export const desktopHandoffTool = {
   type: "function" as const, name: "request_desktop_handoff", defer_loading: true,
-  description: "Asks the owner about the café computer: to allow an action (reason says what), or to take private control, for example to sign in. The turn waits until the owner allows it, says it is done, gives control back or declines; the result says which. Only allowed lets a page send what was held. url is the page to start from if the computer has to restart.",
-  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional() }).strict()),
+  description: "Asks the owner about the café computer: to allow an action (reason says what), to sign in to a website, or to take private control. With signIn, a login the owner saved for that website is used first; otherwise the owner types it on the card, or signs in on the screen. No password is ever shown to you. The turn waits until the website is signed in (signed_in), or the owner allows it, says it is done or declines; the result says which. Only allowed lets a page send what was held. url is the page to start from if the computer has to restart.",
+  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional(),
+    signIn: z.url({ protocol: /^https$/ }).optional().describe("The website's own sign-in page, when it needs the owner's username and password.") }).strict()),
 };
 export type DesktopScope = {
   businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion?: string;
@@ -71,6 +72,8 @@ export type WorkspaceFile = { path: string; data: string };
 // close (up to 30 seconds, CHROME_CLOSE_WAIT in desktop/browser.mjs), so they get longer than one Chrome step.
 export function desktopDeadline(type: string, seconds?: number) {
   if (type === "shell") return ((seconds ?? shellLimit.defaultSeconds) + 15) * 1000;
+  // Two switches of Chrome, with the website's own answers in between (SIGN_IN_WAITS in desktop/browser.mjs).
+  if (type === "signin") return 180_000;
   return ["take", "reopen", "release", "stop"].includes(type) ? 60_000 : type === "write" || type === "upload" ? 40_000
     : type === "open" ? 30_000 : 20_000;
 }
@@ -81,12 +84,18 @@ export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reopen"), url: z.url({ protocol: /^https?$/ }) }),
   z.object({ type: z.literal("allow") }),
   z.object({ type: z.literal("release"), lease: z.uuid() }),
+  // A login of the owner's, typed on their clean screen: the sign-in starts at `url`, and only `site` gets it (by default the
+  // website of `url`).
+  z.object({ type: z.literal("signin"), url: z.url({ protocol: /^https$/ }), site: z.url({ protocol: /^https$/ }).optional(), username: z.string().min(1).max(320), password: z.string().min(1).max(1000), saved: z.boolean().optional() }),
   z.object({ type: z.literal("stop"), lease: z.uuid() }),
   z.object({ type: z.literal("forget") }),
   z.object({ type: z.literal("files") }),
   z.object({ type: z.literal("download"), path: z.string().min(1) }),
   z.object({ type: z.literal("upload"), path: z.string().min(1), data: z.base64().max(4_100_000) }),
 ]);
+/** How a sign-in went (signInto in desktop/browser.mjs). `site` is the other website it was sent to. */
+export const signInResult = z.object({ signIn: z.enum(["signed_in", "refused", "more", "elsewhere", "blocked", "no_form", "unreachable"]), site: z.url().optional() });
+export type SignInResult = z.infer<typeof signInResult>;
 /** How a shared screenshot's result begins, naming the café picture it was kept as (conversations.ts reads it). */
 export const sharedImage = (id: string) => "Shown to the owner as image " + id + ".";
 export const sharedImageId = (output: unknown) =>
@@ -158,10 +167,10 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
   const name = desktopName(scope, secret);
   async function send(actor: "owner" | "agent", action: DesktopAction) {
     const reopen = actor === "owner" && action.type === "reopen";
-    // The employee's open, command or attachment, and the owner's upload or Allow, start the computer when it is off: a
-    // request can wait for the owner longer than an unused computer stays on.
+    // The employee's open, command or attachment, and the owner's upload, Allow or login, start the computer when it is off:
+    // a request can wait for the owner longer than an unused computer stays on.
     const opening = reopen || actor === "agent" && ["open", "shell", "write"].includes(action.type)
-      || actor === "owner" && ["upload", "allow"].includes(action.type);
+      || actor === "owner" && ["upload", "allow", "signin"].includes(action.type);
     if (opening && action.url && !desktopUrl(String(action.url))) throw new DesktopFailure("Only web addresses (http or https) can be opened.");
     await authorize();
     if (opening) await meter.admit();

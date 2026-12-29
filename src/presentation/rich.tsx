@@ -7,6 +7,7 @@ import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistan
 import { BrowserControl, ComputerPart, type ComputerAccess, type View } from "./live-browser";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { asQuestion, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useAsker, useReaction, yesNo, type OwnerResponse, type Said, type Settled } from "./decision-card";
+import { SignInForm, signInWords, useSavedSignIn } from "./sign-in";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -19,8 +20,9 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool, verdictComponent } from "../application/generative-ui";
-import { ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
+import { signInPage, type SignInOutcome, ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
 import { actionKnown, actionOutcome, actionProblem, actionTools, actionView, actionWords, nativeAction, readAction, serviceNames, services, type ActionAnswer, type ActionPlace, type ActionView, yesWaitsFor } from "../application/owner-actions";
+import { Monitor } from "lucide-react";
 import { Icon } from "./icons";
 import { useNav, type Panel } from "./ui";
 import { namesPlan, planRows, workspaceEndpoints, type ReviewEntry } from "../application/workspace-contract";
@@ -304,7 +306,7 @@ function routineSchedule({ expression, timezone }: { expression: string; timezon
 type RequestProps = Pick<ToolPart, "args" | "result" | "approval"> & { respondToApproval: Respond };
 /** What the app did with a request the owner decided, from the call's saved result. */
 const requestOutput = (result: unknown) => (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
-  { status?: string; reason?: string; places?: Record<string, { status?: string } | undefined> } | null | undefined;
+  { status?: string; reason?: string; site?: string; places?: Record<string, { status?: string } | undefined> } | null | undefined;
 const isWaiting = (approval: ToolPart["approval"]) => !!approval && approval.approved === undefined && approval.resolution === undefined;
 
 const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
@@ -366,17 +368,19 @@ function CoworkerMessageReceipt(props:PresentProps) {
   </>;
 }
 
-/** The employee asks for the owner's help on the café computer (sign in, send what was held). The card holds the computer's
- * own screen, live; Take over opens it large in the Computer panel, and giving it back answers the request. */
+/** The employee asks for the owner's help on the café computer (sign in, send what was held). A website that needs the owner's
+ * login asks for it here, or on the computer's screen. The card holds that screen, live; Take over opens it large in the
+ * Computer panel. The request waits until the website is signed in, or the owner says they are done, allows it or declines. */
 export function ComputerRequest({ args, result, approval, access }: Pick<RequestProps, "args" | "result" | "approval"> & { access?: ComputerAccess | undefined }) {
   const asker = useAsker(), nav = useNav();
   const [view, setView] = useState<View>();
   const held = !!view?.held?.length;
   const waiting = isWaiting(approval), callId = approval?.id.slice("desktop:".length);
-  const given = args as { reason?: unknown; url?: unknown } | undefined;
+  const given = args as { reason?: unknown; url?: unknown; signIn?: unknown } | undefined, start = given?.url ?? given?.signIn;
   const reason = typeof given?.reason === "string" ? given.reason : approval?.prompt;
   const output = requestOutput(result);
   const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
+    : output?.status === "signed_in" ? { outcome: "done", line: "Signed in · " + (output.site ?? "the website") }
     : output?.status === "allowed" ? { outcome: "done", line: "You allowed it" }
     : output?.status === "done" ? { outcome: "done", line: "You said it’s done" }
     : { outcome: "closed", line: "Computer request closed" };
@@ -386,7 +390,49 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
   // While the owner holds private control, giving it back is the answer: any other would leave the computer locked to the
   // employee it went back to. The panel open beside the card is where control is held, and has every answer too.
   const inControl = beside || !!view?.locked;
+  const page = waiting ? signInPage(args) : undefined;
+  // Once the owner has gone to the screen, the card shows it, so that whatever is unfinished there is what they come back to.
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => { if (beside) setOnScreen(true); }, [beside]);
+  const saved = useSavedSignIn(ready && page ? access : undefined, callId);
+  const [tried, setTried] = useState<{ signIn?: SignInOutcome; site?: string; problem?: string }>();
+  const site = tried?.signIn === "elsewhere" && tried.site || page?.origin, asks = new URL(site ?? "https://website").host;
+  const told = tried?.problem ?? (tried ? signInWords(tried.signIn, page?.host ?? asks) : saved.trying ? undefined : signInWords(saved.outcome, asks, true));
+  const helper = asker?.name ?? "your team";
+  /** Resolves to whether to keep what was typed: only when it was not tried, because the website sent it on to another. */
+  const signIn = async (login: Record<string, unknown>) => {
+    let result: { signIn?: SignInOutcome; site?: string; saved?: boolean } = {};
+    try {
+      await said.answer({ words: "Signed in", way: "yes", sending: "Signing in…" }, async () => {
+        result = await access!.desktop({ type: "signin", ...login }, callId);
+        if (result.signIn !== "signed_in") throw new Error(signInWords(result.signIn, page!.host) ?? "The sign-in wasn’t finished.");
+        if (result.saved === false) nav.toast("Signed in, but the login couldn’t be saved. You’ll be asked for it again.");
+        return { status: "signed_in" };
+      });
+      return false;
+    } catch (error) {
+      setTried(result.signIn ? result : { problem: error instanceof Error ? error.message : "The sign-in wasn’t finished. Try again." });
+      if (result.signIn === "more") setOnScreen(true);
+      return result.signIn === "elsewhere" && !!result.site;
+    }
+  };
+  const words = (response: OwnerResponse) => {
+    const { choice, note } = readYesNo(response);
+    return said.answer(choice === "words" ? sentTo(asker) : declined, () => access!.desktop({ type: "decline", ...(note ? { note } : {}) }, callId).then(() => undefined));
+  };
+  const typing = ready && !!page && !onScreen && !beside;
+  if (typing) return <DecisionCard ask="needs you to sign in" question={reason ?? "Can you sign in to " + page.host + "?"} settled={settled} said={said}
+    links={saved.username && !saved.trying && !tried && saved.outcome !== "refused" && <button type="button" onClick={() => void signIn({ saved: true })}>Use the login you saved</button>}
+    controls={<>
+      <button type="button" className="btn sign-in-screen" onClick={() => { setOnScreen(true); access.takeOver?.(); }}><Monitor size={18} aria-hidden /> Open the screen</button>
+      <DecisionControls approval={{ ...yesNo(approval!.id, ""), options: [{ id: "no", kind: "reject-once", label: "Decline" }] } as never} placeholder={"Tell " + helper + " something"} respond={words} />
+    </>}>
+    {saved.trying ? <p role="status">Signing in with the login you saved for {asks}…</p> : told && <p role="alert">{told}</p>}
+    <SignInForm site={site!} username={saved.username} keep action={site === page.origin ? "Sign in" : "Sign in at " + asks} note={helper + " never sees it."}
+      onSubmit={login => signIn({ ...login, ...(site === page.origin ? {} : { site }) })} />
+  </DecisionCard>;
   return <DecisionCard ask="needs your help on the computer" question={reason ?? "I need your help on the café computer"} settled={settled} said={said}
+    links={page && ready && !inControl && <button type="button" onClick={() => setOnScreen(false)}>Type the login here instead</button>}
     controls={waiting && ready && <>
       <button type="button" className="btn decision-take" onClick={access.takeOver}>Take over</button>
       {!inControl && <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
@@ -395,8 +441,9 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
           () => access.desktop({ type: choice !== "yes" ? "decline" : held ? "allow" : "done", ...(note ? { note } : {}) }, callId).then(() => undefined));
       }} />}
     </>}>
-    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this. Finish there and give it back.</p>
-      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof given?.url === "string" ? given.url : undefined} onSeen={setView} />)}
+    {page && ready && !beside && told && <p role="alert">{told}</p>}
+    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this. Finish there and press I’m done.</p>
+      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof start === "string" ? start : undefined} onSeen={setView} />)}
   </DecisionCard>;
 }
 const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {

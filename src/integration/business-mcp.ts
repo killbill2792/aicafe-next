@@ -305,6 +305,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
     server.registerTool(computerTool, {
       description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees. "
         + "Sign-ins made on it stay between uses and conversations. "
+        + "A website that wants a username and password: request_desktop_handoff with signIn signs in with the login the owner saved, or asks them for it. "
         + "Actions: screenshot returns the screen and its size in pixels (share: true also shows it to the owner in chat); "
         + "open loads a web address in Chrome; files Chrome downloads are kept in " + downloadsFolder + "; click and double_click take x and y in pixels of the last screenshot; "
         + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "

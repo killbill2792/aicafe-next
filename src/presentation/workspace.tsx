@@ -15,6 +15,7 @@ import { ThreadView } from "./thread";
 import { TeamMeeting } from "./meeting";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { ComputerWorkspace } from "./computer-panel";
+import { SignInForm } from "./sign-in";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, dueReminders, openPlanAsks, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
@@ -23,7 +24,7 @@ import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import { isSocial, type SocialService } from "../application/owner-actions";
-import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type SocialConnectionSummary, type SquareConnectionSummary, type ToastConnectionInput, type ToastConnectionSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type SiteLoginSummary, type SocialConnectionSummary, type SquareConnectionSummary, type ToastConnectionInput, type ToastConnectionSummary } from "../application/workspace-contract";
 import { Ambient, AreYouSure, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
@@ -302,6 +303,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const facebook = useExternalConnection("facebook", view.name === "connections");
   const square = useExternalConnection("square", view.name === "connections");
   const till = useExternalConnection("toast", view.name === "connections");
+  const logins = useSiteLogins(view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
   const preferenceAction = useTransition();
   const nativeThread = useAuiState((s) => s.threadListItem);
@@ -413,7 +415,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
           {view.name === "employee" && <Profile key={view.id} id={view.id} section={view.section} />}
-          {view.name === "connections" && <Connections google={google} instagram={instagram} facebook={facebook} square={square} toast={till} />}
+          {view.name === "connections" && <Connections google={google} instagram={instagram} facebook={facebook} square={square} toast={till} logins={logins} />}
         </main>
         </CanvasSplitThread>
 
@@ -429,7 +431,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "draft" && <DraftPanel key={panel.id} panel={panel} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
-            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} facebook={facebook} square={square} toast={till} />}
+            {panel.kind === "connection" && (panel.id.startsWith(loginPanel) ? <LoginDetail id={panel.id.slice(loginPanel.length)} logins={logins} /> : <ConnectionDetail google={google} instagram={instagram} facebook={facebook} square={square} toast={till} />)}
             {panel.kind === "computer" && threadEmployee && <ComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} take={panel.take} />}
           </aside></CanvasSplitDocument>
         )}
@@ -579,6 +581,46 @@ function ConnectionRow({id,title,description,logo,mark,status,connected,busy,onC
   </button></li>;
 }
 
+/** The websites the café computer signs in to with a login the owner saved on a sign-in card. */
+function useSiteLogins(enabled: boolean) {
+  const { fetch: authorizedFetch } = useAccount();
+  const [list, setList] = useState<SiteLoginSummary[]>(), [busy, setBusy] = useState(false), [error, setError] = useState<string>();
+  /** Whether it was done. */
+  const change = useCallback(async (method: "GET" | "POST" | "DELETE", body?: object) => {
+    setBusy(true); setError(undefined);
+    try {
+      const response = await authorizedFetch(workspaceEndpoints.logins, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+      const value = await response.json() as { logins?: SiteLoginSummary[]; error?: string };
+      if (!response.ok || !value.logins) throw new Error(value.error);
+      setList(value.logins);
+      return true;
+    } catch (failure) { setError((failure instanceof Error && failure.message) || "Your saved logins couldn’t be reached. Try again."); return false; }
+    finally { setBusy(false); }
+  }, [authorizedFetch]);
+  useEffect(() => { if (enabled) void change("GET"); }, [enabled, change]);
+  return { list, busy, error, change };
+}
+type SiteLogins = ReturnType<typeof useSiteLogins>;
+const loginPanel = "login:", loginHost = (login: SiteLoginSummary) => URL.parse(login.site)?.host ?? login.site;
+
+/** One saved website login: a new password for it, or deleting it. The password itself is never shown. */
+function LoginDetail({ id, logins }: { id: string; logins: SiteLogins }) {
+  const nav = useNav(), login = logins.list?.find(saved => saved.id === id);
+  if (!login) return <div className="panel-body"><p role="status">{logins.list ? "This login is no longer saved." : "Loading…"}</p></div>;
+  const host = loginHost(login);
+  return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className="conn-logo" style={{width:44,height:44}}>{host.charAt(0).toUpperCase()}</span><div style={{minWidth:0}}><h2 style={{fontSize:20,margin:0,overflowWrap:"anywhere"}}>{host}</h2><span style={{color:"var(--fg-3)",fontSize:13.5,overflowWrap:"anywhere"}}>{login.username}</span></div></div>
+    <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(login.refused?"mute":"ok")}>{login.refused?"Didn’t work last time":"Saved"}</span></dd><dt>Access</dt><dd>Your team can sign in to this website on the café computer. Nobody can see the password.</dd></dl>
+    <div className="p-sect">Change the login</div>
+    <SignInForm key={login.id+login.username} site={login.site} username={login.username} busy={logins.busy} action="Save" onSubmit={async ({username,password})=>{
+      if (await logins.change("POST",{id,username,password})) nav.toast("Saved. It’s used the next time "+host+" asks.");
+      return false;
+    }}/>
+    {logins.error&&<p role="alert">{logins.error}</p>}
+    <div className="btnrow" style={{marginTop:18}}><AreYouSure question={"Delete the login for "+host+"?"} action="Delete" keep="Keep it" onYes={()=>{void logins.change("DELETE",{id}).then(done=>{if(done)nav.openPanel(null);});}}
+      button={<button className="btn" disabled={logins.busy}>Delete login</button>}>You’ll be asked for it again the next time your team needs {host}. A sign-in that is already open on the café computer stays until the website ends it.</AreYouSure></div>
+  </div>;
+}
+
 function externalDescription(provider:ConnectionProvider, connection:ExternalConnection) {
   const s=connection.summary;
   if(provider==="google" && s && "services" in s && s.services.length) {
@@ -588,7 +630,7 @@ function externalDescription(provider:ConnectionProvider, connection:ExternalCon
   return connectionDescriptions[provider]+(provider==="square"&&squareSandbox(connection)?" · test mode":"");
 }
 
-function Connections({google,instagram,facebook,square,toast}:Record<ConnectionProvider,ExternalConnection>) {
+function Connections({google,instagram,facebook,square,toast,logins}:Record<ConnectionProvider,ExternalConnection>&{logins:SiteLogins}) {
   const data=useWorkspace(),nav=useNav();
   const using=data.employees.filter(e=>e.state==="active");
   // A till this deployment can't connect is not offered.
@@ -609,6 +651,10 @@ function Connections({google,instagram,facebook,square,toast}:Record<ConnectionP
     <div className="mgmt-h"><h1>Connections</h1><p>The systems your team can read and act in. Access is checked every time an employee uses them.</p></div>
     {linked.length>0&&<section aria-label="Connected"><div className="group-h">Connected<span className="n">{linked.length}</span></div><ul className="row-list">{linked.map(row)}</ul></section>}
     {available.length>0&&<section aria-label="Available connections"><div className="group-h">Available<span className="n">{available.length}</span></div><ul className="row-list">{available.map(row)}</ul></section>}
+    {!!logins.list?.length&&<section aria-label="Website logins"><div className="group-h">Website logins<span className="n">{logins.list.length}</span></div><ul className="row-list">{logins.list.map(login=>
+      <ConnectionRow key={login.id} id={loginPanel+login.id} title={loginHost(login)} description={[login.username,"used on the café computer"].filter(Boolean).join(" · ")} logo={loginHost(login).charAt(0).toUpperCase()} status={login.refused?"Didn’t work":"Saved"} connected={!login.refused}
+        onClick={()=>nav.openPanel({kind:"connection",id:loginPanel+login.id})}/>)}</ul></section>}
+    {logins.error&&<p role="alert">{logins.error}</p>}
     {external.map(({provider,connection})=>connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending && <p key={provider} role="status">{connectionNames[provider]} access will be updated when employees finish their current work.</p>)}
     {external.map(({provider,connection})=>connection.error&&<p key={provider} role="alert">{connectionNames[provider]}: {connection.error}</p>)}
     <div className="notice plain" style={{marginTop:18}}><Icon n="plug"/><div>Connect the accounts your team needs. You can manage access from each connection.</div></div>

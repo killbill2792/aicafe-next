@@ -2,7 +2,7 @@ import { goalOf, whenWords } from "../application/plan-words";
 import { proofLater } from "../application/learning";
 import { planAsk } from "../application/workspace-contract";
 import { googleEndpoints } from "../integration/google-workspace";
-import type { DesktopMeter } from "../integration/vercel-desktop";
+import { DesktopFailure, type DesktopMeter } from "../integration/vercel-desktop";
 import { employeeMeasured, reviewAt } from "../application/decision-review";
 import { lessonRow, lessonTally, workspaceEndpoints } from "../application/workspace-contract";
 import { responsibilityDays } from "../presentation/team";
@@ -332,6 +332,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270104000000_site_logins.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`
@@ -3810,6 +3811,169 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     expect(await store.grant(employeeId, employeeId)).toBeUndefined();
     expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
+  });
+
+  it("keeps a website login locked for its owner, and signs in with it before asking them again", async () => {
+    const id = "764473dd-a4c9-4d9c-b116-33c4d9280ee1", login = { username: "owner@cafe.test", password: "made-up pass+word 1" };
+    vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, { name: "Ordering lead", role: "Purchasing", objectives: "Order supplies.", autonomous: false }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "sign-in-agent");
+      await store.setState(connection, employee, "active");
+    });
+    type Asked = { call_id: string; signIn: string };
+    let asked: Asked | undefined;
+    const answers: { call_id: string; output: string }[] = [];
+    const ask = (call_id: string, signIn = "https://shop.example/login") => { asked = { call_id, signIn }; };
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      if (path === "/v1/agents/sessions/sign-in-session" && init?.method === "GET") return Response.json({ id: "sign-in-session", environment: { type: "none" },
+        agent: { id: "sign-in-agent", tools: [businessTool] }, metadata: { business_id: businessId, employee_id: id, kind: "conversation", requester: owner.userId },
+        required_actions: asked ? [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: asked.call_id,
+          arguments: JSON.stringify({ reason: "Sign in to order milk.", signIn: asked.signIn }) }] : [] });
+      if (path === "/v1/agents/sessions/sign-in-session/events") {
+        for (const { call_id, output } of JSON.parse(String(init?.body)).events) answers.push({ call_id, output });
+        asked = undefined;
+        return new Response(null, { status: 202 });
+      }
+      throw new Error("Unexpected native route " + path);
+    } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-secret");
+    const computer = vi.fn(async (_action: Record<string, unknown>, _session: string): Promise<unknown> => ({ signIn: "signed_in" }));
+    Object.assign(workforce, { nativeAppTools: async () => ({ desktop: { owner: computer } }) });
+    const press = (action: object) => workforce.desktopRequest(owner, "sign-in-session", { callId: asked?.call_id, action });
+    const delivered = () => workforce.reconcileSavedSignIn("sign-in-session");
+    const rows = async () => (await admin.query("select * from aicafe_workforce.site_logins order by site")).rows;
+    // The app does not try again what it used moments ago, so the clock moves on between requests.
+    const later = () => admin.query("update aicafe_workforce.site_logins set tried_at = tried_at - interval '1 hour'");
+    const said = async (work: Promise<unknown>) => JSON.stringify(await work.catch(error => ({ status: error.status, message: error.message })));
+    const heard: string[] = [];
+
+    // Nothing is saved: the owner is asked. A login the website refuses is not kept, and the request still waits.
+    ask("first");
+    expect(await delivered()).toBe(true);
+    expect(computer).not.toHaveBeenCalled();
+    expect(await press({ type: "login" })).toEqual({});
+    computer.mockResolvedValueOnce({ signIn: "refused" });
+    expect(await press({ type: "signin", save: true, ...login })).toEqual({ signIn: "refused" });
+    expect([await rows(), answers]).toEqual([[], []]);
+    // One they did not want kept is used and forgotten.
+    expect(await press({ type: "signin", save: false, ...login })).toEqual({ signIn: "signed_in" });
+    expect(answers).toEqual([{ call_id: "first", output: JSON.stringify({ status: "signed_in", site: "shop.example" }) }]);
+    expect(await rows()).toEqual([]);
+
+    ask("second");
+    heard.push(await said(press({ type: "signin", save: true, ...login })));
+    expect(heard[0]).toBe(JSON.stringify({ signIn: "signed_in", saved: true }));
+    expect(computer).toHaveBeenLastCalledWith({ type: "signin", url: "https://shop.example/login", site: "https://shop.example", ...login }, "sign-in-session");
+    const [saved] = await rows();
+    expect(saved).toMatchObject({ business_id: businessId, owner_id: owner.userId, site: "https://shop.example", page: "https://shop.example/login", outcome: "signed_in" });
+    for (const secret of [login.username, login.password]) expect(JSON.stringify(saved)).not.toContain(secret);
+    // The owner sees which website and which name, never the password.
+    expect(await workforce.siteLogins(owner)).toEqual({ logins: [{ id: saved.id, site: "https://shop.example", username: login.username, refused: false }] });
+
+    // Asked again, the app signs in itself and the owner is not asked. A delivery that comes twice does it once.
+    ask("third", "https://shop.example/other-page");
+    await later();
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    // It starts at the page it was saved with, whatever page the employee names.
+    expect(computer).toHaveBeenCalledExactlyOnceWith({ type: "signin", url: "https://shop.example/login", site: "https://shop.example", ...login, saved: true }, "sign-in-session");
+    expect(answers.at(-1)).toEqual({ call_id: "third", output: JSON.stringify({ status: "signed_in", site: "shop.example" }) });
+    ask("third");
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledOnce();
+    // Signed in moments ago, and the employee still asks: signing in did not help, so the owner is asked.
+    ask("fourth");
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledOnce();
+
+    // A look-alike, another part of the website, an insecure address and Google get nothing.
+    for (const page of ["https://shop.example.evil.test/login", "https://sh0p.example/login", "https://pay.shop.example/login", "http://shop.example/login",
+      "https://shop.example:8443/login", "https://shop.example@evil.test/login", "https://accounts.google.com/signin"]) {
+      ask("look-alike", page);
+      await later();
+      expect(await delivered()).toBe(true);
+      heard.push(await said(press({ type: "signin", saved: true })));
+    }
+    expect(computer).toHaveBeenCalledOnce();
+
+    // The computer is in use elsewhere: the login was not used, and the delivery comes again.
+    ask("fifth");
+    await later();
+    computer.mockRejectedValueOnce(new DesktopFailure("The café computer is in use in another conversation. Try again in a few minutes."));
+    expect(await delivered()).toBe(false);
+    // It no longer works: the card comes back and says so, and the app leaves it alone until the owner changes it.
+    computer.mockResolvedValueOnce({ signIn: "refused" });
+    expect(await delivered()).toBe(true);
+    expect(asked?.call_id).toBe("fifth");
+    expect(await press({ type: "login" })).toEqual({ username: login.username, trying: false, outcome: "refused" });
+    computer.mockClear();
+    ask("sixth");
+    await later();
+    expect(await delivered()).toBe(true);
+    expect(computer).not.toHaveBeenCalled();
+    expect((await workforce.siteLogins(owner)).logins).toMatchObject([{ refused: true }]);
+    await expect(workforce.replaceSiteLogin(owner, { id: randomUUID(), ...login })).rejects.toMatchObject({ status: 404 });
+    const changed = { username: "orders@cafe.test", password: "made-up new one 2" };
+    expect((await workforce.replaceSiteLogin(owner, { id: saved.id, ...changed })).logins).toMatchObject([{ username: changed.username, refused: false }]);
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(changed), "sign-in-session");
+
+    // The website signs people in on another one: the owner names it, and only that one gets the login.
+    ask("seventh", "https://portal.example/");
+    expect(await press({ type: "signin", save: true, site: "https://id.example", ...login })).toMatchObject({ signIn: "signed_in", saved: true });
+    expect(computer).toHaveBeenLastCalledWith(expect.objectContaining({ url: "https://portal.example/", site: "https://id.example" }), "sign-in-session");
+    ask("eighth", "https://portal.example/");
+    await later();
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: "https://portal.example/", site: "https://id.example" }), "sign-in-session");
+
+    // An error's own words can hold what was typed. Neither the owner's screen nor the employee gets them.
+    ask("ninth");
+    computer.mockRejectedValueOnce(new Error("page.fill " + login.password));
+    heard.push(await said(press({ type: "signin", save: true, ...login })));
+    expect(heard.at(-1)).toContain("didn’t say how the sign-in went");
+    expect(asked?.call_id).toBe("ninth");
+    for (const text of [...heard, JSON.stringify(answers)]) for (const secret of [login.password, changed.password]) expect(text).not.toContain(secret);
+
+    // Another owner of the same café, another café and a row moved to another website open nothing.
+    const scoped = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
+      store.withConnection(connection => store.transaction(connection, () => run(connection)));
+    expect(await scoped(connection => store.siteLogins({ businessId, userId: otherOwner }, connection))).toEqual([]);
+    expect(await scoped(connection => store.siteLogins({ businessId: otherBusiness, userId: owner.userId }, connection))).toEqual([]);
+    expect(await scoped(async connection => (await connection.query("select id from aicafe_workforce.site_logins")).rows)).toEqual([]);
+    await scoped(connection => store.deleteSiteLogin({ businessId, userId: otherOwner }, saved.id, connection));
+    expect(await rows()).toHaveLength(2);
+    await admin.query("update aicafe_workforce.site_logins set site = 'https://evil.test' where id = $1", [saved.id]);
+    // It can still be deleted or typed again, but never read or used.
+    expect((await workforce.siteLogins(owner)).logins[0]).toEqual({ id: saved.id, site: "https://evil.test", username: "", refused: true });
+    ask("moved", "https://evil.test/login");
+    computer.mockClear();
+    await later();
+    expect(await delivered()).toBe(true);
+    expect(await press({ type: "login" })).toEqual({});
+    expect(computer).not.toHaveBeenCalled();
+    ask("ninth");
+    await admin.query("update aicafe_workforce.site_logins set site = 'https://shop.example' where id = $1", [saved.id]);
+
+    // Without the owner's access nothing is read, used or saved, also when it ends while the computer is signing in.
+    computer.mockImplementationOnce(async () => { await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]); return { signIn: "signed_in" }; });
+    const before = JSON.stringify(await rows());
+    try {
+      await expect(press({ type: "signin", save: true, ...changed })).rejects.toMatchObject({ status: 403 });
+      expect(JSON.stringify(await rows())).toBe(before);
+      await expect(workforce.siteLogins(owner)).rejects.toMatchObject({ status: 403 });
+      await expect(workforce.deleteSiteLogin(owner, saved.id)).rejects.toMatchObject({ status: 403 });
+    } finally { await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]); }
+    expect((await workforce.deleteSiteLogin(owner, saved.id)).logins.map(row => row.site)).toEqual(["https://id.example"]);
+    ask("tenth");
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect(computer).not.toHaveBeenCalled();
+    await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    vi.unstubAllEnvs();
   });
 
   it("answers native approvals only while the owner and employee are authorized", async () => {

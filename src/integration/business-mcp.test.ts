@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DesktopFailure } from "./vercel-desktop";
+import { DesktopFailure, desktopHandoffTool } from "./vercel-desktop";
 import { businessMcpAppCatalog, connectLiveToast, reconcileLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
@@ -671,7 +671,14 @@ it("returns only the matching native handoff result and rejects other owners", a
   await expect(workforce.desktopRequest(owner, "session", { ...input, callId: "old" })).rejects.toThrow();
   await expect(workforce.desktopRequest(owner, "session", { action: input.action })).rejects.toThrow();
   expect(control).not.toHaveBeenCalled();
+  // Given back without a word that it is done, the request still waits for the owner. So does one whose computer was turned off or erased.
   await workforce.desktopRequest(owner, "session", input);
+  control.mockResolvedValueOnce({ stopped: true } as never).mockResolvedValueOnce({ forgotten: true } as never);
+  await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "stop", lease: input.action.lease } });
+  await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "forget" } });
+  expect(submitToolResult).not.toHaveBeenCalled();
+  control.mockClear();
+  expect(await workforce.desktopRequest(owner, "session", { ...input, action: { ...input.action, done: true } })).toEqual({ released: true, done: true });
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
@@ -790,7 +797,7 @@ it("keeps each of the app's own forms small enough that the model still reads wh
     } }));
   try {
     const forms = [...(await client.listTools()).tools.map(tool => [tool.name, tool.inputSchema] as const),
-      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...actionFunctions({ kind: "conversation" }, ["gmail", "instagram", "facebook", "aicafe"])].map(tool => [tool.name, tool.parameters] as const)];
+      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), desktopHandoffTool, ...actionFunctions({ kind: "conversation" }, ["gmail", "instagram", "facebook", "aicafe"])].map(tool => [tool.name, tool.parameters] as const)];
     expect(forms.map(([name]) => name)).toEqual(expect.arrayContaining(["propose_plan", "remember_cafe_knowledge", "revise_cafe_knowledge", "render_spec", "prompt_user"]));
     expect(forms.filter(([, form]) => formBytes(form) > 4_900).map(([name, form]) => name + " " + formBytes(form))).toEqual([]);
   } finally { await client.close(); }

@@ -436,8 +436,9 @@ it("takes an approval off the list once its answer was accepted, as it does a qu
 });
 
 it("counts the computer's own word as the end of a request, never the tap alone", () => {
-  for (const result of [{ allowed: true }, { released: true }, { stopped: true }, { done: true }, { declined: true }, { forgotten: true }]) expect(endedRequest(result)).toBe(true);
-  for (const result of [{ released: false }, { expired: true }, { lease: "x" }, null, undefined]) expect(endedRequest(result)).toBe(false);
+  for (const result of [{ allowed: true }, { done: true }, { released: true, done: true }, { declined: true }, { signIn: "signed_in" }]) expect(endedRequest(result)).toBe(true);
+  // Given back, turned off or erased, the computer has not been used for what was asked: the card keeps waiting.
+  for (const result of [{ released: true }, { stopped: true }, { forgotten: true }, { signIn: "refused" }, { signIn: "more" }, { released: false }, { expired: true }, { lease: "x" }, null, undefined]) expect(endedRequest(result)).toBe(false);
 });
 
 it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {

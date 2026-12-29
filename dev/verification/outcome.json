@@ -1,102 +1,86 @@
 {
-  "goal": "Everything an employee wants to do in the owner's name takes one path: one request, one card that shows exactly what will go out, and one set of steps after the yes. An email shows who it goes to and its whole text, a post shows every photo and all its words, and an action the app has never seen shows every detail it holds. The card is the same in the chat, on Home and in Work. The next service needs its connection and its entry in the list, and nothing else",
-  "base": "74fcaf4c931a10c19c161840e65419c26170cbcc",
-  "prior": "01be2595ecc373584c32e60b66c6c27da676f27d",
-  "reason": "Email, Instagram and routines were added one after another, each by copying the one before it with its own form, card, database kind and function after the yes. Anything else fell to a card that showed only a name.",
-  "failure": "On December 29 the owner asked why the same thing was being fixed again for a few cases instead of once for all, and why the card did not show the email's words and the photos. A new service meant changing about eight places, a post could hold one picture, and the owner's own photos could not be posted at all.",
-  "preserve": "Nothing goes out without the owner's yes, nothing goes out twice, and what was not confirmed is only looked up. The tick box and terms of a supplier order, sending from the owner's own Gmail, the time window on posts, the comparison of what was shown with what is sent, and the link to a plan. Requests that were already waiting in the old forms still show and can still be answered. Plans, questions and the café computer's requests are as they were.",
-  "retirement": "The three request tools, their three forms, the four cards, the three functions after a yes, the preview for posts alone and the route for Instagram alone are deleted. Old requests are read by one small file, which can go once none is left.",
-  "measure": "In production, requests of each kind the owner answered, and how many of them were asked for again because something was missing on the card, which should be none. Posts that went to one place and later to the other, with neither published twice. The first real Facebook connection, which shows whether Composio's own app may be used by any café.",
+  "goal": "When an employee needs a website's login, the owner types it once on a card, or opens the screen and types it there. If they choose to save it, the app signs in by itself the next time and asks only when that no longer works. The card stays until the website is signed in, or the owner says they are done or declines. No employee ever sees the password.",
+  "base": "c4370d759bb58c189d2c6d67874be5b17cb65c3c",
+  "prior": "f8e05a6abe67d2606a56a9770149a8f3b9e3090b",
+  "reason": "The computer's plan followed guides written by others about Grok Bot, which leave out its form and its vault. So the owner could only type on the computer's screen, and nothing was kept but the website's own sign-in.",
+  "failure": "On December 29 the owner sent pictures of the form, the vault and the card that stays, and asked whether the app follows them. It had no form and no vault, and giving the computer back without signing in closed the card.",
+  "preserve": "Taking over the screen, its clean account, what comes home from it and how a lost tab gives it back. Allowing a held send, saying it is done and declining. Google's own connection. The locks of the Toast keys and the Gmail grant, and every connection in Connections.",
+  "retirement": "Giving back, turning off and erasing no longer count as answers to a request. The styles of the retired hosted browser's sign-in form are deleted. There is no second tool, card, route for answers, computer screen or lock.",
+  "measure": "In production, how many sign-ins a saved login finished without the owner, how many cards stayed after the owner only looked, and how many websites answered with each outcome. The first real suppliers show which login pages the worker cannot read.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Every value in a request is on its card, for the actions the app knows and for new opening hours, a text to staff or an ad with a budget. One the app cannot carry out offers no yes.",
-      "negative": "src/application/owner-actions.test.ts::draws whatever shape a detail has: nothing is dropped, however deep, empty or long",
-      "positive": "src/presentation/rich.test.tsx::shows every detail of an action the app does not know, and offers no yes the app could not carry out",
+      "expected": "The login is typed by the computer itself while the employee is paused and its browser closed, and only how it went comes back.",
+      "negative": "src/integration/vercel-desktop.test.ts::Signing in with the owner's login types it on the owner's clean screen, tells nobody what it was, and gives the computer straight back",
+      "positive": "src/integration/business-mcp.test.ts::returns only the matching native handoff result and rejects other owners",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a website login locked for its owner, and signs in with it before asking them again"
       ]
     },
     "knowledge": {
-      "expected": "An action that follows an approved plan records what became of it in the shared history, once for each place, without private addresses or text.",
-      "negative": "src/application/owner-actions.test.ts::carries out only a complete request, and only while it is good",
-      "positive": "src/presentation/rich.test.tsx::shows an email whole, with Send and Decline, and says sent only on its result",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
+      "unaffected": "No login, website or outcome is written to the café's shared knowledge, and employees read and write it as before."
     },
     "connector": {
-      "expected": "Instagram and Facebook share one connection that asks for each service's own account and tools. A Page is never guessed between two, and no employee is given a tool that writes. The one form is small enough for the model to read.",
-      "negative": "src/integration/composio.test.ts::what each service does with an approved post posts to the one Page the owner shared, with or without photos, and never guesses between two",
+      "expected": "The computer types a login only for a secure website, on the owner's own account and screen, and gives itself back however it went.",
+      "negative": "src/integration/vercel-desktop.test.ts::Signing in with the owner's login gives the computer back however it went, and never repeats an error, which can hold what was typed",
       "positive": "src/integration/business-mcp.test.ts::keeps each of the app's own forms small enough that the model still reads what its fields mean",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps native receipts and employee profiles isolated during history, revocation and cancellation"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a website login locked for its owner, and signs in with it before asking them again"
       ]
     },
     "owner": {
-      "expected": "The owner sees the account, the photos and every word before a yes counts, and answers on the same card in the chat, on Home and in Work. A post to two places says where it went when only one took it.",
-      "negative": "src/presentation/rich.test.tsx::shows every photo and all the words of a post to two places on one card, and where it went when only one took it",
-      "positive": "src/application/responsibility-library.test.ts::responsibilities library promises a post only where the café is connected, and says what to connect for the rest",
+      "expected": "The owner sees the one website the password goes to, can save it, open the screen, decline, and later change or delete it in Connections.",
+      "negative": "src/presentation/rich.test.tsx::names the one website a password goes to, hides it as it is typed, and warns about an address with unusual letters",
+      "positive": "src/application/site-logins.test.ts::lists, replaces and deletes saved logins for the signed-in owner only, and never repeats a password",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a website login locked for its owner, and signs in with it before asking them again"
       ]
     },
     "routines": {
-      "expected": "A recurring routine is asked for on the same card with its schedule and what it will do, and is made once after the yes, only in the owner's own conversation.",
-      "negative": "src/presentation/rich.test.tsx::shows a routine with its schedule and what it does",
-      "positive": "src/application/owner-actions.test.ts::offers one tool in owner conversations and standing work only, with the services this deployment can connect",
+      "expected": "In an employee's ongoing work a saved login is used by itself, once for a request, and waits while another conversation has the computer.",
+      "negative": "src/integration/vercel-desktop.test.ts::Signing in with the owner's login never types over the owner's own control, and a saved login waits for another conversation's work",
+      "positive": "src/integration/business-mcp.test.ts::answers the waiting request with the owner's Allow, so the employee repeats the held send",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a website login locked for its owner, and signs in with it before asking them again"
       ]
     },
     "existing-records": {
-      "expected": "A request saved in an old form keeps its approval, its receipt and its result words, shows on the new card and can be answered there. What it already did is not done again.",
-      "negative": "src/application/owner-actions.test.ts::names the exact content in the approval, and reads a request from before there was one form as the same request",
-      "positive": "src/presentation/rich.test.tsx::still draws what was asked and answered before there was one form",
+      "expected": "Requests saved before keep their record and their words. One that was waiting is answered in the same way as before by done, allow and decline.",
+      "negative": "src/presentation/rich.test.tsx::says what came of a computer request, and names the website it was signed in to",
+      "positive": "src/application/conversations.test.ts::confirms a decision sent again after its confirmation was lost, and refuses a different one",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization answers native approvals only while the owner and employee are authorized"
       ]
     },
     "staff": {
-      "unaffected": "Staff do not see or answer what an employee asks the owner to do. Their pages, messages and tasks are not changed."
+      "unaffected": "Staff have no access to the computer, its requests or Connections, and none of their pages changed."
     },
     "conversation": {
-      "expected": "In a chat an open request is one card whose approval names its exact content, and it stays there with what came of it. A changed request is a different approval.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::projects an open request once as a decision about its exact content, and closes it with its result",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps a request saved before there was one form open under the approval it had",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
+      "expected": "A request names its website by its real address, on the same card in the chat, on Home and in Work, and closes with where it was signed in.",
+      "negative": "src/application/conversation-contract.test.ts::reads the website a sign-in is for from its real address, and leaves Google to its own connection",
+      "positive": "src/presentation/rich.test.tsx::says what came of a computer request, and names the website it was signed in to"
     },
     "verification": {
-      "expected": "The tests walk through every action's details and look for each on the card, so a new detail that is not shown fails. The browser journey does the same in the chat, on Home and in Work.",
-      "negative": "src/application/owner-actions.test.ts::shows what does not fit the form as well",
-      "positive": "src/application/owner-actions.test.ts::draws whatever shape a detail has: nothing is dropped, however deep, empty or long"
+      "expected": "Every step on a page runs in a real browser against made-up websites that try to take the password, and the journey runs in the app on a phone and a desktop.",
+      "negative": "src/application/site-logins.test.ts::opens a login only for its owner, café and website, with the server's key",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer accounts types a login on the same clean screen, in a new profile of the owner's account that the employee's screen never shows"
     },
     "recovery": {
-      "expected": "An answer whose confirmation was lost can be sent again and does nothing twice. When one of two places did not answer, a new yes reaches only that one. A routine that was begun is finished as the same one.",
-      "negative": "src/application/conversations.test.ts::confirms a decision sent again after its confirmation was lost, and refuses a different one",
-      "positive": "src/integration/composio.test.ts::Composio managed connections shares one connection between services: each asks for its own toolkit, account and tools",
+      "expected": "A delivery that comes twice signs in once. A login refused by its website waits for the owner. A computer that is busy is asked again later, and the employee stays out until a failed give-back succeeds.",
+      "negative": "src/integration/vercel-desktop.test.ts::Signing in with the owner's login lets the employee do nothing meanwhile, and says so to the owner without waiting its turn",
+      "positive": "src/application/conversations.test.ts::confirms a decision sent again after its confirmation was lost, and refuses a different one",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a website login locked for its owner, and signs in with it before asking them again"
       ]
     },
     "coworker": {
-      "unaffected": "Messages between colleagues are sent, held and approved as before. An approval of one shows the same words on the shared card."
+      "unaffected": "Messages between colleagues are sent, held and approved as before, and carry nothing of a login."
     },
     "deadlines": {
-      "expected": "A post or reply cannot go out before its time or after it, also when the time passes while the card is open. An order whose terms have run out cannot be placed.",
-      "negative": "src/application/owner-actions.test.ts::carries out only a complete request, and only while it is good",
-      "positive": "src/presentation/rich.test.tsx::shows every photo and all the words of a post to two places on one card, and where it went when only one took it",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
+      "unaffected": "A computer request has no closing time of its own. It waits as long as the owner needs, as before."
     },
     "meetings": {
-      "unaffected": "A meeting does not ask for or answer these requests. What is decided in it reaches the conversation as before."
+      "unaffected": "A meeting does not ask for a login or use the café computer's sign-in steps."
     },
     "zero-staff": {
       "unaffected": "A café without staff follows the same path. Nothing here needs a staff member to exist."

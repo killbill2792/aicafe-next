@@ -50,7 +50,8 @@ export function ComputerWorkspace({ managed, employee, take }: { managed?: Manag
   const handoff = history.approvals?.find(a => a.id.startsWith("desktop:"));
   const callId = handoff?.id.slice("desktop:".length);
   const call = callId ? history.items.find(item => item.type === "function_call" && item.call_id === callId) : undefined;
-  const args = call && "arguments" in call && call.arguments && typeof call.arguments === "object" ? call.arguments as { url?: unknown } : undefined;
+  const args = call && "arguments" in call && call.arguments && typeof call.arguments === "object" ? call.arguments as { url?: unknown; signIn?: unknown } : undefined;
+  const start = args?.url ?? args?.signIn;
   const commands = shellCalls(history);
   const paused = !managed.connected || employee.state !== "active";
   return <div className="panel-body aui-kit computer-body">
@@ -64,7 +65,7 @@ export function ComputerWorkspace({ managed, employee, take }: { managed?: Manag
       <Tabs.Content value="screen" className="computer-tab-content" forceMount>
         {paused ? <p role="status">Computer access paused.</p>
           : <BrowserControl key={callId ?? "computer"} managed={managed} employee={employee.name} callId={callId} reason={handoff?.message}
-              restart={typeof args?.url === "string" ? args.url : undefined} take={take} />}
+              restart={typeof start === "string" ? start : undefined} take={take} />}
       </Tabs.Content>
       <Tabs.Content value="terminal" className="computer-tab-content">
         {commands.length ? commands.map(item => <ShellRun key={item.id} item={item} />)

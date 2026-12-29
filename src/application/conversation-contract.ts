@@ -439,6 +439,17 @@ export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
 
 /** The tool behind an approval, named with its service when it is not the café's own. */
 export const approvalTool = ({ server, tool }: Pick<ConversationApproval, "server" | "tool">) => server && server !== "aicafe" && tool ? server + "/" + tool : tool ?? "approval";
+/** The sign-in page a computer request names, when a website needs the owner's username and password. Google has its own
+ * connection, so its sign-ins stay on the screen, beside the offer to connect it. */
+export function signInPage(args: unknown): URL | undefined {
+  if (typeof args === "string") { try { args = JSON.parse(args); } catch { return undefined; } }
+  const page = args && typeof args === "object" ? (args as { signIn?: unknown }).signIn : undefined;
+  const url = typeof page === "string" ? URL.parse(page) : null;
+  return url && url.protocol === "https:" && !url.username && !url.password && !/(^|\.)google\.com$/.test(url.hostname) ? url : undefined;
+}
+/** How a sign-in went, and what is saved for the website a request asks for, as its card reads them. */
+export type SignInOutcome = "signed_in" | "refused" | "more" | "elsewhere" | "blocked" | "no_form" | "unreachable";
+export type SavedSignIn = { username?: string; trying?: boolean; outcome?: SignInOutcome };
 /** What an employee asks to do in the owner's name, as the approval its card draws. It holds the saved request itself. */
 export function ownerRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {
   if (item.name === promptUserName) return;
