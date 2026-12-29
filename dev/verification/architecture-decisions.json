@@ -40512,7 +40512,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9a017308f327f05dadd53fecdf1d4445b33c9f41816c16a614636b643ad20a1c",
-          "after": "08b5a86d25b1830174fd1e57cacbe071407c34f78a0a431e0102389a8a371fd8",
+          "after": "694675aaf51b46df8291f2199a2c36b30fb4429825b6671d7125e2b739ba9243",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -40536,7 +40536,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "8b36d4607fb149f1a11680d5e0087aed385d144fd869efe8c1b8a556b8689510",
+          "after": "731560817129c7394748e59c9a49a8f537d96487d3d3ccb8dde5065a381dfe28",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -40576,7 +40576,7 @@
         {
           "id": "artifact:src/application/cafe-clock.test.ts",
           "before": null,
-          "after": "6dc6a03585086e6d9941d4ef7e9a76d09c1a29d66a49a25c06ac0b81ad8b322c",
+          "after": "7b5daa3b8a460d857011c87aa6e63372d6561361668b840b82dfe470ab2053a8",
           "locations": [
             "src/application/cafe-clock.test.ts"
           ]
@@ -40584,7 +40584,7 @@
         {
           "id": "artifact:src/application/cafe-clock.ts",
           "before": null,
-          "after": "8508fee7c32c7097c65185c95645a97a82605f91a70b241377237e5ab2c3b0aa",
+          "after": "c9cb31374257e27d7d18e774d62ee3af62c4d29c932847a3d8231b91f1b6c046",
           "locations": [
             "src/application/cafe-clock.ts"
           ]
@@ -40752,23 +40752,15 @@
         {
           "id": "artifact:src/presentation/admin.tsx",
           "before": "383782ceefdab95b6b4c986ab4cda2296a1b614d4704e3c2c10aa65f9a85db9b",
-          "after": "0f956bd8232670f7f0fde14e56acfbd5fc5c31d30451855950490c651a51427f",
+          "after": "3dcd2e1a2266f029ce26f50d0618575019f78c39e21ea6c6bf75b12e19f63624",
           "locations": [
             "src/presentation/admin.tsx"
           ]
         },
         {
-          "id": "artifact:src/presentation/assistant-ui/elements/thread-list.aui.tsx",
-          "before": "22843b0d32ec4aae56c333b89e5d561ec4b06750837fbf788b858c9596939575",
-          "after": "99c70b588f9c5f676a360a9f9d802b0f7cabac071b8a5b1bdcec3ba1a62a5c5c",
-          "locations": [
-            "src/presentation/assistant-ui/elements/thread-list.aui.tsx"
-          ]
-        },
-        {
           "id": "artifact:src/presentation/cafe-opening.tsx",
           "before": "f0d2fed273738ccf5882a59ec6b398b23880f34b7da3fc8796b68da7b5ca4a6d",
-          "after": "97169c9162b395f94cd9b9d95054a7bc0f6aa42eab2a374764adac0ff052f2a2",
+          "after": "03f40521509598a23d67471700dd530617166fde010b2b9811ecc23585a278ac",
           "locations": [
             "src/presentation/cafe-opening.tsx"
           ]
@@ -40776,17 +40768,9 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "26d845de04ffd0b7fdc18b57ece384bbd1b88bcb31a8eff487873a3ec6d5a59b",
-          "after": "53bc67c7b87aaf25066690b832526f48743e024b67b3bffc80f397efce8913ea",
+          "after": "a0d52b6c25d544a183042605ddd8ac20020f3a5004e6dccc07fee77c534f32aa",
           "locations": [
             "src/presentation/home.tsx"
-          ]
-        },
-        {
-          "id": "artifact:src/presentation/needs-you.tsx",
-          "before": "451d84af161b7687d22448546e676d9bf6185325ec9f310def3bc1fb4097d892",
-          "after": "15d0ca4944549620fef1163ceac8d8a2db79f51c6f13acb53a65fa3512dfe83b",
-          "locations": [
-            "src/presentation/needs-you.tsx"
           ]
         },
         {
@@ -40800,7 +40784,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "bcae4bd5d79795e99532f9dc226571188452c35fec1ed7a3daca75ff15b3598f",
-          "after": "94712a995695cacc82081a694f8511302a86216646deea813d3eb04da646c07d",
+          "after": "0dfd150baa10871aca1a9d639788a20b0e1f4412fc6a47b8eed7cbf949e0cbc8",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -40808,7 +40792,7 @@
         {
           "id": "artifact:src/presentation/staff.tsx",
           "before": "9f8b48d8c57919970f9f5b892676244a27a4f8cc913f87008148206286db2f89",
-          "after": "ebdb5d8a8ed8d41fb61b4af12b7eeb794ee734ef3e7d6702697ce7f7faac982e",
+          "after": "b7da311b8157fff773e863ee9868eb8ebe660af913c32e2a855541f6e3df5c70",
           "locations": [
             "src/presentation/staff.tsx"
           ]
@@ -40816,7 +40800,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "9146fc05adaf702bee5d790c272690c7973b817b6c29c4ecfcc1e7160a7bfabc",
-          "after": "a2dd66a362130e9a7a744c6ffc7f45399c8e890bf7ccaafbe9f497a482ea8e25",
+          "after": "9912dc946c1e2f9b7e06f8c7ca3ca0b82295155ed030d717b44166839e313b79",
           "locations": [
             "src/presentation/team.tsx"
           ]
@@ -40824,7 +40808,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "da9ab5fc551971b0b7521780b0916031a9b9a98f0c0a1d3267531f5e254e981e",
-          "after": "7adbc83b299c61cfda532070644483c1b56097559708508bbdb57d462d54ba8c",
+          "after": "a4eb8b74e38f456f1827dfb21b8bed653464dff3d1d414c2c955658d8e878246",
           "locations": [
             "src/presentation/thread.tsx"
           ]
@@ -40832,7 +40816,7 @@
         {
           "id": "artifact:src/presentation/ui.tsx",
           "before": "8e72b425bbca10c35a349292ae83f01823e3cd7b6c53c450f79b2721392f3bb5",
-          "after": "58a09861ee8620e8eebec248a5bd6c57dbe08640efe29fbf85f07ec21791b50d",
+          "after": "33fe724a8dc2ad9bfa6601873576fa9b57677b116774052d2ac13952f60973a0",
           "locations": [
             "src/presentation/ui.tsx"
           ]
@@ -40840,7 +40824,7 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": "2b1e00eb222485577d6a5adf5bc87091d7d7b56504bb494e8fe5729d23761bde",
-          "after": "2364e95c819118116d46424bb6881c809dd006688b527d6cbe8c299d406c145e",
+          "after": "9a6a9082ce710c4c515c0615df006559b410e66e06b002a370b7639b07075383",
           "locations": [
             "src/presentation/work.tsx"
           ]
@@ -40848,7 +40832,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "9d0c20206aa7fd6bb4aac79df1632255ce6ea6b87d2027621fdaed160666aad8",
-          "after": "fd9d954509b51246046b1569a81c037e5bdbf2c89bc57783101bdf4bc4ceadce",
+          "after": "039b9428797afebe43b53526c4f0496fd0b269c1b9f45a67d4cf5befb825347e",
           "locations": [
             "src/presentation/workspace-data.test.ts"
           ]
@@ -40856,17 +40840,9 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "6d56b7bbf0232455bdf9c4b7b743c2eb41a2fb45d6140012a7d381740380e397",
-          "after": "883d07b6c021d5dd9b75a5964a5dd18c8b1874acd7dd8152a3a646f356d3d0db",
+          "after": "2967ccb2293560927ebce085712c7eb8a6d78d9f0ee8b669ac53dff12f8086dd",
           "locations": [
             "src/presentation/workspace-data.tsx"
-          ]
-        },
-        {
-          "id": "artifact:src/presentation/workspace.tsx",
-          "before": "eabdaf261bac49490b7b01628fc69d5428417b0879fa622d74b5a75e98d2b730",
-          "after": "1b3ec3ff54dc71de7d24f2801160aa88d27386a18b7a57577b3a643e5a435f16",
-          "locations": [
-            "src/presentation/workspace.tsx"
           ]
         },
         {
@@ -40922,10 +40898,9 @@
         {
           "id": "cross-block-use:presentation->src/application/cafe-clock.ts",
           "before": null,
-          "after": "a3560f151de141a2e29be83c5838aa1225de481759b45f13d2015823dfe8e895",
+          "after": "15fa77d42f0ee61f26b0765e5f6c22a54919aca5103facb960a9466c460b7d85",
           "locations": [
             "src/presentation/admin.tsx",
-            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
             "src/presentation/cafe-opening.tsx",
             "src/presentation/home.tsx",
             "src/presentation/responsibilities.tsx",
@@ -41005,7 +40980,7 @@
         {
           "id": "public-interface:src/application/cafe-clock.ts",
           "before": null,
-          "after": "e8f34b73bf7fc70b1a4f4124f7abe1f98a20b3fcf7d3031aa6ee34b657629974",
+          "after": "c0cfe59452dfd3ff1ebbff3cb209905a4d8ce41cb1a21c142dfa47fd087d7a0c",
           "locations": [
             "src/application/cafe-clock.ts"
           ]
@@ -41032,14 +41007,6 @@
           "after": "66e82848f32384281fe00b15b2f5eee723abddcc3cee08d6282ffce778c0384f",
           "locations": [
             "src/integration/vercel-desktop.ts"
-          ]
-        },
-        {
-          "id": "public-interface:src/presentation/workspace.tsx",
-          "before": "53b03c66b493c616deeda48689ffbe84303453599b7c150f7fa495a1ac811bba",
-          "after": "f68ad9d5c282ab36ca5f73049bcd47953804ebcc84a866874c669b9a2201c7db",
-          "locations": [
-            "src/presentation/workspace.tsx"
           ]
         },
         {
