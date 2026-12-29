@@ -58,8 +58,8 @@
     },
     "staff": {
       "expected": "Staff sign in on the same page, and read that the app can't be reached instead of that their password is wrong. A café on Square or without a till sees Toast offered and never as connected.",
-      "negative": "src/presentation/sign-in-words.test.ts::says it can't be reached, is limiting tries, or can't say why, at every step and without blaming what was typed",
-      "positive": "src/presentation/sign-in-words.test.ts::blames the email and password only when the sign-in service refused them"
+      "negative": "src/application/sign-in-words.test.ts::says it can't be reached, is limiting tries, or can't say why, at every step and without blaming what was typed",
+      "positive": "src/application/sign-in-words.test.ts::blames the email and password only when the sign-in service refused them"
     },
     "unmapped": {
       "expected": "The design guide lists the source line among the parts of an answer. A quote of the owner's own still shows as before.",

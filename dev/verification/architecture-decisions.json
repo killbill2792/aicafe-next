@@ -38076,7 +38076,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "898dc960097d8743538f8e44f1741b6561a6afadf898c6bcd256324c02f6c1c4",
+          "after": "26c108934a9f31c1ce12085bfe6979f31e42614a3a26dcc8873bab7d486be840",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38100,7 +38100,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "2c7bbc1fa4619c965da52fcca7817a1d48a3ec7e5691a9d6f9d204aaade46b3c",
+          "after": "e0c29d8c3b777e3f9c94cc4d2187ba4ffb19e29f5498f231df6c54f0af5fa337",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38452,9 +38452,20 @@
           ]
         },
         {
+          "id": "external-interface:application:@supabase/supabase-js",
+          "before": "12f8a32d5e7bbcf77d0add7bf9303533cb30a24536de699e8e36a0647c0f112b",
+          "after": "73321277df109a330ce39fbb486d4e08e6a43fca76c2d29ebbc3033b6c8021c0",
+          "locations": [
+            "app/owner-app.tsx",
+            "app/session.ts",
+            "src/application/sign-in-words.test.ts",
+            "src/application/staff-http.ts"
+          ]
+        },
+        {
           "id": "external-interface:application:vitest",
           "before": "658520700be3ff1ad152e0f38d36be5716007123d0a238981169d2f09a2b395c",
-          "after": "798a90511733f0d16b607f31ff9879f6f3b77664ab0853fd2ff2e6926587d20e",
+          "after": "db2234644c4a564f1708fa5c6e86d58553b9dbea080493ac56a00dcb65dcd417",
           "locations": [
             "app/api/employee-mcp/route.test.ts",
             "src/application/cafe-access.test.ts",
@@ -38470,6 +38481,7 @@
             "src/application/mcp-calls.test.ts",
             "src/application/plan-words.test.ts",
             "src/application/responsibility-library.test.ts",
+            "src/application/sign-in-words.test.ts",
             "src/application/staff-http.test.ts",
             "src/application/toast-http.test.ts",
             "src/application/universal-lessons.test.ts",
@@ -38654,19 +38666,6 @@
           "locations": [
             "src/presentation/assistant-ui/registry-control.test.tsx",
             "src/presentation/responsibilities.test.ts"
-          ]
-        },
-        {
-          "id": "external-interface:presentation:vitest",
-          "before": "f129c4a71349ea9b7b16c18cdf558bbaba605edf6601722f57ceb6d410c7b4b2",
-          "after": "88fc3577db48bad8d71f94fb2e3dcdc69070485ba23b70941a0bb21021db4317",
-          "locations": [
-            "src/presentation/assistant-ui/registry-control.test.tsx",
-            "src/presentation/live-browser.test.ts",
-            "src/presentation/responsibilities.test.ts",
-            "src/presentation/sign-in-words.test.ts",
-            "src/presentation/team.test.tsx",
-            "src/presentation/tool-labels.test.ts"
           ]
         },
         {
@@ -39162,7 +39161,7 @@
           "observation": "In the running app on desktop and phone sizes: real state, the question before Google, Instagram and Toast are disconnected and before a staff member or a note is removed, connecting again, and Toast's own refusal."
         },
         {
-          "path": "src/presentation/sign-in-words.test.ts",
+          "path": "src/application/sign-in-words.test.ts",
           "observation": "The same rule on the sign-in page: a service that did not answer is not a refusal. Through Supabase's own client, only its codes for a refusal blame what was typed."
         }
       ],
@@ -39178,7 +39177,7 @@
         {
           "id": "artifact:app/owner-app.tsx",
           "before": "2d2098085cf745b39cd5f05ea3ab23cccc6ccfa71d78447a2b2fa5671ed28bc6",
-          "after": "3c494b68afa95f9d1b67f240695107e77bd12ff5e7da3618d8055601ff60303c",
+          "after": "37a4f717488e014484a0eaf6e9bb53cb9dc9481d305af863f546338157f4dd25",
           "locations": [
             "app/owner-app.tsx"
           ]
@@ -39189,6 +39188,22 @@
           "after": "359c1d58fd923e03c2167ca50a51aaf754e86f6daaeda82216a4fcc3d00c521d",
           "locations": [
             "docs/toast-connection.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/sign-in-words.test.ts",
+          "before": null,
+          "after": "c65bbbe52731498664da43f7404754245b1976d0281ea412f75a948ee12fb0f6",
+          "locations": [
+            "src/application/sign-in-words.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/sign-in-words.ts",
+          "before": null,
+          "after": "990693f7e120ddaa2fdb5138ecc79fc86d4c665b680950a03cc9bef8cf90b3ae",
+          "locations": [
+            "src/application/sign-in-words.ts"
           ]
         },
         {
@@ -39210,7 +39225,7 @@
         {
           "id": "artifact:src/integration/pos/toast/account.server.ts",
           "before": null,
-          "after": "15d37b5394eb0d34cc56766d5ce6ee976cb07c605455eb7024065377d0e283c5",
+          "after": "04f6ab34fed14cc1c282ec4bce79df77450e41cc777b837c67ba894e5e803099",
           "locations": [
             "src/integration/pos/toast/account.server.ts"
           ]
@@ -39248,22 +39263,6 @@
           ]
         },
         {
-          "id": "artifact:src/presentation/sign-in-words.test.ts",
-          "before": null,
-          "after": "b131046ffad0d7cbc5267066b38c429f0bd58d5a383107c5d4c8f3b7145e8575",
-          "locations": [
-            "src/presentation/sign-in-words.test.ts"
-          ]
-        },
-        {
-          "id": "artifact:src/presentation/sign-in-words.ts",
-          "before": null,
-          "after": "afd042f20402d985f6fffe1812acb6c4802466fd7ee70124a313e3811e0bbf90",
-          "locations": [
-            "src/presentation/sign-in-words.ts"
-          ]
-        },
-        {
           "id": "artifact:src/presentation/staff.tsx",
           "before": "70500662b09b0409e1381a28ae0c22750b127f65df852812c38a55bf9f53aa31",
           "after": "9f8b48d8c57919970f9f5b892676244a27a4f8cc913f87008148206286db2f89",
@@ -39288,35 +39287,11 @@
           ]
         },
         {
-          "id": "cross-block-use:application->src/presentation/sign-in-words.ts",
-          "before": null,
-          "after": "df638ecc8fac3b57b3e6b920d6840abfd4d433da5b9940b50a60b9c75f1953fd",
-          "locations": [
-            "app/owner-app.tsx"
-          ]
-        },
-        {
-          "id": "cross-block-use:integration->src/application/workspace-contract.ts",
-          "before": null,
-          "after": "88f5d9706801c4c4b43ee2ef5a1952fe623841b74f4852ddc25c161992b83438",
-          "locations": [
-            "src/integration/pos/toast/account.server.ts"
-          ]
-        },
-        {
           "id": "endpoint:app/api/workspace/toast/route.ts",
           "before": null,
           "after": "2c05ca4916824f1dcfa9744f4a712bf33c8cf5ce27f5b1dce6040dbc6b672000",
           "locations": [
             "app/api/workspace/toast/route.ts"
-          ]
-        },
-        {
-          "id": "external-interface:presentation:@supabase/supabase-js",
-          "before": null,
-          "after": "99e58e32d2928c69bc0b5da5d6ea1a39095cafcbb7e1d2e06a35f80d82903296",
-          "locations": [
-            "src/presentation/sign-in-words.test.ts"
           ]
         },
         {
@@ -39344,6 +39319,14 @@
           ]
         },
         {
+          "id": "transport:src/application/sign-in-words.test.ts",
+          "before": null,
+          "after": "1f0b0bb81bcf010a6e70e82de0e60f2023823bb9491ecba7b41b87239126eadc",
+          "locations": [
+            "src/application/sign-in-words.test.ts"
+          ]
+        },
+        {
           "id": "transport:src/application/toast-http.test.ts",
           "before": null,
           "after": "74df20643084121b0a0b2da42a9591d5258040d78838bb01d943735fd0943ec0",
@@ -39365,14 +39348,6 @@
           "after": "c9889d07fbc5bb7df06272a48d5c400f7177354750a4d17536c704c07d660cec",
           "locations": [
             "src/integration/pos/toast/account.test.ts"
-          ]
-        },
-        {
-          "id": "transport:src/presentation/sign-in-words.test.ts",
-          "before": null,
-          "after": "3f07a269cb8cf434539280ca22bfca8536f09da1aee1e410eeaa3b10697237cc",
-          "locations": [
-            "src/presentation/sign-in-words.test.ts"
           ]
         },
         {

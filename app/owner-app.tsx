@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { Workspace, type Account, type AuthActions, type OwnerSession } from "../src/presentation/workspace";
-import { signInStep } from "../src/presentation/sign-in-words";
+import { signInStep } from "../src/application/sign-in-words";
 import type { CafeOpening } from "../src/application/workspace-contract";
 import { auth, authorizedFetch, watchWorkspace } from "./session";
 

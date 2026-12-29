@@ -336,4 +336,4 @@ The same plan was set aside while it ran. One question, "has what this rested on
 
 **The rule.** Words that blame what a person entered need the service's own code for that. A fixture gives a refusal in the shape of the real service, and a fault beside it.
 
-**The repair.** `signInStep` in `src/presentation/sign-in-words.ts` runs every one of these steps for owners and staff. Not reached, too many tries and an unknown reason each have their own words. Its test uses Supabase's own client over a fixture network.
+**The repair.** `signInStep` in `src/application/sign-in-words.ts` runs every one of these steps for owners and staff. Not reached, too many tries and an unknown reason each have their own words. Its test uses Supabase's own client over a fixture network.

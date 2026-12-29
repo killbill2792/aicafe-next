@@ -1,12 +1,14 @@
 import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {ToolFailure} from "../../business-mcp";
-import type {ToastConnectionInput,ToastConnectionSummary} from "../../../application/workspace-contract";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 import {checkToastKeys,createToastClient,ToastApiError,trustedToastOrigin,type ToastConnectionCache} from "./client";
 
 /** Toast's answers that are about the keys or the location, not about whether Toast can be reached. */
 const refused:ReadonlySet<string>=new Set(["authentication","missing_permissions","missing_scope_or_location","unauthorized_location","not_configured"]);
+/** What the application passes on to the owner's page, and what it asks for (`ToastConnectionSummary` and `ToastConnectionInput` there). */
+type Connection={state:"disconnected"|"connected"|"needs-reconnect"|"unreachable";locations?:{id:string;name:string}[];saved?:boolean};
+type Change={action:"reconnect"}|{action:"connect";clientId:string;clientSecret:string;locations:{id:string;restaurantId:string}[]};
 type Saved={state:string;client_id:string;client_secret_enc:string;api_origin:string};
 
 /** The café's Toast connection as its owner sees and changes it. The rows are the ones every read already uses
@@ -25,9 +27,9 @@ export function toastAccount(db:SupabaseClient,businessId:string,origin:string,c
       mappings:(mappings.data??[]) as {location_id:string;restaurant_guid:string;verified_at:string|null}[]};
   }
   type Found=Awaited<ReturnType<typeof saved>>;
-  const off=({credential,locations,mappings}:Found):ToastConnectionSummary=>
+  const off=({credential,locations,mappings}:Found):Connection=>
     ({state:"disconnected",locations,saved:!!credential&&mappings.length>0});
-  async function stateOf(found:Found):Promise<ToastConnectionSummary> {
+  async function stateOf(found:Found):Promise<Connection> {
     const {credential,locations,mappings}=found;
     if(!credential||credential.state==="disconnected")return off(found);
     const verified=mappings.filter(mapping=>mapping.verified_at);
@@ -41,12 +43,12 @@ export function toastAccount(db:SupabaseClient,businessId:string,origin:string,c
     }
   }
   /** Asked of Toast now, not remembered. A database that doesn't answer says nothing about the connection either. */
-  async function status():Promise<ToastConnectionSummary> {
+  async function status():Promise<Connection> {
     let found:Found;
     try { found=await saved(); } catch { return {state:"unreachable"}; }
     return stateOf(found);
   }
-  async function connect(input:ToastConnectionInput):Promise<ToastConnectionSummary> {
+  async function connect(input:Change):Promise<Connection> {
     const found=await saved(), {credential,mappings}=found;
     let locations=found.locations;
     const {state}=await stateOf(found);
@@ -97,7 +99,7 @@ export function toastAccount(db:SupabaseClient,businessId:string,origin:string,c
     return {state:"connected",locations};
   }
   /** Ends every read at once and drops the running sign-in. The keys stay, encrypted, so that the owner can connect again. */
-  async function disconnect():Promise<ToastConnectionSummary> {
+  async function disconnect():Promise<Connection> {
     const found=await saved();
     if(found.credential&&found.credential.state!=="disconnected"){
       const {error}=await db.from("toast_api_credentials").update({state:"disconnected",bearer_token_enc:null,bearer_expires_at:null,
