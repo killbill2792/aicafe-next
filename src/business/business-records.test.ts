@@ -313,7 +313,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261229000000_cafe_address.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261230000000_cafe_pieces.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261231000000_staff_pictures.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
     // Minimal Supabase Broadcast SQL interface. Exercise the migration and
     // its real RLS predicate with separate account claims, without a socket.
     await admin.query(`
@@ -332,6 +331,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261223000000_meeting_time.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`

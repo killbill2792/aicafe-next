@@ -132,14 +132,14 @@ export const actions: Readonly<Record<string, Spec>> = {
   post: action({
     on: ["instagram", "facebook"], details: post, timed: true, plan: true,
     layout: { pictures: "photos", texts: ["text"] },
-    words: ({ text }, places) => ({ name: places + " post", done: "published", question: "Can I post this on " + places + "?", yes: "Publish",
+    words: ({ text }, places) => ({ name: "Post", done: "published", question: "Can I post this on " + places + "?", yes: "Publish",
       said: ["Published", "Publishing…", "Not posted"], about: start(text), open: true }),
     problem: ({ photos }, { services }) => services.includes("instagram") && !photos.length ? "Instagram needs at least one photo. Ask for a change." : undefined,
   }),
   reply: action({
     on: ["instagram", "facebook"], details: reply, timed: true, plan: true,
     layout: { texts: ["text"], said: ["postId", "commentId"] },
-    words: ({ text }, places) => ({ name: places + " reply", done: "sent", question: "Can I post this reply?", yes: "Reply",
+    words: ({ text }) => ({ name: "Reply", done: "sent", question: "Can I post this reply?", yes: "Reply",
       said: ["Replied", "Sending…", "Not posted"], about: start(text), open: true }),
     problem: (_details, { services }) => services.length > 1 ? "A reply belongs to one comment, on one service. Ask for a change." : undefined,
   }),

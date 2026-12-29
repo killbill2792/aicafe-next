@@ -525,7 +525,7 @@ function ActionContent({ view, original, reply, from, onShown }: { view: ActionV
   const { title, pictures, rows, texts } = view, facts = [...(from ? [{ label: "From", value: from }] : []), ...rows];
   const words = (className: string) => texts.map(({ label, text }, i) => <p key={i} className={className}>{label && <small>{label}</small>}{text}</p>);
   return <>
-    {pictures.length > 0 && <div className="action-pictures" data-count={Math.min(pictures.length, 3)}>
+    {pictures.length > 0 && <div className="action-pictures">
       {pictures.map((picture, i) => <CafePicture key={picture + i} imageId={picture} alt={pictures.length > 1 ? `Photo ${i + 1} of ${pictures.length}` : "The photo"} onShown={onShown ?? shownAnyway}/>)}</div>}
     {reply ? <div className="staff-thread" aria-label="The comment and the reply">
         {original !== undefined && <p><small>Customer</small>{original}</p>}{texts.map(({ text }, i) => <p key={i} className="theirs"><small>You</small>{text}</p>)}</div>

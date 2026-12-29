@@ -4168,7 +4168,7 @@ test("every kind of request shows exactly what will go out on the same card in t
   const whole = async (card, { name, all }) => {
     for (const words of all) await expect(card).toContainText(words, { timeout: 20_000 });
     await expect(card.getByRole("img")).toHaveCount(name === "post" ? 3 : 0);
-    if (name === "post") await expect.poll(() => card.getByRole("img").evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+    if (name === "post") await expect.poll(() => card.getByRole("img").evaluateAll(images => images.every(image => image.complete && image.getBoundingClientRect().width >= 120))).toBe(true);
     await expect(card.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
     await noHorizontalScroll(page);
   };
@@ -4213,10 +4213,10 @@ test("every kind of request shows exactly what will go out on the same card in t
   await expect(await ownerCard(page, "Routine declined")).toBeVisible();
   await say("Luna", "Show me what you decided about the winter menu.");
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("That is everything you decided.", { timeout: 20_000 });
-  await ownerCard(page, "Instagram and Facebook post published · Our winter menu is here.");
+  await ownerCard(page, "Post published · Our winter menu is here.");
   await ownerCard(page, "Email sent · More oat milk for the winter menu");
-  await ownerCard(page, "published on Instagram only · Gingerbread week starts today.");
-  await ownerCard(page, "declined · We close at 5 PM.");
+  await ownerCard(page, "Post published on Instagram only · Gingerbread week starts today.");
+  await ownerCard(page, "Reply declined · We close at 5 PM.");
   await capture(page, "approval-answered-chat", testInfo);
   const answered = await ownerCard(page, "Our winter menu is here.");
   await answered.locator(".owner-line").click();
@@ -4717,7 +4717,8 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
     await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
     // Every card, included or from the library, shows its own example picture; only the owner's own use the plain one.
     const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]');
-    expect(await tiles.count()).toBeGreaterThan(5);
+    // What is included is there at once; the library follows when it is read.
+    await expect(tiles.nth(5)).toBeVisible();
     expect(await tiles.locator(".duty-pic").count()).toBe(await tiles.count());
     await expect(tiles.locator('.duty-pic[data-picture="own"]')).toHaveCount(0);
     // Dropped loyalty and the doubled review replies job stay off the page.

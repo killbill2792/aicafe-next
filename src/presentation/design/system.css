@@ -1030,12 +1030,11 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .mail-body{padding-top:12px;white-space:pre-wrap;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
 .mail-body small,.decision-text small{display:block;margin-bottom:2px;font-size:12.5px;color:var(--fg-2)}
 /* Every photo of a post, in its order and its own shape. */
-.action-pictures{display:grid;gap:8px;align-items:start}
-.action-pictures[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-.action-pictures[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.action-pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px;align-items:start}
+.action-pictures .cafe-image{margin:0}
 .staff-thread{display:flex;flex-direction:column;gap:8px}
 .staff-thread p:not(.foot){align-self:flex-start;max-width:85%;padding:8px 13px;border-radius:14px;background:var(--raised);font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}
-.staff-thread .theirs{align-self:flex-end;background:color-mix(in oklab,var(--accent,var(--emp,var(--ink))) 13%,var(--surface))}
+.staff-thread p.theirs{align-self:flex-end;background:color-mix(in oklab,var(--accent,var(--emp,var(--ink))) 13%,var(--surface))}
 .staff-thread small{display:block;font-size:11.5px;color:var(--fg-2)}
 /* Tapped, the card says so itself, then leaves the way it was answered. Moves once; nothing repeats. */
 .decision-said{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;border-radius:inherit;background:var(--surface);text-align:center;animation:decision-in .16s ease-out}

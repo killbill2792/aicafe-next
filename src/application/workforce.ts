@@ -2554,8 +2554,10 @@ export class Workforce {
       });
       const refusal: WorkRequest = { businessId: owner.businessId, kind: "action", requesterId: owner.userId, id: starterId(owner, key + ":declined") };
       const refused = await this.actionReceipt(owner, refusal.id, c);
-      if (linkedPlan && (known?.decision || decision !== "approve")) throw conflict();
-      const asked = known && linkedPlan ? { ...known, decision: linkedPlan } : known, plan = asked?.decision;
+      if (linkedPlan && (known?.decision || !known?.spec.plan || decision !== "approve")) throw conflict();
+      const asked = known && linkedPlan ? { ...known, decision: linkedPlan } : known;
+      // Only what leaves the café is followed up with the plan behind it.
+      const plan = asked?.spec.plan ? asked.decision : undefined;
       const digest = this.digest(JSON.stringify([approvalId, plan]));
       type Tried = Awaited<ReturnType<Workforce["actionPlaces"]>>[number] & { state?: "done" | "unconfirmed" | "rejected"; id?: string; place?: Place; result?: object; error?: unknown };
       const places: Tried[] = known ? await this.actionPlaces(owner, known, key, c) : [];

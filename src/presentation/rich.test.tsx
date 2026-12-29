@@ -88,7 +88,7 @@ it("shows every photo and all the words of a post to two places on one card, and
   expect(open.match(/Loading the picture…/g)).toHaveLength(3);
   for (const text of ["Our new mocha.", "Try it this week.", "Answer by"]) expect(open).toContain(text);
   const result = { status: "partly", places: { instagram: { status: "done" }, facebook: { status: "not done" } } };
-  expect(shown(<Card {...{ toolName: "request_action", args, result, status: { type: "complete" } }} />)).toContain("Instagram and Facebook post published on Instagram only · Our new mocha.");
+  expect(shown(<Card {...{ toolName: "request_action", args, result, status: { type: "complete" } }} />)).toContain("Post published on Instagram only · Our new mocha.");
 });
 
 it("shows a routine with its schedule and what it does", () => {
