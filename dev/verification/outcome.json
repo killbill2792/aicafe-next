@@ -62,11 +62,9 @@
     },
     "conversation": {
       "expected": "A request names its website by its real address on the one card, and one sign-in answers everyone who waits for that website. Every message and answer an employee gets carries the café's time, and no screen shows that part.",
-      "negative": "src/application/conversation-contract.test.ts::reads the website a sign-in is for from its real address, and leaves Google to its own connection",
-      "positive": "src/integration/business-mcp.test.ts::answers everyone who waits for the same website with one sign-in, and nobody else",
+      "negative": "src/integration/business-mcp.test.ts::answers everyone who waits for the same website with one sign-in, and nobody else",
+      "positive": "src/ai/managed-agents.test.ts::sends the café's time with everything an employee is told, and nobody else ever meets it",
       "postgres": [
-        "src/presentation/workspace-data.test.ts::shows one card for one website's sign-in, whoever on the team asks and however often",
-        "src/ai/managed-agents.test.ts::sends the café's time with everything an employee is told, and nobody else ever meets it",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
       ]
     },

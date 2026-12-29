@@ -40617,7 +40617,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "9d026c7ac706eb31e6e3d13df7f0a8358d0bb69ede46c51d787ae81ca249fa34",
-          "after": "b5c2d61ec8597414ff01f3c908db6bcd35aec55b2c4b9e7065259dfce095ff77",
+          "after": "87a191d2e37cbb18f1cf2b96179787cbf3f6574d952935450f1a3963e6c80188",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -40625,7 +40625,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "d28adc78f6c596ee63e48d236282e3b6b35963fc18f9500779221bf7385d27d3",
+          "after": "705ddbba6c1a69b2f7afe8bb884b0133c0e4887834c4c5f17300d7652e413c34",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -41025,7 +41025,7 @@
         {
           "id": "artifact:src/presentation/sign-in.tsx",
           "before": null,
-          "after": "0bdf582a2c08deb8ec45abffbde8147caab6dfad00e5e9f3b243034f7fc4fb78",
+          "after": "9eecd70c6ce19af5264f99374d1397d9df27b0dd55be08f0e2d00fa88a79dc41",
           "locations": [
             "src/presentation/sign-in.tsx"
           ]
@@ -41073,7 +41073,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "9d0c20206aa7fd6bb4aac79df1632255ce6ea6b87d2027621fdaed160666aad8",
-          "after": "2aa3755e17553e56f84e5b0a05dd2db29ec61a13103c3d0e0797a2ae3b5f2c23",
+          "after": "8e60edc0b2b036efef79115ede9c74451eb6c42bdbd23720357f9c6d1dabe26d",
           "locations": [
             "src/presentation/workspace-data.test.ts"
           ]
@@ -41081,7 +41081,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "6d56b7bbf0232455bdf9c4b7b743c2eb41a2fb45d6140012a7d381740380e397",
-          "after": "8d815a599488e5f07e32d0e05cd98ece3076bfc4ef50d66dac4df0dad9f68f49",
+          "after": "32973f84e39828719a44d3292a0b1748d66ef1f5f7288d79a56b24559d527876",
           "locations": [
             "src/presentation/workspace-data.tsx"
           ]

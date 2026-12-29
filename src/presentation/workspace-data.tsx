@@ -158,9 +158,9 @@ export function followUpQuestions(items: PendingItem[],
 }
 
 /** Requests to sign in to one website are one card, whoever asked and wherever: there is one café computer, and one sign-in
- * answers them all (answerSameSignIn in workforce.ts). The one that waits longest stays the card, so a later one never takes
- * the place of what the owner is typing. */
-export function oneSignIn(items: PendingItem[], since: (conversationId: string) => number | undefined, active: ReadonlySet<string>): PendingItem[] {
+ * answers them all (answerSameSignIn in workforce.ts). The one already `shown` stays the card, so a later one never takes the
+ * place of what the owner is typing. Before any is, it is the one that waits longest. */
+export function oneSignIn(items: PendingItem[], since: (conversationId: string) => number | undefined, active: ReadonlySet<string>, shown: ReadonlySet<string> = new Set()): PendingItem[] {
   const site = (item: PendingItem) => item.kind === "approval" && item.approval.id.startsWith("desktop:") ? signInPage(item.approval.arguments)?.origin : undefined;
   const groups = Map.groupBy(items.filter(item => site(item)), site);
   return items.flatMap(item => {
@@ -168,7 +168,7 @@ export function oneSignIn(items: PendingItem[], since: (conversationId: string) 
     if (!site(item) || !same || same.length === 1) return [item];
     // A paused employee can't be answered, so their request never stands for a colleague's.
     const open = same.filter(other => active.has(other.employeeId));
-    const first = (open.length ? open : same).reduce((a, b) => (since(b.conversationId) ?? Infinity) < (since(a.conversationId) ?? Infinity) ? b : a);
+    const first = open.find(other => shown.has(pendingKey(other))) ?? (open.length ? open : same).reduce((a, b) => (since(b.conversationId) ?? Infinity) < (since(a.conversationId) ?? Infinity) ? b : a);
     if (item !== first || item.kind !== "approval") return [];
     const also = [...new Set(same.map(other => other.employeeId))].filter(id => id !== item.employeeId).map(employeeId => ({ employeeId }));
     return [{ ...item, copies: same.length, ...(also.length ? { also } : {}) }];
@@ -282,6 +282,8 @@ export function deriveDecisions(
   /** Questions answered from this page that the account's records don't show yet. */
   answered: SettledQuestions = {},
   now = Date.now(),
+  /** The decisions this page shows already, by their key. */
+  shown: ReadonlySet<string> = new Set(),
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
@@ -291,7 +293,7 @@ export function deriveDecisions(
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   const all = oneSignIn(followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active),
-    id => state.conversations.find(c => c.id === id)?.lastActiveAt, active);
+    id => state.conversations.find(c => c.id === id)?.lastActiveAt, active, shown);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
@@ -1022,7 +1024,9 @@ function useWorkspaceState(account: Account) {
   // A question is scrapped after 12 hours even when nothing else changes.
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
-  const decisions = useMemo(() => deriveDecisions(state, acknowledged, answered, clock), [state, acknowledged, answered, clock]);
+  const shownDecisions = useRef<ReadonlySet<string>>(new Set());
+  const decisions = useMemo(() => deriveDecisions(state, acknowledged, answered, clock, shownDecisions.current), [state, acknowledged, answered, clock]);
+  useEffect(() => { shownDecisions.current = new Set(decisions.actionable.map(pendingKey)); }, [decisions]);
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 

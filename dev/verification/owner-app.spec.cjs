@@ -4335,10 +4335,11 @@ test("a website that needs the owner's login asks for it on one card that waits 
   await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
   // It names the website by its own address, and says who will not see the password.
   await expect(card).toContainText("Your password goes only to shop.example. Luna never sees it.");
-  // It is the same card as every other decision: its yes and its no are the same two buttons, and say what is missing.
+  // It is the same card as every other decision: its yes and its no are the same two buttons. With nothing typed, the yes goes to the empty field.
   await expect(card.locator('[data-slot="tool-fallback-approval-options"] > button')).toHaveText(["Sign in", "Decline"]);
   await card.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(card.getByRole("alert")).toHaveText("Type the email or username and the password first.");
+  await expect(card.getByLabel("Email or username")).toBeFocused();
+  await expect(card.getByRole("alert")).toHaveCount(0);
   await expect(card.getByRole("switch", { name: "Save securely for next time" })).toBeChecked();
   for (const name of ["Open the screen instead", "Decline"]) await expect(card.getByRole("button", { name, exact: true })).toBeVisible();
   await type(card);

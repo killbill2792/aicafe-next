@@ -717,6 +717,8 @@ it("shows one card for one website's sign-in, whoever on the team asks and howev
   const same = [ask("third", "luna", { signIn: "https://shop.example/other" }), ask("second", "leo", shop), ask("first", "luna", shop), ask("paused", "gone", shop)];
   for (const items of [same, same.toReversed()])
     expect(shown(items)).toEqual([{ ...same[2], copies: 4, also: expect.arrayContaining([{ employeeId: "leo" }, { employeeId: "gone" }]) }]);
+  // The card the owner already has stays theirs while it waits, also when another chat's time is not read again yet.
+  expect(oneSignIn(same, id => since[id], new Set(["luna", "leo"]), new Set([pendingKey(same[1])]))).toMatchObject([{ conversationId: "second", copies: 4 }]);
   // Another website, another kind of request, and one from before websites were named are each their own.
   const others = [ask("first", "luna", shop), ask("second", "leo", { signIn: "https://pay.shop.example/login" }), ask("third", "mia", { url: "https://shop.example/captcha" })];
   expect(shown(others)).toEqual(others);

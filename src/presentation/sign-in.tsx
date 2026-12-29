@@ -34,8 +34,10 @@ export function SignInForm({ site, username = "", keep, busy, action, submit, no
     if (await onSubmit({ username: typed.trim(), password, save, ...(words ? { note: words } : {}) })) return;
     setPassword(""); setShown(false);
   };
-  if (submit) submit.current = words => ready ? send(words) : Promise.reject(new Error("Type the email or username and the password first."));
-  return <form className="sign-in" onSubmit={event => { event.preventDefault(); if (!busy && ready) void send(); }}
+  const form = useRef<HTMLFormElement>(null);
+  // Something is missing: the browser points at the empty field, so the card has no words of its own about it.
+  if (submit) submit.current = words => ready ? send(words) : Promise.reject(new Error(form.current?.reportValidity() === false ? "" : "Type the email or username first."));
+  return <form ref={form} className="sign-in" onSubmit={event => { event.preventDefault(); if (!busy && ready) void send(); }}
     onKeyDown={event => {
       // A form without a button of its own does not send on Enter by itself.
       if (!submit || event.key !== "Enter" || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
