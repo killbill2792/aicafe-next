@@ -1034,8 +1034,8 @@ export class WorkforceStore {
   }
 
   /** When this input was first sent, or null when it may not be sent now: an old key, or a key another input has. */
-  async admitInput(keyHash: string, binding: string, retry: boolean, connection: Pick<WorkforceConnection, "query"> = this.pool) {
-    return (await connection.query<{ first: Date | null }>(
+  async admitInput(keyHash: string, binding: string, retry: boolean) {
+    return (await this.pool.query<{ first: Date | null }>(
       "select aicafe_workforce.admit_input($1,$2,$3) as first", [keyHash, binding, retry])).rows[0].first;
   }
 

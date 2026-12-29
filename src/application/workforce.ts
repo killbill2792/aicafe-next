@@ -2553,7 +2553,7 @@ export class Workforce {
       const tell = (output: Decided) => this.withOwnerAuthority(c, owner, async () => {
         await this.dispatchEmployee(c, owner, employeeId);
         await this.answerCall(owner, session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(withNote(output, note)) },
-          this.digest("action-result:" + starterId(owner, key) + (note ?? "")), undefined, c);
+          this.digest("action-result:" + starterId(owner, key) + (note ?? "")));
         return output;
       });
       const refusal: WorkRequest = { businessId: owner.businessId, kind: "action", requesterId: owner.userId, id: starterId(owner, key + ":declined") };
@@ -4427,7 +4427,7 @@ export class Workforce {
         const send = (output: unknown) => this.withOwnerAuthority(connection, owner, async () => {
           await this.dispatchEmployee(connection, owner, employeeId);
           await this.answerCall(owner, session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
-            this.digest("routine-result:" + requestId), undefined, connection);
+            this.digest("routine-result:" + requestId));
         });
         if (!action || staleWork || !employee.autonomous || !employee.work_session_id) {
           await send({ status: "rejected", reason: "Invalid or unauthorized routine action. Recurring routines are owner requests (request_action)." });
@@ -5361,11 +5361,12 @@ export class Workforce {
   }
 
   /** Every answer to an employee's call carries the café's time too: the owner can answer in the evening what was asked in the
-   * morning. The time is kept with the key, so the same answer sent again is the same to the letter. */
+   * morning. The time is kept with the key, outside any transaction the caller holds: when a send's own answer is lost and that
+   * transaction ends, the same answer sent again is still the same to the letter. */
   private async answerCall(owner: Owner, sessionId: string, result: { callId: string; turnId: string; output: string }, key: string,
-    revalidate?: () => Promise<void>, connection?: WorkforceConnection) {
-    const hash = this.digest(key), first = await this.store.admitInput(hash, hash, false, connection);
-    return this.agents.submitToolResult(sessionId, result, key, revalidate, cafeNow(first ?? Date.now(), await this.cafeZone(owner.businessId, connection)));
+    revalidate?: () => Promise<void>) {
+    const hash = this.digest(key), first = await this.store.admitInput(hash, hash, false);
+    return this.agents.submitToolResult(sessionId, result, key, revalidate, cafeNow(first ?? Date.now(), await this.cafeZone(owner.businessId)));
   }
 
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
