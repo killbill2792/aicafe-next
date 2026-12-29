@@ -142,6 +142,7 @@ describe("Café computer", () => {
     expect(run.args.join(" ")).toContain("screen-relay install --yes");
     // Its clock is the café's, for what a command and a page say the time is.
     const local = await fixture();
+    local.fetcher.mockImplementationOnce(async () => new Response("starting")).mockImplementationOnce(async () => new Response("ready"));
     await local.make({ ...scope, timeZone: "America/Los_Angeles" }).agent({ type: "open", url: site });
     expect(local.vm.runCommand.mock.calls[0]![0].env).toMatchObject({ TZ: "America/Los_Angeles" });
     expect(f.fetcher.mock.calls.at(-1)![0]).toBe("https://sb-worker.vercel.run");

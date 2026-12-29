@@ -333,6 +333,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270104120000_input_first_attempt.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`
@@ -986,7 +987,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const fresh = sessions.at(-1)!;
     expect(fresh.metadata).toMatchObject({ kind: "work", title: "Ongoing work", aicafe_predecessor: run });
     // A session without a provider environment starts with input: only the handover notice, no standing work.
-    expect(inputs.get(fresh.id)).toMatch(/^This session takes over your standing work/);
+    expect(inputs.get(fresh.id)).toEqual([{ role: "user", content: [
+      { type: "input_text", text: expect.stringMatching(/^This session takes over your standing work/) },
+      { type: "input_text", text: expect.stringMatching(/^<cafe_time>.+ \(.+ Time\)<\/cafe_time>$/) }] }]);
     expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
       .toEqual(runRoutines.map(auto => auto.id).sort());
     // The due one-time follow-up was never delivered, so it runs shortly on the successor instead of disappearing.
@@ -2791,7 +2794,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
                   expect(session.agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
                   messages.get(session.id)!.push(...event.input.map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
                 }
-                if (event.type === "agent.session.input.tool_result") emailResults.push(JSON.parse(event.output));
+                if (event.type === "agent.session.input.tool_result") {
+                  const { cafeTime, ...answered } = JSON.parse(event.output);
+                  expect(cafeTime).toMatch(/ Time\)$/);
+                  emailResults.push(answered);
+                }
               }
             }
             return new Response(null, { status: 202 });
@@ -3949,7 +3956,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       store, "disposable-secret");
     const answer = () => workforce.submitToolResult(owner, id, "native-session", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
     await answer();
-    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }]);
+    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true,
+      output: expect.stringMatching(/^\{"label":"Yes","cafeTime":"[^"]+ Time\)"\}$/) }]);
+    // Sent again two hours later, it still carries the time of the first attempt.
+    await admin.query("update aicafe_workforce.input_receipts set first_attempt = first_attempt - interval '2 hours'");
+    await answer();
+    const said = (event: unknown) => JSON.parse((event as { output: string }).output).cafeTime as string;
+    expect(said(sent[1])).not.toBe(said(sent[0]));
+    await answer();
+    expect(sent[2]).toEqual(sent[1]);
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     try {
       await expect(answer()).rejects.toMatchObject({ status: 403 });
@@ -4406,7 +4421,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
     expect(scopeUpdates).toEqual([standing]);
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0",cafeTime:expect.stringMatching(/ Time\)$/)});
     open = [];
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
     open = [ownerRequest("dismiss",periodic)];
@@ -4415,7 +4430,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
     loseResult = false;
     await answer("dismiss","deny","Fridays are better");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better",cafeTime:expect.stringMatching(/ Time\)$/)});
     expect(created).toHaveLength(1);
     // Answered before there was one kind of receipt, with a result that never reached the employee: the answer given then still counts.
     const legacy = async (callId: string, digest: unknown, native?: string) => {
@@ -4432,11 +4447,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.actionPreview(owner,{id:actionId(open[0]),session:sessionId,tool:"request_routine",arguments:{schedule:periodic}})).toEqual({places:[{service:"aicafe",state:"done"}]});
     await expect(answer("legacy-added","deny")).rejects.toMatchObject({status:409,message:expect.stringContaining("already approved")});
     await answer("legacy-added","approve");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier",cafeTime:expect.stringMatching(/ Time\)$/)});
     await legacy("legacy-declined",["declined",timing,periodic.instructions]);
     await expect(answer("legacy-declined","approve")).rejects.toMatchObject({status:409,message:expect.stringContaining("already said no")});
     await answer("legacy-declined","deny");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",cafeTime:expect.stringMatching(/ Time\)$/)});
     expect(created).toHaveLength(1);
     kind = "peer";
     open = [ownerRequest("retired-peer",periodic)];

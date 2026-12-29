@@ -331,7 +331,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
     sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
     ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
     settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
-    withOwnerRead: async (_: unknown, read: () => unknown) => read(), store: { askingSessions: async () => ["chat", "older"] },
+    withOwnerRead: async (_: unknown, read: () => unknown) => read(), store: { askingSessions: async () => ["chat", "older"] }, cafeZone: async () => "UTC",
     questionCopies: async (_: unknown, id: string) => id !== "chat" ? [] : [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
   };
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);

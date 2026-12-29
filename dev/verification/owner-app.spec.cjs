@@ -2627,6 +2627,26 @@ test("shipped composer glow rotates only while running and honors reduced motion
   await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
+test("shows the café's own times on a device in another part of the world", async ({ browser }, testInfo) => {
+  // The café is in California. The same moment is already the next day in Tokyo.
+  const open = async timezoneId => {
+    const context = await browser.newContext({ ...testInfo.project.use, timezoneId }), page = await context.newPage();
+    await signIn(page);
+    await page.goto(url() + "/");
+    await expect(page.locator(".greet")).toBeVisible({ timeout: 30_000 });
+    return { context, page, words: async () => [await page.locator(".greet").textContent(), ...await page.locator(".when").allTextContents()] };
+  };
+  const devices = await Promise.all([open("America/Los_Angeles"), open("Asia/Tokyo")]);
+  try {
+    expect(await devices[1].page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Asia/Tokyo");
+    await expect.poll(async () => {
+      const [home, away] = await Promise.all(devices.map(device => device.words()));
+      return home.length > 1 && JSON.stringify(home) === JSON.stringify(away);
+    }, { timeout: 20_000 }).toBe(true);
+    await capture(devices[1].page, "cafe-time-from-tokyo", testInfo);
+  } finally { await Promise.all(devices.map(device => device.context.close())); }
+});
+
 // The real reconnect route covers focus, draft, stable DOM identity, longer
 // and shorter authoritative completions, missing items and a fresh reader.
 // Do not duplicate this by substituting synthetic SSE at the browser.
@@ -2661,6 +2681,8 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await composer.press("Enter");
   const reply = page.getByText(shown, { exact: true });
   await expect(reply).toBeVisible({ timeout: 15000 });
+  // The café's time went with the message to the employee. The owner never sees it.
+  expect(await page.locator("body").textContent()).not.toContain("cafe_time");
   const first = await reply.elementHandle();
   await composer.fill("Please also check the invoice");
   await expect(composer).toBeFocused();

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const owner = { userId: "11111111-1111-4111-8111-111111111111", businessId: "22222222-2222-4222-8222-222222222222" };
 const staffUser = { id: "33333333-3333-4333-8333-333333333333", email: "sam@example.com", user_metadata: { full_name: "Sam" } };
 const store = { staffDelegate: vi.fn(), staffMessages: vi.fn(), staffPicture: vi.fn(), staffMembers: vi.fn() };
-const workforce = { store, messageFromStaff: vi.fn() };
+const workforce = { store, messageFromStaff: vi.fn(), cafeZone: async () => "America/Los_Angeles" };
 const membership = { user: vi.fn() };
 
 vi.mock("./workforce", async (original) => ({
@@ -46,7 +46,7 @@ describe("staff chat", () => {
 
   it("shows only the two people's messages, without sessions or anyone's work", async () => {
     const response = await staffRequest(request("GET"));
-    expect(await response.json()).toEqual({ name: "Sam", messages: [
+    expect(await response.json()).toEqual({ name: "Sam", timeZone: "America/Los_Angeles", messages: [
       { id, author: "staff", body: "2 cartons of oat milk left", at: "2026-12-12T22:54:00Z" },
       { id: "55555555-5555-4555-8555-555555555555", author: "manager", body: "Thanks Sam, noted.", at: "2026-12-12T22:55:00Z" },
     ] });

@@ -43,10 +43,11 @@ it("shows the café's day and time on a screen, whatever zone the device is in",
   const evening = "2026-12-28T03:28:00.000Z", pacific = "America/Los_Angeles";
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(evening) });
   onTestFinished(() => { vi.useRealTimers(); });
-  const seconds = Date.parse(evening) / 1000, night = seconds - 21 * 3600;
-  // 10:28 PM the evening before is yesterday in California and earlier the same day in UTC.
-  expect([timeGroup(seconds, pacific), timeGroup(night, pacific), timeGroup(night, "UTC")]).toEqual(["Today", "Yesterday", "Today"]);
-  expect(relativeTime(seconds, pacific)).toMatch(/^7:28 PM$/);
+  const seconds = Date.parse(evening) / 1000, night = seconds - 21 * 3600, afternoon = seconds - 4 * 3600;
+  // 3:28 PM is today in California and was already yesterday in UTC.
+  expect([timeGroup(afternoon, pacific), timeGroup(afternoon, "UTC"), timeGroup(night, pacific)]).toEqual(["Today", "Yesterday", "Yesterday"]);
+  expect(relativeTime(afternoon, pacific)).toBe("3:28 PM");
+  expect(relativeTime(seconds, pacific)).toBe("7:28 PM");
   expect(relativeTime(night, pacific)).toBe("Yesterday");
   expect(describeSchedule({ type: "once", run_at: seconds }, pacific)).toMatch(/Sun.*27.*7:28 PM/);
 });
