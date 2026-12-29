@@ -30,7 +30,8 @@ async function followSession(workforce: Workforce, kind: string, session: string
   if (!stopped || kind === "agent.session.created") return stopped;
   if (!await workforce.reconcileGoogleNativeSession(session)) return false;
   if (kind === "agent.session.in_progress") return true;
-  if (kind === "agent.session.action_required") return workforce.reconcileRoutineAction(session);
+  if (kind === "agent.session.action_required")
+    return await workforce.reconcileRoutineAction(session) && workforce.reconcileSavedSignIn(session);
   if (kind === "agent.session.idle") {
     if (!await workforce.recordOwnerQuestions(session, true)) return false;
     if (!await workforce.reconcileColleagueMessages({ targetSessionId: session })) return false;

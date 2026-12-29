@@ -164,7 +164,14 @@ function respond({ agent, session, input, answer, text, present, generated, reas
       expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review delivery receipts every Monday." };
     return [text("assistant", "A weekly review could help."), request("add_routine", ["aicafe"], details)];
   }
+  if (answer?.output?.status === "signed_in") return [text("assistant", "I'm signed in at " + answer.output.site + ". I'll order the milk now.")];
+  if (answer?.output?.status === "cancelled") return [text("assistant", "Understood, I won't sign in.")];
   if (answer) return [text("assistant", answered(answer.output))];
+  // A website that needs the owner's login: the turn waits on the café computer's own card.
+  if (input.startsWith("Order the milk for ")) return [
+    text("assistant", "The supplier's website asks us to sign in.", "commentary"),
+    document("request_desktop_handoff", { reason: "Can you sign in, so I can order the milk for " + input.slice("Order the milk for ".length) + "?", signIn: "https://shop.example/account/login" }),
+  ];
   if (input === "Check whether we have enough oat milk for tomorrow") {
     return [
       text("assistant", "I need today's stock count and the target."),

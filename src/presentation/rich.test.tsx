@@ -3,7 +3,8 @@ import { expect, it, vi } from "vitest";
 import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { employeeComponentSchemas } from "../application/generative-ui";
-import { ActionCard, generativeToolkit, ownerAnswers, ownerComponentLibrary, QuestionCard } from "./rich";
+import { ActionCard, ComputerRequest, generativeToolkit, ownerAnswers, ownerComponentLibrary, QuestionCard } from "./rich";
+import { SignInForm, signInWords } from "./sign-in";
 import { WorkspaceProvider, type Account } from "./workspace-data";
 import { NavContext, type Nav } from "./ui";
 
@@ -183,4 +184,30 @@ it("keeps every number card, and colours a change only when the employee said wh
   const of = (label: string) => html.slice(0, html.indexOf(">" + label + "<")).split("<dl").at(-1)!;
   expect(of("Rent")).toContain("data-unjudged");
   expect(of("Sales")).not.toContain("data-unjudged");
+});
+
+it("says what came of a computer request, and names the website it was signed in to", () => {
+  const record = (output: object, args: object = { reason: "Sign in to order milk", signIn: "https://shop.example/login" }) =>
+    shown(<ComputerRequest args={args as never} result={JSON.stringify(output)} approval={undefined} />);
+  expect(record({ status: "signed_in", site: "shop.example" })).toContain("Signed in · shop.example");
+  expect(record({ status: "control_returned" })).toContain("You gave the computer back");
+  // Its form is only for a request that still waits.
+  expect(record({ status: "signed_in", site: "shop.example" })).not.toContain("Password");
+});
+
+it("names the one website a password goes to, hides it as it is typed, and warns about an address with unusual letters", () => {
+  const form = (site: string) => renderToStaticMarkup(<SignInForm site={site} username="owner@cafe.test" keep action="Sign in" note="Luna never sees it." onSubmit={async () => false} />);
+  const html = form("https://shop.example");
+  expect(html).toContain("Your password goes only to <b>shop.example</b>.");
+  expect(html).toContain("Luna never sees it.");
+  expect(html).toContain('type="password"');
+  expect(html).toContain('role="switch" aria-checked="true"');
+  expect(html).not.toContain("letters that can look like others");
+  // On a card the yes is the card's own button, as on every other card, so the form has none.
+  expect(html).toContain('type="submit"');
+  expect(renderToStaticMarkup(<SignInForm site="https://shop.example" submit={{ current: undefined }} onSubmit={async () => false} />)).not.toContain('type="submit"');
+  expect(form("https://\u0430pple.com")).toContain("letters that can look like others");
+  // Every way a sign-in can go that leaves the owner something to do has its words.
+  for (const outcome of ["refused", "more", "elsewhere", "blocked", "no_form", "unreachable"] as const) expect(signInWords(outcome, "shop.example")).toBeTruthy();
+  expect(signInWords("signed_in", "shop.example")).toBeUndefined();
 });

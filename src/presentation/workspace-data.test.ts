@@ -2,12 +2,13 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { authorizedFetch } from "../../app/session";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  RequestFailure, readSummary, HistoryCache, LiveReconciler, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
-  type Decisions,
+  RequestFailure, readSummary, HistoryCache, LiveReconciler, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, oneSignIn, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  type Decisions, type PendingItem,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 import { endedRequest } from "./managed-conversation-adapter";
+import { relativeTime, timeGroup } from "./ui";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
 // Catalog times are recent: an owner question older than 12 hours is scrapped (docs/owner-requests.md).
@@ -35,6 +36,22 @@ it("describes native routine schedules in plain language", () => {
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * *" })).toBe("Every hour");
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * 1-5" })).toBe("Every hour, weekdays");
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * 1 * *" })).toBe("0 * 1 * *");
+});
+
+it("shows the reader's own time beside a chat and the café's for a routine, which then names its zone", () => {
+  // 7:28 PM on Sunday, December 27 at the café in California. In Tokyo it is 12:28 PM on Monday.
+  const now = "2026-12-28T03:28:00.000Z", pacific = "America/Los_Angeles", seconds = Date.parse(now) / 1000;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+  const device = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+  onTestFinished(() => { vi.useRealTimers(); device.mockRestore(); });
+  const read = (timeZone: string) => {
+    device.mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+    return [relativeTime(seconds), relativeTime(seconds - 13 * 3600), describeSchedule({ type: "once", run_at: seconds }, pacific),
+      describeSchedule({ type: "periodic", expression: "40 6 * * *", timezone: pacific })];
+  };
+  expect(read(pacific)).toEqual(["7:28 PM", "6:28 AM", "Once, Sun, Dec 27, 7:28 PM", "Every day at 6:40 AM"]);
+  expect(read("Asia/Tokyo")).toEqual(["12:28 PM", "Yesterday", "Once, Sun, Dec 27, 7:28 PM PST", "Every day at 6:40 AM PST"]);
+  expect(timeGroup(seconds - 13 * 3600)).toBe("Yesterday");
 });
 
 it("gives every employee a stable default look and honours the owner's choice", () => {
@@ -436,8 +453,9 @@ it("takes an approval off the list once its answer was accepted, as it does a qu
 });
 
 it("counts the computer's own word as the end of a request, never the tap alone", () => {
-  for (const result of [{ allowed: true }, { released: true }, { stopped: true }, { done: true }, { declined: true }, { forgotten: true }]) expect(endedRequest(result)).toBe(true);
-  for (const result of [{ released: false }, { expired: true }, { lease: "x" }, null, undefined]) expect(endedRequest(result)).toBe(false);
+  for (const result of [{ allowed: true }, { done: true }, { released: true, done: true }, { declined: true }, { signIn: "signed_in" }]) expect(endedRequest(result)).toBe(true);
+  // Given back, turned off or erased, the computer has not been used for what was asked: the card keeps waiting.
+  for (const result of [{ released: true }, { stopped: true }, { forgotten: true }, { signIn: "refused" }, { signIn: "more" }, { released: false }, { expired: true }, { lease: "x" }, null, undefined]) expect(endedRequest(result)).toBe(false);
 });
 
 it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {
@@ -688,4 +706,20 @@ it("passes on the app's own refusal, and any other answer, as it is", async () =
   for (const status of [401, 403, 404, 200])
     expect((await ask(Response.json({ error: "This account cannot access the owner workforce." }, { status }))).status).toBe(status);
   expect((await ask(new Response("Bad gateway", { status: 502, headers: { "Content-Type": "text/html" } }))).status).toBe(502);
+});
+
+it("shows one card for one website's sign-in, whoever on the team asks and however often", () => {
+  const ask = (conversationId: string, employeeId: string, args: object, id = "call"): PendingItem => ({ kind: "approval", conversationId, employeeId,
+    approval: { id: "desktop:" + id, turnId: "turn", server: "aicafe", tool: "desktop_handoff", message: "Sign in", arguments: { ...args } } });
+  const shop = { signIn: "https://shop.example/login" }, since: Record<string, number> = { first: 1, second: 2, third: 3, paused: 0 };
+  const shown = (items: PendingItem[]) => oneSignIn(items, id => since[id], new Set(["luna", "leo", "mia"]));
+  // The one that waits longest is the card, whatever order they are read in, so nothing the owner types moves to another.
+  const same = [ask("third", "luna", { signIn: "https://shop.example/other" }), ask("second", "leo", shop), ask("first", "luna", shop), ask("paused", "gone", shop)];
+  for (const items of [same, same.toReversed()])
+    expect(shown(items)).toEqual([{ ...same[2], copies: 4, also: expect.arrayContaining([{ employeeId: "leo" }, { employeeId: "gone" }]) }]);
+  // The card the owner already has stays theirs while it waits, also when another chat's time is not read again yet.
+  expect(oneSignIn(same, id => since[id], new Set(["luna", "leo"]), new Set([pendingKey(same[1])]))).toMatchObject([{ conversationId: "second", copies: 4 }]);
+  // Another website, another kind of request, and one from before websites were named are each their own.
+  const others = [ask("first", "luna", shop), ask("second", "leo", { signIn: "https://pay.shop.example/login" }), ask("third", "mia", { url: "https://shop.example/captcha" })];
+  expect(shown(others)).toEqual(others);
 });

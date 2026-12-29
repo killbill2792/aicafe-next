@@ -801,14 +801,6 @@ fieldset.plain:disabled{opacity:.6}
    Do not introduce another scroll container or a containing block for mobile panes. */
 
 
-/* Sign-in: the native request's fields sit inside its card, above its Submit and Cancel. */
-.sign-in { display: flex; flex-direction: column; gap: 14px; max-width: 24rem; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-.sign-in > [data-slot="approval-card"] { display: contents; }
-.sign-in > [data-slot="approval-card"] > div:has([data-slot="approval-card-allow-once"], [data-slot="approval-card-deny"]) { order: 2; }
-.sign-in form { order: 1; }
-.sign-in label { display: grid; gap: 4px; margin-block-end: 8px; font-size: 13px; color: var(--fg-2); }
-.sign-in input, .sign-in select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
-.sign-in [role="alert"] { order: 3; margin: 0; }
 /* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
 /* One card, read top to bottom with one 8px rhythm: who asks, the title, the facts, the controls. */
 .owner-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 34rem; margin-block: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
@@ -1021,7 +1013,23 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .decision-links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:-6px}
 .decision-links button{min-height:36px;font-size:13.5px;color:var(--fg-2)}
 .decision-links button:hover{color:var(--fg);text-decoration:underline}
-.decision-take{height:46px;border-radius:14px;width:100%;background:var(--accent);color:#fff;font-size:15.5px;font-weight:560}
+/* A website login, on an employee's card and in Connections. */
+.sign-in{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.sign-in .field{margin:0}
+.sign-in .input{min-height:46px;font-size:16px}
+.sign-in .secret{position:relative;display:block}
+.sign-in .secret .input{padding-right:52px}
+.sign-in .secret button{position:absolute;inset:0 0 0 auto;width:48px;display:grid;place-items:center;color:var(--fg-2);border-radius:var(--r-sm)}
+.sign-in .secret button:focus-visible,.sign-in .keep .switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sign-in .keep{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14.5px}
+.sign-in .keep .switch[aria-checked="true"]{background:var(--accent)}
+.sign-in-site{display:flex;gap:7px;margin:0;overflow-wrap:anywhere}
+.sign-in-site svg{flex:none;margin-top:2px}
+.sign-in-site span{min-width:0}
+.sign-in .sign-in-go{justify-content:center}
+.sign-in-told{color:var(--bad);font-weight:550}
+.decision-take{justify-content:center;height:46px;border-radius:14px;width:100%;background:var(--accent);color:#fff;font-size:15.5px;font-weight:560}
+.decision-take.later,.decision-take:not(.later)~[data-slot="tool-fallback-approval"] button[data-kind="allow-once"]{background:var(--raised);color:var(--fg)}
 /* What an email, a comment or a colleague's message says, as the owner knows it from their own apps. */
 .mail h4{margin:0 0 6px;font-size:17px;font-weight:620;line-height:1.3;overflow-wrap:anywhere}
 .mail dl{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);column-gap:14px;margin:0;font-size:14.5px}

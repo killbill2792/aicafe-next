@@ -4,6 +4,7 @@ import { useRef, useState, type RefObject } from "react";
 import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { dollars } from "./cafe-opening";
+import { dayWords } from "../application/cafe-clock";
 import { CardPicture } from "./card-pictures";
 import { Icon } from "./icons";
 
@@ -203,7 +204,7 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
     </>}
     <div className="cap">Results</div>
     {days.length
-      ? <div className="group">{days.slice(0, 14).map(({ day, results }) => <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{new Date(day + "T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })}</time></small>
+      ? <div className="group">{days.slice(0, 14).map(({ day, results }) => <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{dayWords(day, { weekday: "short", month: "short", day: "numeric" })}</time></small>
           {results.map(r => <b key={r.id}>{r.lesson}</b>)}</span></div>)}</div>
       : <p className="foot">{card.active ? `No results yet. ${name} adds a short line here on days this finds or finishes something.` : "Results show here once it's on."}</p>}
     <div className="btnrow" style={{ marginTop: 20 }}>

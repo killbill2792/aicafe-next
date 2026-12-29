@@ -150,7 +150,7 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | --- | --- | --- |
 | Question (`prompt_user`) | The question and the facts to decide it, then Assistant UI's own controls (`promptControls`). One question with choices: a tap on a choice saves it, with anything typed beside it; the arrow sends words alone. Several questions, or several choices at once: Assistant UI's question card with one **Send**. **Skip this** in each. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
 | Any action in the owner's name (`request_action`) | The action as one question, then exactly what goes out: every photo, every fact, every text in full, and the account it goes from. **Send**, **Publish**, **Reply**, **Add it** or the action's own word, and **Decline**. The one card for every service, see [One path for every action](#one-path-for-every-action). | What was done and what it was about, with where when only some places took it, declined, not done (with the reason), not confirmed or closed. |
-| Computer (`request_computer`) | The café computer's live screen in the card, **Take over**, **I'm done** and **Decline**. While a page is held back from sending, the second is **Allow sending**; only that lets it send, and "I'm done" never does. Take over opens the Computer panel in control. While the owner holds control, giving it back is the only answer. The screen in a card stops after 10 minutes and offers **Show the screen**. | Computer given back, allowed or closed. |
+| Computer (`request_computer`) | The café computer's live screen in the card, **Take over**, **I'm done** and **Decline**. While a page is held back from sending, the second is **Allow sending**; only that lets it send, and "I'm done" never does. Take over opens the Computer panel in control. While the computer is open beside the card, the panel has the answers and the card has none. The screen in a card stops after 10 minutes and offers **Show the screen**. | Computer given back, allowed or closed. |
 | A connected tool's own permission | The same card: the platform's words as the question, every argument of the call, **Approve** and **Decline**. | Approved, declined or closed. |
 | Saved plan (chat, Home and Work) | The plan as a question, the problem, the goal's number, what follows a yes, **Approve** and **Decline**, and the links **Change goal** and "I need a sign". | In Work: your note, the messages with staff, what happened and the result. |
 
@@ -452,7 +452,11 @@ It never copies a private page, screenshot or URL. The owner sees the revision
 after the existing writer acknowledges it. Private details should stay in chat
 or the original system. A public reply, purchase or submission remains with
 the owner in private control on sites without an authorized write connection.
-Returning control says nothing about whether the action succeeded.
+Returning control says nothing about whether the action succeeded, so it does not answer a waiting request either: the card
+stays until the website is signed in, or the owner says they are done, allows it or declines. A request that names a
+website's sign-in page takes the login on the card itself, and a login the owner saved is tried before they are asked.
+Everyone who waits for the same website is one card, and one answer goes to all of them
+([how](cafe-computer-plan.md#4a-signing-in-with-a-login-the-owner-typed-or-saved-dec-29-2026)).
 
 At an authenticated due review the application checks linked Gmail and post
 receipts using the current grant. Only a unique Sent header match confirms

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AvatarDefs } from "./avatar";
+import { dayWords, deviceZone, localClock } from "../application/cafe-clock";
 import { Ambient } from "./ui";
 import { Icon } from "./icons";
 import { Dialog } from "radix-ui";
@@ -13,7 +14,7 @@ const days = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu
 /** The café's details, as the owner enters them. Times start empty: nobody's hours are guessed. What was saved with the
  * account fills the fields this form has, whichever version of the form saved it. */
 export function useCafeDetails(saved?: Partial<CafeOpening>) {
-  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const here = deviceZone();
   const [cafe, setCafe] = useState<CafeOpening>(() => {
     const empty: CafeOpening = { name: "", address: "", suite: "", city: "", region: "", postalCode: "", timezone: here,
     openHours: Object.fromEntries(days.map(([day]) => [day, [["", ""]]])) as CafeOpening["openHours"] };
@@ -104,7 +105,7 @@ export function OpenCafe() {
 }
 
 export const dollars = (cents: number) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0 });
-export const dayOf = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" });
+export const dayOf = (date: string) => dayWords(date, { month: "long", day: "numeric" }, "en-US");
 
 /** The pop-up between a café and its team: waiting for AI Cafe's approval, then a package and a code.
  * Without `close` it is the owner's only screen; with a team, the workspace stays readable behind it. */
@@ -155,11 +156,11 @@ export function StartCafe({ access }: { access: CafeAccess }) {
 
 /** A café whose team is paused because its access ended or this week's usage is used up. Everything it has stays readable. */
 export function AccessBanner() {
-  const { access } = useWorkspace();
+  const { access, business } = useWorkspace();
   const [open, setOpen] = useState(false);
   if (!access) return null;
   // The last days of a trial, while there is still time to choose a package without stopping.
-  const left = access.state === "open" && access.until ? Math.round((Date.parse(access.until + "T12:00:00") - Date.now()) / 86_400_000) : null;
+  const left = access.state === "open" && access.until ? (Date.parse(access.until) - Date.parse(localClock(Date.now(), business?.timezone).today)) / 86_400_000 : null;
   if (access.state === "limit" || access.state === "open" && (left === null || left > 3))
     return access.state === "open" && access.used < 75 ? null : <div className="banner warn" role="status"><Icon n="alert" /><span>{access.state === "limit"
       ? `Your café has used all of this week's usage, so your team is paused. It starts again on ${dayOf(access.until!)}.`

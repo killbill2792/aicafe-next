@@ -2,7 +2,7 @@ import { goalOf, whenWords } from "../application/plan-words";
 import { proofLater } from "../application/learning";
 import { planAsk } from "../application/workspace-contract";
 import { googleEndpoints } from "../integration/google-workspace";
-import type { DesktopMeter } from "../integration/vercel-desktop";
+import { DesktopFailure, type DesktopMeter } from "../integration/vercel-desktop";
 import { employeeMeasured, reviewAt } from "../application/decision-review";
 import { lessonRow, lessonTally, workspaceEndpoints } from "../application/workspace-contract";
 import { responsibilityDays } from "../presentation/team";
@@ -10,7 +10,8 @@ import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
-import { Workforce, cafeDay, priorLearningReminder, starterId } from "../application/workforce";
+import { Workforce, priorLearningReminder, starterId } from "../application/workforce";
+import { cafeDay, localClock } from "../application/cafe-clock";
 import { askedQuestion, colleaguePrefix, standingHandover } from "../application/conversation-contract";
 import { actionId, requestActionName } from "../application/owner-actions";
 import * as workforceRuntime from "../application/workforce";
@@ -25,7 +26,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp, withMeetingTools, localClock } from "../integration/business-mcp";
+import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp";
 import { Composio, ComposioError, type Toolkit } from "../integration/composio";
 import { facebookToolkit } from "../integration/composio-facebook";
 import { instagramToolkit } from "../integration/composio-instagram";
@@ -332,6 +333,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270104000000_site_logins.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270104120000_input_first_attempt.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`
@@ -411,13 +414,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it("binds replay to the first admitted payload and refuses missing or expired retry receipts", async () => {
-    expect(await store.admitInput("unseen", "owner-session-content", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", false)).toBe(true);
-    expect(await store.admitInput("same", "other", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", true)).toBe(true);
+    expect(await store.admitInput("unseen", "owner-session-content", true)).toBeNull();
+    const first = await store.admitInput("same", "owner-session-content", false);
+    expect(Math.abs(first!.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(await store.admitInput("same", "other", true)).toBeNull();
+    // A retry gets the time of the first attempt, whichever way it asks, so what it sends is the same to the letter.
+    expect(await store.admitInput("same", "owner-session-content", true)).toEqual(first);
+    expect(await store.admitInput("same", "owner-session-content", false)).toEqual(first);
     await admin.query("update aicafe_workforce.input_receipts set first_attempt = now() - interval '24 hours' where key_hash='same'");
-    expect(await store.admitInput("same", "owner-session-content", true)).toBe(false);
-    expect(await store.admitInput("same", "owner-session-content", false)).toBe(false);
+    expect(await store.admitInput("same", "owner-session-content", true)).toBeNull();
+    expect(await store.admitInput("same", "owner-session-content", false)).toBeNull();
   });
 
   it("durably deduplicates simultaneous deliveries, reclaims failed work, and acknowledges once", async () => {
@@ -576,7 +582,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
-          inputs.set(session.id, body.input);
+          // The first message, and the café's time as its last part.
+          const now = body.input[0].content.at(-1).text;
+          expect(now).toMatch(/^<cafe_time>.+ \(.+ Time\)<\/cafe_time>$/);
+          inputs.set(session.id, body.input[0].content[0].text);
           return Response.json(session);
         }
         const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
@@ -2787,7 +2796,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
                   expect(session.agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
                   messages.get(session.id)!.push(...event.input.map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
                 }
-                if (event.type === "agent.session.input.tool_result") emailResults.push(JSON.parse(event.output));
+                if (event.type === "agent.session.input.tool_result") {
+                  const { cafeTime, ...answered } = JSON.parse(event.output);
+                  expect(cafeTime).toMatch(/ Time\)$/);
+                  emailResults.push(answered);
+                }
               }
             }
             return new Response(null, { status: 202 });
@@ -3812,6 +3825,201 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
   });
 
+  it("keeps a website login locked for its owner, and signs in with it before asking them again", async () => {
+    const id = "764473dd-a4c9-4d9c-b116-33c4d9280ee1", login = { username: "owner@cafe.test", password: "made-up pass+word 1" };
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, { name: "Ordering lead", role: "Purchasing", objectives: "Order supplies.", autonomous: false }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "sign-in-agent");
+      await store.setState(connection, employee, "active");
+    });
+    type Asked = { call_id: string; signIn: string };
+    let asked: Asked | undefined, inOtherChat: Asked | undefined;
+    const answers: { call_id: string; output: string }[] = [];
+    const ask = (call_id: string, signIn = "https://shop.example/login") => { asked = { call_id, signIn }; };
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      const session = (native: string, waits: Asked | undefined) => ({ id: native, environment: { type: "none" },
+        agent: { id: "sign-in-agent", tools: [businessTool] }, metadata: { business_id: businessId, employee_id: id, kind: "conversation", requester: owner.userId },
+        required_actions: waits ? [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: waits.call_id,
+          arguments: JSON.stringify({ reason: "Sign in to order milk.", signIn: waits.signIn }) }] : [] });
+      if (path === "/v1/agents/sessions/sign-in-session" && init?.method === "GET") return Response.json(session("sign-in-session", asked));
+      if (path === "/v1/agents/sessions/other-chat" && init?.method === "GET") return Response.json(session("other-chat", inOtherChat));
+      if (path === "/v1/agents/sessions" && init?.method === "GET") return Response.json({ data: [session("sign-in-session", asked), session("other-chat", inOtherChat)], has_more: false });
+      if (path === "/v1/agents/sessions/sign-in-session/events" || path === "/v1/agents/sessions/other-chat/events") {
+        for (const { call_id, output } of JSON.parse(String(init?.body)).events) {
+          // Every answer an employee gets also says what time it is at the café.
+          const { cafeTime, ...said } = JSON.parse(output);
+          expect(cafeTime).toMatch(/Time\)$/);
+          answers.push({ call_id, output: JSON.stringify(said) });
+        }
+        if (path.includes("other-chat")) inOtherChat = undefined; else asked = undefined;
+        return new Response(null, { status: 202 });
+      }
+      throw new Error("Unexpected native route " + path);
+    } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-secret");
+    const computer = vi.fn(async (_action: Record<string, unknown>, _session: string): Promise<unknown> => ({ signIn: "signed_in" }));
+    Object.assign(workforce, { nativeAppTools: async () => ({ desktop: { owner: computer } }) });
+    const press = (action: object) => workforce.desktopRequest(owner, "sign-in-session", { callId: asked?.call_id, action });
+    const delivered = () => workforce.reconcileSavedSignIn("sign-in-session");
+    const rows = async () => (await admin.query("select * from aicafe_workforce.site_logins order by site")).rows;
+    // The app does not try again what it used moments ago, so the clock moves on between requests.
+    const later = () => admin.query("update aicafe_workforce.site_logins set tried_at = tried_at - interval '1 hour'");
+    const said = async (work: Promise<unknown>) => JSON.stringify(await work.catch(error => ({ status: error.status, message: error.message })));
+    const heard: string[] = [];
+
+    // Nothing is saved: the owner is asked. A login the website refuses is not kept, and the request still waits.
+    ask("first");
+    expect(await delivered()).toBe(true);
+    expect(computer).not.toHaveBeenCalled();
+    expect(await press({ type: "login" })).toEqual({});
+    computer.mockResolvedValueOnce({ signIn: "refused" });
+    expect(await press({ type: "signin", save: true, ...login })).toEqual({ signIn: "refused" });
+    expect([await rows(), answers]).toEqual([[], []]);
+    // One they did not want kept is used and forgotten.
+    expect(await press({ type: "signin", save: false, ...login })).toEqual({ signIn: "signed_in" });
+    expect(answers).toEqual([{ call_id: "first", output: JSON.stringify({ status: "signed_in", site: "shop.example" }) }]);
+    expect(await rows()).toEqual([]);
+
+    ask("second");
+    heard.push(await said(press({ type: "signin", save: true, ...login })));
+    expect(heard[0]).toBe(JSON.stringify({ signIn: "signed_in", saved: true }));
+    expect(computer).toHaveBeenLastCalledWith({ type: "signin", url: "https://shop.example/login", site: "https://shop.example", ...login }, "sign-in-session");
+    const [saved] = await rows();
+    expect(saved).toMatchObject({ business_id: businessId, owner_id: owner.userId, site: "https://shop.example", page: "https://shop.example/login", outcome: "signed_in" });
+    for (const secret of [login.username, login.password]) expect(JSON.stringify(saved)).not.toContain(secret);
+    // The owner sees which website and which name, never the password.
+    expect(await workforce.siteLogins(owner)).toEqual({ logins: [{ id: saved.id, site: "https://shop.example", username: login.username, refused: false }] });
+
+    // Asked again, the app signs in itself and the owner is not asked. A delivery that comes twice does it once.
+    ask("third", "https://shop.example/other-page");
+    await later();
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    // It starts at the page it was saved with, whatever page the employee names.
+    expect(computer).toHaveBeenCalledExactlyOnceWith({ type: "signin", url: "https://shop.example/login", site: "https://shop.example", ...login, saved: true }, "sign-in-session");
+    expect(answers.at(-1)).toEqual({ call_id: "third", output: JSON.stringify({ status: "signed_in", site: "shop.example" }) });
+    ask("third");
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledOnce();
+    // The same website asked for in two chats is one sign-in, whether the app does it or the owner. Another website waits on.
+    ask("both");
+    inOtherChat = { call_id: "too", signIn: "https://shop.example/account" };
+    await later();
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect(answers.slice(-2).map(answer => answer.call_id)).toEqual(["both", "too"]);
+    ask("both again");
+    inOtherChat = { call_id: "another website", signIn: "https://portal.example/" };
+    expect(await press({ type: "done" })).toEqual({ done: true });
+    expect([answers.at(-1)?.call_id, inOtherChat?.call_id]).toEqual(["both again", "another website"]);
+    inOtherChat = undefined;
+    // Signed in moments ago, and the employee still asks: signing in did not help, so the owner is asked.
+    ask("fourth");
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledOnce();
+
+    // A look-alike, another part of the website, an insecure address and Google get nothing.
+    for (const page of ["https://shop.example.evil.test/login", "https://sh0p.example/login", "https://pay.shop.example/login", "http://shop.example/login",
+      "https://shop.example:8443/login", "https://shop.example@evil.test/login", "https://accounts.google.com/signin"]) {
+      ask("look-alike", page);
+      await later();
+      expect(await delivered()).toBe(true);
+      heard.push(await said(press({ type: "signin", saved: true })));
+    }
+    expect(computer).toHaveBeenCalledOnce();
+
+    // The computer is in use elsewhere: the login was not used, and the delivery comes again.
+    ask("fifth");
+    await later();
+    computer.mockRejectedValueOnce(new DesktopFailure("The café computer is in use in another conversation. Try again in a few minutes."));
+    expect(await delivered()).toBe(false);
+    // It no longer works: the card comes back and says so, and the app leaves it alone until the owner changes it.
+    computer.mockResolvedValueOnce({ signIn: "refused" });
+    expect(await delivered()).toBe(true);
+    expect(asked?.call_id).toBe("fifth");
+    expect(await press({ type: "login" })).toEqual({ username: login.username, trying: false, outcome: "refused" });
+    computer.mockClear();
+    ask("sixth");
+    await later();
+    expect(await delivered()).toBe(true);
+    expect(computer).not.toHaveBeenCalled();
+    expect((await workforce.siteLogins(owner)).logins).toMatchObject([{ refused: true }]);
+    await expect(workforce.replaceSiteLogin(owner, { id: randomUUID(), ...login })).rejects.toMatchObject({ status: 404 });
+    const changed = { username: "orders@cafe.test", password: "made-up new one 2" };
+    expect((await workforce.replaceSiteLogin(owner, { id: saved.id, ...changed })).logins).toMatchObject([{ username: changed.username, refused: false }]);
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(changed), "sign-in-session");
+
+    // The website signs people in on another one: the owner names it, and only that one gets the login.
+    ask("seventh", "https://portal.example/");
+    expect(await press({ type: "signin", save: true, site: "https://id.example", ...login })).toMatchObject({ signIn: "signed_in", saved: true });
+    expect(computer).toHaveBeenLastCalledWith(expect.objectContaining({ url: "https://portal.example/", site: "https://id.example" }), "sign-in-session");
+    ask("eighth", "https://portal.example/");
+    await later();
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect(computer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: "https://portal.example/", site: "https://id.example" }), "sign-in-session");
+
+    // Saved while the website still wants a code: the login is kept, and nobody is told that the owner is signed in.
+    ask("needs a code", "https://codes.example/login");
+    computer.mockResolvedValueOnce({ signIn: "more" });
+    const told = answers.length;
+    expect(await press({ type: "signin", save: true, ...login })).toEqual({ signIn: "more", saved: true });
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect([answers.length, computer.mock.calls.length]).toEqual([told, 0]);
+    expect(await press({ type: "login" })).toMatchObject({ username: login.username, outcome: "more" });
+    await admin.query("delete from aicafe_workforce.site_logins where site = 'https://codes.example'");
+
+    // An error's own words can hold what was typed. Neither the owner's screen nor the employee gets them.
+    ask("ninth");
+    computer.mockRejectedValueOnce(new Error("page.fill " + login.password));
+    heard.push(await said(press({ type: "signin", save: true, ...login })));
+    expect(heard.at(-1)).toContain("didn’t say how the sign-in went");
+    expect(asked?.call_id).toBe("ninth");
+    for (const text of [...heard, JSON.stringify(answers)]) for (const secret of [login.password, changed.password]) expect(text).not.toContain(secret);
+
+    // Another owner of the same café, another café and a row moved to another website open nothing.
+    const scoped = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
+      store.withConnection(connection => store.transaction(connection, () => run(connection)));
+    expect(await scoped(connection => store.siteLogins({ businessId, userId: otherOwner }, connection))).toEqual([]);
+    expect(await scoped(connection => store.siteLogins({ businessId: otherBusiness, userId: owner.userId }, connection))).toEqual([]);
+    expect(await scoped(async connection => (await connection.query("select id from aicafe_workforce.site_logins")).rows)).toEqual([]);
+    await scoped(connection => store.deleteSiteLogin({ businessId, userId: otherOwner }, saved.id, connection));
+    expect(await rows()).toHaveLength(2);
+    await admin.query("update aicafe_workforce.site_logins set site = 'https://evil.test' where id = $1", [saved.id]);
+    // It can still be deleted or typed again, but never read or used.
+    expect((await workforce.siteLogins(owner)).logins[0]).toEqual({ id: saved.id, site: "https://evil.test", username: "", refused: true });
+    ask("moved", "https://evil.test/login");
+    computer.mockClear();
+    await later();
+    expect(await delivered()).toBe(true);
+    expect(await press({ type: "login" })).toEqual({});
+    expect(computer).not.toHaveBeenCalled();
+    ask("ninth");
+    await admin.query("update aicafe_workforce.site_logins set site = 'https://shop.example' where id = $1", [saved.id]);
+
+    // Without the owner's access nothing is read, used or saved, also when it ends while the computer is signing in.
+    computer.mockImplementationOnce(async () => { await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]); return { signIn: "signed_in" }; });
+    const before = JSON.stringify(await rows());
+    try {
+      await expect(press({ type: "signin", save: true, ...changed })).rejects.toMatchObject({ status: 403 });
+      expect(JSON.stringify(await rows())).toBe(before);
+      await expect(workforce.siteLogins(owner)).rejects.toMatchObject({ status: 403 });
+      await expect(workforce.deleteSiteLogin(owner, saved.id)).rejects.toMatchObject({ status: 403 });
+    } finally { await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]); }
+    expect((await workforce.deleteSiteLogin(owner, saved.id)).logins.map(row => row.site)).toEqual(["https://id.example"]);
+    ask("tenth");
+    computer.mockClear();
+    expect(await delivered()).toBe(true);
+    expect(computer).not.toHaveBeenCalled();
+    await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    vi.unstubAllEnvs();
+  });
+
   it("answers native approvals only while the owner and employee are authorized", async () => {
     const id = "764473dd-a4c9-4d9c-b116-33c4d9280ed9";
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
@@ -3945,7 +4153,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       store, "disposable-secret");
     const answer = () => workforce.submitToolResult(owner, id, "native-session", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
     await answer();
-    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }]);
+    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true,
+      output: expect.stringMatching(/^\{"label":"Yes","cafeTime":"[^"]+ Time\)"\}$/) }]);
+    // Sent again two hours later, it still carries the time of the first attempt.
+    await admin.query("update aicafe_workforce.input_receipts set first_attempt = first_attempt - interval '2 hours'");
+    await answer();
+    const said = (event: unknown) => JSON.parse((event as { output: string }).output).cafeTime as string;
+    expect(said(sent[1])).not.toBe(said(sent[0]));
+    await answer();
+    expect(sent[2]).toEqual(sent[1]);
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     try {
       await expect(answer()).rejects.toMatchObject({ status: 403 });
@@ -3954,7 +4170,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
     await expect(answer()).rejects.toMatchObject({ status: 409 });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(3);
   });
 
   it("keeps an accepted session receipt when membership is revoked during unlocked dispatch", async () => {
@@ -4402,7 +4618,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
     expect(scopeUpdates).toEqual([standing]);
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"done",receipt:"native-auto-0",cafeTime:expect.stringMatching(/ Time\)$/)});
     open = [];
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
     open = [ownerRequest("dismiss",periodic)];
@@ -4411,7 +4627,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
     loseResult = false;
     await answer("dismiss","deny","Fridays are better");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Fridays are better",cafeTime:expect.stringMatching(/ Time\)$/)});
     expect(created).toHaveLength(1);
     // Answered before there was one kind of receipt, with a result that never reached the employee: the answer given then still counts.
     const legacy = async (callId: string, digest: unknown, native?: string) => {
@@ -4428,11 +4644,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.actionPreview(owner,{id:actionId(open[0]),session:sessionId,tool:"request_routine",arguments:{schedule:periodic}})).toEqual({places:[{service:"aicafe",state:"done"}]});
     await expect(answer("legacy-added","deny")).rejects.toMatchObject({status:409,message:expect.stringContaining("already approved")});
     await answer("legacy-added","approve");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"created",receipt:"native-auto-earlier",cafeTime:expect.stringMatching(/ Time\)$/)});
     await legacy("legacy-declined",["declined",timing,periodic.instructions]);
     await expect(answer("legacy-declined","approve")).rejects.toMatchObject({status:409,message:expect.stringContaining("already said no")});
     await answer("legacy-declined","deny");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined"});
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",cafeTime:expect.stringMatching(/ Time\)$/)});
     expect(created).toHaveLength(1);
     kind = "peer";
     open = [ownerRequest("retired-peer",periodic)];
@@ -5024,7 +5240,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       if (path === "/v1/agents/sessions" && method === "POST") {
         if (rejectCreate) return Response.json({ error: { message: "rejected" } }, { status: 400 });
-        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: body.input };
+        // What it is asked, and the café's time beside it.
+        const [asked, now] = body.input[0].content.map((part: { text: string }) => part.text);
+        if (body.metadata.kind === "learning") expect(now).toMatch(/^<cafe_time>.+ Time\)<\/cafe_time>$/);
+        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: asked };
         sessions.set(session.id, session);
         if (loseCreate) { loseCreate = false; return Response.json({ error: { message: "lost" } }, { status: 503 }); }
         return Response.json(session);

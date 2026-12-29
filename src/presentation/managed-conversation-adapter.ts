@@ -58,11 +58,11 @@ async function appFailed(response: Response) {
 }
 /** The owner's answer to a waiting computer request, as opposed to a step on the computer itself. */
 export const answersComputer = (action: Record<string, unknown>) => ["allow", "done", "decline"].includes(String(action.type));
-/** Actions that end the employee's request once the computer confirms them: an answer, or giving the computer back or up. */
-const endsRequest = (action: Record<string, unknown>) => answersComputer(action) || ["release", "stop", "forget"].includes(String(action.type));
-/** Whether what the owner did on the computer answered the request it was asked for. */
+/** Actions that can end the employee's request: an answer, a login, or giving the computer back as done. */
+const endsRequest = (action: Record<string, unknown>) => answersComputer(action) || action.type === "signin" || action.type === "release" && action.done === true;
+/** Whether what the owner did answered the request it was asked for. Giving the computer back or turning it off does not. */
 export const endedRequest = (result: unknown) => !!result && typeof result === "object" &&
-  ["allowed", "done", "declined", "released", "stopped", "forgotten"].some(end => (result as Record<string, unknown>)[end] === true);
+  (["allowed", "done", "declined"].some(end => (result as Record<string, unknown>)[end] === true) || (result as { signIn?: unknown }).signIn === "signed_in");
 
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */

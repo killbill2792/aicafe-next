@@ -243,7 +243,8 @@ function emulator() {
     return { ...text(turn, "user", ""), content };
   };
   const inputText = (messages) => messages.flatMap(message => message.content)
-    .filter(part => part.type === "input_text").map(part => part.text).join("\n");
+    // The café's time comes with every message. The saved item keeps it, so the screens prove that they never show it.
+    .filter(part => part.type === "input_text" && !part.text.startsWith("<cafe_time>")).map(part => part.text).join("\n");
   // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
   // is a native async function call: the turn ends while it waits, and the owner's later answer starts a new turn.
   const present = (turn, tree) => ({
@@ -266,7 +267,7 @@ function emulator() {
   // An async function call never holds its turn: the provider ends the turn and accepts the result later.
   const asyncCall = (s, item) => s.tools.some((tool) => tool.type === "function" && tool.name === item.name && tool.async);
   function openPrompt(s, turn) {
-    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn
+    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine","request_desktop_handoff"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn
       && !s.items.some((result) => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn));
   }
 
@@ -299,7 +300,7 @@ function emulator() {
     clearTimeout(pendingFinishes.get(s));
     const finish = () => {
       if (openPrompt(s, turn)) {
-        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
+        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine","request_desktop_handoff"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
         s.status = "requires_action"; s.turns.at(-1).status = "waiting";
         emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
         // The recorded provider could report idle while the root turn was waiting.
