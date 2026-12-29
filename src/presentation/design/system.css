@@ -1026,6 +1026,8 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .sign-in-site{display:flex;gap:7px;margin:0;overflow-wrap:anywhere}
 .sign-in-site svg{flex:none;margin-top:2px}
 .sign-in-site span{min-width:0}
+.sign-in .sign-in-go{justify-content:center}
+.sign-in-told{color:var(--bad);font-weight:550}
 .decision .sign-in-go,.decision .sign-in-screen{height:46px;border-radius:14px;width:100%;font-size:15.5px;font-weight:560}
 .decision .sign-in-go{background:var(--accent);color:#fff}
 .decision .sign-in-go:disabled{opacity:.5}

@@ -40527,6 +40527,14 @@
           ]
         },
         {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "623698304dd7c51aa9b76f20010112c6d528de6b4cdda7655d5a55f8e834f0de",
+          "after": "2d1f32e41432e30d6607258a3bbabc41bd4a907315741de6e5c723e4b9135c1e",
+          "locations": [
+            ".github/workflows/development-verification.yml"
+          ]
+        },
+        {
           "id": "artifact:app/api/workspace/logins/route.ts",
           "before": null,
           "after": "1b12312858f81953d750c6171b3ddd20be0bb5ac699af1af4d4b82f5cf6ec9be",
@@ -40577,7 +40585,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "f2628466ba7357e9dc50500422fe92deace15b1f99bb0ebca55495a2e051d422",
+          "after": "101b24bb9b3c20c2ed71e8f876ca0956cc706f1582d9c207f6334ff0614283ae",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -40665,7 +40673,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "96bdd13398779d59af32488ab76503f845139cbb083703ed8a863b2411a7b8cb",
-          "after": "41700c8147aa84acdef23740ad0df0036b75e7b9e83b9e7ad8ff2ebf671d3290",
+          "after": "f3056fc5677eb3f8ca7bd0a6df203dedd9c504b2585ef95300a156d1a12da68d",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -40737,7 +40745,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "a5131c0935fad84c8b568f84e8ce33658865f622f5ad0a2852c417b13fc12e08",
-          "after": "db9e6dc532db80081369fc9f51e1291b62a2a3983c8518744be0513bc8df430e",
+          "after": "5ea48c1d408ea6e42febfed19ea02e7b772d753c5ad0e06ef11743b9d4eb71c6",
           "locations": [
             "src/presentation/design/system.css"
           ]
@@ -40777,7 +40785,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "bcae4bd5d79795e99532f9dc226571188452c35fec1ed7a3daca75ff15b3598f",
-          "after": "94aa0a206d8f841bcb37576f1d60a4907198d6c28955ba37a6bdbf822ccf85a2",
+          "after": "7a7486bc2cbf9a2079a472966d52c0111d578f3fddc7f8c46cbe3f1220593785",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -41256,7 +41264,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "a291b0bca46297c2911913ac89138c0e175e2ee0642b0c246d4fe6ab3fb54dc1",
-          "after": "1a8bc4d478eef7a920498e9a66b26b13906356655a27ea3db8d4f975cf8a4548",
+          "after": "640788aab218cfb6024f76763fece0cb097e7d02e2ed2f9890ae0b22eed92f2e",
           "locations": [
             "src/presentation/design/system.css"
           ]

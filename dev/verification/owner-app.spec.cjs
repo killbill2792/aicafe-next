@@ -4258,6 +4258,19 @@ test("a website that needs the owner's login asks for it on one card that waits 
     if (action.type === "decline") { await answer(session, callId, { status: "cancelled" }); return route.fulfill({ json: { declined: true } }); }
     return route.fulfill({ json: {} });
   });
+  // This app runs without a café computer, so its conversations do not offer one. Here they do.
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, options) => {
+      const response = await original(input, options);
+      if (!response.body || !response.url.endsWith("/events") || !response.headers.get("content-type")?.includes("text/event-stream")) return response;
+      let held = "";
+      const offered = text => text.replace('"history":{', '"history":{"ownerBrowser":true,');
+      return new Response(response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
+        transform(chunk, controller) { const parts = (held + chunk).split("\n\n"); held = parts.pop(); for (const part of parts) controller.enqueue(offered(part) + "\n\n"); },
+        flush(controller) { if (held) controller.enqueue(offered(held)); } })).pipeThrough(new TextEncoderStream()), { status: response.status, headers: response.headers });
+    };
+  });
   await signIn(page);
   const thread = page.locator(".aui-thread-root"), pane = page.getByRole("complementary", { name: "Computer", exact: true });
   const openChat = async () => {

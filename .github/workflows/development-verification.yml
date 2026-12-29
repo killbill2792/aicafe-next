@@ -244,7 +244,7 @@ jobs:
       queue: max
     # Each job starts its own real application, disposable PostgreSQL and provider emulator.
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

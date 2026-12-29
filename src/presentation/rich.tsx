@@ -427,7 +427,7 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
       <button type="button" className="btn sign-in-screen" onClick={() => { setOnScreen(true); access.takeOver?.(); }}><Monitor size={18} aria-hidden /> Open the screen</button>
       <DecisionControls approval={{ ...yesNo(approval!.id, ""), options: [{ id: "no", kind: "reject-once", label: "Decline" }] } as never} placeholder={"Tell " + helper + " something"} respond={words} />
     </>}>
-    {saved.trying ? <p role="status">Signing in with the login you saved for {asks}…</p> : told && <p role="alert">{told}</p>}
+    {saved.trying ? <p role="status">Signing in with the login you saved for {asks}…</p> : told && <p role="alert" className="sign-in-told">{told}</p>}
     <SignInForm site={site!} username={saved.username} keep action={site === page.origin ? "Sign in" : "Sign in at " + asks} note={helper + " never sees it."}
       onSubmit={login => signIn({ ...login, ...(site === page.origin ? {} : { site }) })} />
   </DecisionCard>;
@@ -441,7 +441,7 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
           () => access.desktop({ type: choice !== "yes" ? "decline" : held ? "allow" : "done", ...(note ? { note } : {}) }, callId).then(() => undefined));
       }} />}
     </>}>
-    {page && ready && !beside && told && <p role="alert">{told}</p>}
+    {page && ready && !beside && told && <p role="alert" className="sign-in-told">{told}</p>}
     {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this. Finish there and press I’m done.</p>
       : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof start === "string" ? start : undefined} onSeen={setView} />)}
   </DecisionCard>;

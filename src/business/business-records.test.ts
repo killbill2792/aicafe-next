@@ -3815,6 +3815,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   it("keeps a website login locked for its owner, and signs in with it before asking them again", async () => {
     const id = "764473dd-a4c9-4d9c-b116-33c4d9280ee1", login = { username: "owner@cafe.test", password: "made-up pass+word 1" };
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     await store.lock(id, async (connection) => {
       let employee = await store.reserve(connection, owner, id, { name: "Ordering lead", role: "Purchasing", objectives: "Order supplies.", autonomous: false }, id);
