@@ -39703,7 +39703,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
-          "after": "b425167068e30e6621ff346775c3e2055094fa803e9ab1fc96a35152cc83caf3",
+          "after": "333043f224eddba10d9f3f092dab888d3bf435c23755ea58cebff5f2d41d20b0",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -40203,7 +40203,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "b15bcd4042804c83001489f2d509ea3b0c52bcd028a8fa10a15b5964beb89e8b",
-          "after": "13ed146a99799d5aa9db8c6f8db6dca32cc725ff00afcc45cb15bd9c74c526d6",
+          "after": "922db40160acd38c7ffabb4cd3fa02559daf430f57730d7e85d202c5d97d3014",
           "locations": [
             "src/application/workforce.ts"
           ]

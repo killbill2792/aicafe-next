@@ -179,12 +179,12 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
 /** What came of a request the owner decided, as the employee and the owner's card are told. */
 type Decided = { status: string; reason?: string } & Record<string, unknown>;
 /** The photos the owner attached in a conversation, oldest first; colleague messages carry none. */
-const attachedPhotos = (items: readonly { id: string; type: string; role?: string; content?: unknown }[]) => items.flatMap(item => {
+const attachedPhotos = (items: readonly { type: string; role?: string; content?: unknown }[]) => items.flatMap(item => {
   if (item.type !== "message" || item.role !== "user") return [];
   const parts = item.content as { type: string; text?: string; image_url?: string }[], words = parts.find(part => part.type === "input_text")?.text?.slice(0, 200);
-  return parts.flatMap((part, i) => {
+  return parts.flatMap(part => {
     const match = part.type === "input_image" && /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(part.image_url ?? "");
-    return match ? [{ id: item.id + ":" + i, words, type: match[1]!, data: Buffer.from(match[2]!, "base64") }] : [];
+    return match ? [{ words, type: match[1]!, data: Buffer.from(match[2]!, "base64") }] : [];
   });
 });
 /** One place an approved request goes to: whose account it is, and what a yes does there. */
@@ -6359,9 +6359,9 @@ export class Workforce {
         const employee = await current(), photos = attachedPhotos((await history()).data).slice(-photoLimit);
         if (!photos.length) throw new ToolFailure("The owner has not attached a photo in this conversation. Ask for one.");
         const kept: { imageId: string; sentWith?: string }[] = [];
-        for (const { id, words, type, data } of photos) {
-          const imageId = uuidv5("photo:" + id, employee.business_id);
-          // The photo itself, as the owner sent it. Asked for again, it is the same one.
+        for (const { words, type, data } of photos) {
+          // The photo itself, as the owner sent it, named by what it holds: asked for again, it is the same one.
+          const imageId = uuidv5("photo:" + createHash("sha256").update(data).digest("hex"), employee.business_id);
           await withCurrent(async (_, connection) => { if (!await this.store.cafeImageType(employee.business_id, imageId, connection))
             await this.store.addCafeImage(employee.business_id, { id: imageId, employee_id: employee.id, revises: null, description: "Photo from the owner", content_type: type, data }, connection); });
           kept.push({ imageId, ...(words ? { sentWith: words } : {}) });
