@@ -473,8 +473,8 @@ it("gives the café's own records in café time, and leaves what Toast sent as i
   const at = "2026-12-28T03:36:12.123Z", day = "2026-12-27T00:00:00.000Z", restaurantId = "00000000-0000-4000-8000-000000000001";
   const entry = { id: "e", recorded_at: new Date(at), effective_from: new Date(day), lesson: "Opened at " + at };
   const timeZone = vi.fn(async () => "America/Los_Angeles");
-  const tools = { timeZone, releaseResponse: async r => r, profile: async () => ({ name: "Maya", asOf: at }), coworkers: async () => [], messageCoworker: async () => ({}),
-    toast: { locations: async () => ({ locations: [], asOf: at }), read: async (operation, input) => ({ source: "Live Toast API", operation, restaurantId: input.restaurantId, retrievedAt: at,
+  const tools = { timeZone, releaseResponse: async (r: unknown) => r, profile: async () => ({ name: "Maya", asOf: at }), coworkers: async () => [], messageCoworker: async () => ({}),
+    toast: { locations: async () => ({ locations: [], asOf: at }), read: async (operation: string, input: { restaurantId: string }) => ({ source: "Live Toast API", operation, restaurantId: input.restaurantId, retrievedAt: at,
       status: 200, nextPageToken: null, nextPageQuery: null, hasMore: false, paginationMode: null, payload: [{ openedDate: at }] }) },
     knowledge: { discover: async () => [entry], remember: vi.fn(), revise: vi.fn() } } as unknown as EmployeeTools;
   const client = new Client({ name: "time-test", version: "1.0" });
