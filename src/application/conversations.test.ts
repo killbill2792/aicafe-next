@@ -851,7 +851,7 @@ it("keeps Google content with Google: no Gmail call or approval arguments reach 
   } as unknown as Workforce;
   const history = await conversationHistory(workforce, "s");
   expect(history.items).toEqual([
-    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", status: "completed", failed: false },
+    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", source: "google_gmail", status: "completed", failed: false },
   ]);
   expect(history.approvals).toEqual([expect.not.objectContaining({ arguments: expect.anything() })]);
 });

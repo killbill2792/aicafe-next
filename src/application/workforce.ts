@@ -4979,9 +4979,12 @@ export class Workforce {
   /** The employee's own one-time jobs that never ran because the model service refused them. One that has run stays with the
    * day's work it was sent to, so this looks there, in the day before, and further back while no day finished any work. */
   private async refusedFollowUps(owner:Owner, employeeId:string) {
-    const employee=await this.withEmployeeRead(owner,employeeId,async current=>current);
+    // The app's own receipts say whether the employee has any beside its daily routine. Without one there is nothing to ask OpenAI.
+    const {employee,own}=await this.withEmployeeRead(owner,employeeId,async(current,connection)=>({employee:current,
+      own:(await this.store.employeeRequests(connection,current)).some(({kind,native_id,request_id})=>kind==="routine" && native_id &&
+        request_id!==starterId(owner,standingKey+current.work_session_id))}));
     const refused:{request:WorkRequest;refused:{at:number;routine:Automation;instructions:string}}[]=[], active:Automation[]=[];
-    if(!ready(employee) || !employee.autonomous || employee.authorized_by!==owner.userId)return refused;
+    if(!own || !ready(employee) || !employee.autonomous || employee.authorized_by!==owner.userId)return refused;
     let sessionId=employee.work_session_id ?? undefined;
     for(let day=0;sessionId && day<=lateFollowUpSeconds/86_400;day++){
       const session=await this.sessionIfPresent(sessionId);

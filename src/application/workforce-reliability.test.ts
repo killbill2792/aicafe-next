@@ -263,6 +263,7 @@ async function refusedCheck() {
   const plans: object[] = [{ ...plan, role: null, author: "owner", author_id: owner.userId, evidence: { basis, review, choice: { accepted: true } } }];
   Object.assign(store, { authorizedEmployee: authorized, employee: async () => current,
     cafeKnowledge: async () => plans,
+    employeeRequests: async () => [{ ...receipt, kind: "routine", request_id: check.metadata.aicafe_request_id }],
     workRequest: async () => receipt, recordRequest: async (_c: unknown, _r: unknown, id: string) => { receipt.native_id = id; } });
   const check = { id: "check", type: "once", name: "Count mochas", run_at: due, metadata: { aicafe_request_id: workforce.reviewRequest(owner, plan as never).id, aicafe_request_digest: "digest" },
     target: { type: "existing_session", session_id: session.id, instructions: review.method + "\n" + JSON.stringify({ decision: plan, basis }) } };

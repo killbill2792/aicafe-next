@@ -210,9 +210,9 @@ async function main() {
     const {connections}=await mcp(e,"employee_profile",{});
     // This disposable café has no Toast credentials; the state is the café's own, not the server's configuration.
     // A café without a connected point of sale is not assumed to use any particular system.
-    assert.deepEqual(connections.pointOfSale,{state:"not connected",connectable:["Toast"]});
+    // Only what is known not to be connected says who connects it.
+    assert.deepEqual(connections.pointOfSale,{state:"not connected",connectable:["Toast"],managedBy:"The owner connects these in Settings."});
     assert.ok(connections.googleWorkspace.state,"the profile reports Google Workspace's state");
-    assert.match(connections.managedBy,/owner connects these in Settings/);
     const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
     assert.ok(oat.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
     const {rows:[counts]}=await app.pg.db.query("select (select count(*)::int from aicafe_workforce.lessons) as lessons,(select count(*)::int from aicafe_workforce.cafe_knowledge) as facts");

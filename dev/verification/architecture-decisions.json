@@ -38108,7 +38108,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "41813574f1f3913eae0b94aab0cfe7ebcff12e68b8d25f93c8726c1906aa7402",
-          "after": "d17bef94c7a1c4c8ba36d4505bce143b285b79cde8324f088849d6ac4185b67a",
+          "after": "035fb082b0a9ce7c9b746a6dc95a46d32bda72498dc8d1a3e1478f63a8b91057",
           "locations": [
             "src/application/conversations.test.ts"
           ]
@@ -38132,7 +38132,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "9b9078899403b790a54be6c5b801a650b51e891b23c41b5b91868aae0b251a78",
-          "after": "5e3cd1c09701c1a007a5d791358174e3b5908fddb82f8723cffb34e5535e1409",
+          "after": "c87665c1a3deecf26b91403bcdaef5e81454eaba8a5057250810e62c6503705e",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -38140,7 +38140,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
-          "after": "b873a0473c994841165d4d107b10718a2ee502bada59633b27cf485208c96990",
+          "after": "893e8c11b1a8a77b964ed5c4ae13cc87d94410c482d132e64bcfa5b17a9c36be",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -38263,6 +38263,14 @@
           "after": "7e04f3a847e0c3dad4a2de98fc2f7bd8f8faab9142127c4bc3ebb12e44ee3bd1",
           "locations": [
             "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "e068db05e7cc97406740cac6b0186af56425c64e8cc65f2e23bc9ad86cd5542e",
+          "after": "cbc365759f3d36359f50fe30f2f7653da425bed9ba6594a8037a46038d17152b",
+          "locations": [
+            "tests/cognitive-learning/disposable-learning.cjs"
           ]
         },
         {
