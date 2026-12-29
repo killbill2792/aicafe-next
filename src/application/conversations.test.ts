@@ -430,6 +430,10 @@ it("preserves native execution items and keeps provider-only fields private", as
           output: { _meta: null, content: [{ type: "text", text: "The business service could not complete this operation." }], isError: true, structuredContent: null } };
         yield { ...item, id: "outside", type: "mcp_call", server_label: "unverified", name: "external",
           arguments: { authorization: "private" }, output: { content: [{ type: "text", text: "private" }] } };
+        yield { ...item, id: "till", type: "mcp_call", server_label: "aicafe", name: "toast_locations", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "[]" }], structuredContent: null } };
+        yield { ...item, id: "refused", type: "mcp_call", server_label: "square", name: "make_api_request", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "private" }], isError: true, structuredContent: null } };
         yield { ...item, id: "spawn", type: "create_subagent_call", agent_id: "root",
           content: [{ type: "output_text", text: "Check deliveries." }, { type: "encrypted_content", encrypted_content: "private" }] };
         yield { ...item, id: "wait", type: "wait_for_subagents_call", sender_agent_id: "root", recipient_agent_ids: ["delegate"] };
@@ -450,6 +454,8 @@ it("preserves native execution items and keeps provider-only fields private", as
       arguments: { sql: "select count(*) from orders" }, output: [{ count: 4 }], failed: false },
     { ...item, id: "card", type: "mcp_call", name: "render_spec", failed: true },
     { ...item, id: "outside", type: "mcp_call", name: "external", server_label: "unverified" },
+    { ...item, id: "till", type: "mcp_call", name: "toast_locations", server_label: "aicafe", source: "toast" },
+    { ...item, id: "refused", type: "mcp_call", name: "make_api_request", server_label: "square" },
     { ...item, id: "spawn", type: "create_subagent_call", content: [{ type: "output_text", text: "Check deliveries." }] },
     { ...item, id: "wait", type: "wait_for_subagents_call", recipient_agent_ids: ["delegate"] },
     { ...item, id: "reply", type: "agent_message", content: [{ type: "output_text", text: "Delivery confirmed." }] },
@@ -458,6 +464,8 @@ it("preserves native execution items and keeps provider-only fields private", as
     { ...item, id: "fn", type: "function_call", call_id: "call", arguments: { day: "Tuesday" }, output: { verified: true } },
   ]);
   expect(JSON.stringify(items)).not.toContain('"private"');
+  // Only a read that worked names where it came from, and names nothing more.
+  expect(items.flatMap(item => "source" in item ? [[item.id, item.source]] : [])).toEqual([["search", "web"], ["till", "toast"]]);
 });
 
 it("preserves native child relationships and only the receipt-authorized coworker transcript", async () => {

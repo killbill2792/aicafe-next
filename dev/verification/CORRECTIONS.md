@@ -257,3 +257,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** When something gets a way to be said on purpose, remove the place that guesses it. A test of what reaches the owner includes the ordinary records that must not.
 
 **The repair.** The form gives a goal only to what the owner was asked about. `propose_plan` asks whether the work is only the employees' own, and such work is not saved as a plan. Who is named does not tell the two apart: an employee was also named for an offer that the counter staff carried out. What employees note for themselves, and what they schedule once, is shown under Chores. Whether employees mark their own work rightly is the model's answer and has not been observed live.
+
+### 2026-12-29 · An answer's source is what was read, not what was typed
+
+**What went wrong.** Answers about the café's sales ended in two boxes that linked to a service's developer documentation. The employee had read the café's own orders; the links came from a guide on how to read them.
+
+**Why.** Answers are drawn with the whole component library since they became cards. Its source card asks for a title and a link for each source and shows whatever is given. A call to a connected service has no link, and the guide has two, so the only links at hand were shown as the source. The guide was not the fault. Nothing compared the card with what was read, although the app has worked that out for every save since #205.
+
+**The rule.** What the app can observe is not asked from the model. A part of a library that lets a claim look verified is not offered until something checks it.
+
+**The repair.** The source card is no longer offered. The app names under each answer the services that were really read in that turn, by the same test that stands behind a save (`answerSource` in `src/application/learning.ts`), in one small line. Saved cards still open, without the box. Not covered: an answer that only builds on an earlier turn, a saved note or a colleague's message has no line, and an employee can still write a link in its own words.

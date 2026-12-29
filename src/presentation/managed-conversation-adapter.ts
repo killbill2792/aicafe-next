@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  colleagueReads, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  colleagueReads, drawingTools, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -365,7 +365,7 @@ function assistantParts(
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
-    const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
+    const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, source: _source, ...details } = item;
     const shared = type === "mcp_call" && server_label === "aicafe" && name === "computer" && args?.action === "screenshot" && args?.share === true;
     const toolName = shared ? "shared_browser_screenshot" : type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
@@ -514,6 +514,10 @@ export function toAssistantMessages(
   // A card the employee then corrected, or was told a colleague can't see, is no failure to the owner.
   const settled = new Set(cards.filter((card, index) => errors.has(card.key) && (card.refused
     || cards.slice(index + 1).some(later => !errors.has(later.key) && (card.title === undefined ? later.turn === card.turn : later.title === card.title)))).map(card => card.key));
+  // What each turn read, for the line under its answer. What a helper read belongs to the turn that asked it.
+  const sources = new Map<string, Set<string>>();
+  for (const item of rootItems) for (const read of [item, ...(nested.get(item.id) ?? [])])
+    if ("source" in read && typeof read.source === "string") sources.set(item.turn_id, (sources.get(item.turn_id) ?? new Set()).add(read.source));
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (settled.has(item.id)) return [];
@@ -607,11 +611,15 @@ export function toAssistantMessages(
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
       ? message.metadata.custom.feedbackItemId : undefined;
     const saved = feedback.find(rating => rating.messageId === feedbackItemId);
-    const artifacts = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId)
-      ? history.artifacts.filter(file => file.turnId === runId) : [];
+    const lastOfTurn = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId);
+    const artifacts = lastOfTurn ? history.artifacts.filter(file => file.turnId === runId) : [];
+    // Only an answer has a source: words, a card or a question, once it is all there.
+    const answers = lastOfTurn && (status.type === "complete" || status.type === "requires-action") && message.content.some(part => part.type === "text"
+      || part.type === "tool-call" && (part.approval || part.toolName !== "read_me" && drawingTools.has(part.toolName)));
+    const read = answers ? [...sources.get(runId ?? "") ?? []] : [];
     return {...message,status,metadata:{...message.metadata,custom:{
       ...(previousAnswers.has(index) ? {earlierAnswer:true} : {}),
-      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&!unpairedResultTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(read.length?{sources:read}:{}),...(!userTurns.has(runId??"")&&!unpairedResultTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
       ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }

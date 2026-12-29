@@ -31,7 +31,7 @@ import type { AgentToolParam } from "openai/resources/beta/agents";
 import { SquareConsentFailure, exchangeSquareConsent, squareConfig, squareCredentialParams, squareEndpoint, squareLabel, squarePendingConsent, squareSessionTool, startSquareConsent, type SquareConfig } from "../integration/square-mcp";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary, SquareConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
+import { planChoice, plansWrittenAbout, planReply, publicationApprovalId, ownerQuestions, colleaguePrefix, answersColleague, connectionStep, askedPlans, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -3459,9 +3459,7 @@ export class Workforce {
       if (item.type !== "function_call" || item.name !== promptUserTool.name) return [];
       let args: unknown = item.arguments;
       try { if (typeof args === "string") args = JSON.parse(args); } catch { return []; }
-      const asked = ownerQuestions.safeParse(args);
-      return (asked.success ? asked.data.questions : []).flatMap(question => question.options ?? [])
-        .flatMap(option => option.proposal ? [[option.proposal.id, item.turn_id] as const] : []);
+      return askedPlans(args).map(id => [id, item.turn_id] as const);
     });
   }
 

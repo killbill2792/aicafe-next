@@ -1,12 +1,12 @@
 {
-  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines",
+  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it",
   "base": "9e1e21d2d6f615e7fc75d5770bb04d80cf47026d",
   "prior": "01be2595ecc373584c32e60b66c6c27da676f27d",
-  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner.",
-  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out.",
-  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save.",
-  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card.",
-  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores.",
+  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read.",
+  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers.",
+  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed.",
+  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card.",
+  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -27,10 +27,11 @@
       ]
     },
     "connector": {
-      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean. A read from any connected service is named under the answer, and one that failed is not.",
+      "negative": "src/application/learning.test.ts::names where an answer's reads came from, for every connected service, and nothing for a step that brought nothing",
       "positive": "src/integration/business-mcp.test.ts::keeps each of the app's own forms small enough that the model still reads what its fields mean",
       "postgres": [
+        "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
@@ -48,18 +49,19 @@
       "positive": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved"
     },
     "existing-records": {
-      "expected": "Decisions saved before this that were never offered do not become cards. Those changed in the last week are listed as chores.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "expected": "Decisions saved before this that were never offered do not become cards. Those changed in the last week are listed as chores. An answer saved with a source card opens without its box and keeps its version when it is changed.",
+      "negative": "src/application/generative-ui.test.ts::no longer offers the source card, and still opens and changes an answer saved with one",
       "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "conversation": {
-      "expected": "A question in a chat that names a saved idea still shows it, and the idea still gets its goal when that work ends.",
-      "negative": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
-      "positive": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
+      "expected": "A question in a chat that names a saved idea still shows it, and the idea still gets its goal when that work ends. An answer has one line with what its own turn read, never while it is being written.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::names under an answer what its own turn read, and nothing under one that read nothing",
+      "positive": "src/presentation/tool-labels.test.ts::says where an answer comes from in one line, once for each service and never by an internal name",
       "postgres": [
+        "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },

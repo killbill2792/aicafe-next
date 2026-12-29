@@ -38068,7 +38068,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "a7147a9596ebc1ed7bed4019b4f72afba4d6f944a0f15d67ad3ef71ac4bcd34e",
+          "after": "3b7b84626cada6451708b7a96678efb9337cf80da25e4c413ab3a8aa6c8dfff2",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38084,7 +38084,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "da85b499f91c034a2bd20151dfe073e8f9f9b37124a2493e4177acdde0c5250a",
+          "after": "c52209e4454fa6bff4bbcad61be97a6873c9e3b93f8a4b2373ddda35769fbf0f",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38092,7 +38092,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
-          "after": "58430a9ee0d47a6e45eb582fd9532592bf0825cccf82e2aa3e58ade8f04b62fc",
+          "after": "ec995497a527ca205091630f1be0375d84e038c32be34e9b739e93df8c445d89",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -38106,6 +38106,30 @@
           ]
         },
         {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "41813574f1f3913eae0b94aab0cfe7ebcff12e68b8d25f93c8726c1906aa7402",
+          "after": "d17bef94c7a1c4c8ba36d4505bce143b285b79cde8324f088849d6ac4185b67a",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "51aa8d6a06526240c0cf34ddc15ba89c3a710b5be9ffafa3211ba5cd9f35fe37",
+          "after": "2c89dc57e019fd8f1d9ac2e8a433120327d62953d4ade7246ae852e561a22a6b",
+          "locations": [
+            "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "c3d904a93e12cb0b1d98894a33451cdd9fd92eab75d41c45b563a6bb5070aaa4",
+          "after": "da4e88cf368da8eda32aa648fe5f6c2c5ca3315dc17d2714b8043f91d11482d3",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "dbfbf5b0e34465df70fa9c77a1f42604b61ff1dc1d6dd63304ba88d255934406",
           "after": "b27ae00ded07248bd08e0e528c7520ec252bfedaad102ba06cff64aa20ce14af",
@@ -38116,7 +38140,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
-          "after": "8f6f3d66dfc3fe5e9cd350dccd95debbfb015ad073e94696fc8e7e23d9c8e1ef",
+          "after": "ce9d428b24b4541aa8deb8727ad9e783a8d669fbe9a1d0d9528ea9a376d701cc",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -38132,7 +38156,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "c75988d89b6591bf7acfa5a3fb96c995ab109ee6fca5b5cc6f1c38392ea423d2",
-          "after": "7bbc779397f3c917a8e30c4608ebe182a21c99b76b42f8532520a4c1a3e939b6",
+          "after": "d93a2b885d291b96045aa464855cc54ef1d4c8797791ac684301b89ce91c8c18",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -38140,7 +38164,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "973872786b03e4e5598cace861ba383f1427529a89e6eac353a3b1b4d885720c",
-          "after": "3d915169d0e3c97814d3631163f87e734ab8675f005aef23743bf6df2aa8ff3f",
+          "after": "b434028d503f69131fea180e92fd2392ad79993e4e468b55d6852d025a3ea81a",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -38170,11 +38194,35 @@
           ]
         },
         {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "a2cb5ac9d41847dcd0874da70f2d2a7074fd180374970ff1539eb370549ee3d0",
+          "after": "bcf57993108f410699be3139fcb349612ac43aeb3bcdbdcc41f1330cfb21816c",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "7115a81969202f5049f86814db5a92f6c1aed390fcfaacce47eb4dafa0722b70",
+          "after": "1858b667bc1f6f9565ec1d1a55c123f39ba3585edeed6a08fc164ea88b268199",
+          "locations": [
+            "src/presentation/rich.test.tsx"
+          ]
+        },
+        {
           "id": "artifact:src/presentation/team.tsx",
           "before": "3f6121ad360dd217248617edaafbd56e2bce9360005f6a8a547497276adfadb4",
-          "after": "eaafadb6467b2a7c9d83193107d5a400ae582f71a0a25e20356daf18056cf6a9",
+          "after": "71a23b3b6b953fe3706a26e78e5565dd4d92270db2bfe53e8d7fb0a21579f499",
           "locations": [
             "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.test.ts",
+          "before": "71ef5c47ef116f01f4b804e6ace7f66f9580e75988c4c12878f54f7c6b580f4c",
+          "after": "e5a385bf4c2dbfb600b71f00f4e644937568341a158eff74b9a75e0fbd816208",
+          "locations": [
+            "src/presentation/tool-labels.test.ts"
           ]
         },
         {
@@ -38198,6 +38246,91 @@
           "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
           "after": "7e04f3a847e0c3dad4a2de98fc2f7bd8f8faab9142127c4bc3ebb12e44ee3bd1",
           "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "32ec366c51e3aa7aa3daba621c3bb3eb1bcc1c7ade7a2f08e8b1daeb14a84285",
+          "after": "640091bb83a282f5aab5a641600cd3c194652f6a86c4e44cbc60e033a282d2b5",
+          "locations": [
+            "app/api/employee-mcp/route.ts",
+            "src/application/decision-review.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/composio-instagram.ts",
+          "before": "06a45cbfe52df0d9cb44f88c02da4e2c9077096774ea458ceb94bc6fca13fce3",
+          "after": "1322ea2c20f336af9cb7babde9b8cd26da812afd7411296aa9160f2d8852e01b",
+          "locations": [
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "06f74352efb621a062be0b96a1c569907e273c753f66f88a0c5091927c5770b8",
+          "after": "d6b6d8a40e06c13101aadef398d8c87e030b503851ffeb6513ee10bfe94a39be",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/square-mcp.ts",
+          "before": "616da80426f7b7d7a6b66009878bdc6adac5b394083fee7b3bb8f1061a1b6a0a",
+          "after": "c224a81eca8ff9132976ceeabb817ec6dd9194a1f678442bfe15968d4c6a8fa4",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/square-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
+          "before": "14f88ddbf47359f0dad1ec2877c67909cd3a820126a175014756ea2a485eef66",
+          "after": "9da3eb9cbc0a82a5920f4c313ee200ad6475470489296a0155847e3a09ca08a7",
+          "locations": [
+            "src/application/conversations.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "0bd898b8b4c0378629920ef5c3a961fef9091c08d6ea2dae3595a5e193061bb0",
+          "after": "d132af36ff1652aec448fbf83a51bc447fda6f9d8a8ee8d6b2dc513ad5ebc312",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/workspace-data.tsx",
             "src/presentation/workspace.tsx"
           ]
         },
@@ -38229,6 +38362,15 @@
           ]
         },
         {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": "03c9ac73043ec6713fcaf56b740671d937665f4cf8caacbafec41f66d88e69b8",
+          "after": "fcf7ae1f5e06171be8ad8e979a9617d791952fff57b09c032cebfe99cb68c4d2",
+          "locations": [
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "60b2bfb003812788072a3e4904008c56c87d93626eb716930231c5aec98bcf76",
           "after": "1ddcd2790ac84c38fad0f5fc8cae17a81da0b11104d4f7dd4e95a326e4209ded",
@@ -38239,7 +38381,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "9d9326b5ff5bccf47ed1a0687e625bc8d6a721caa516b09fda84be62d28af617",
-          "after": "eb0d066453982a7f3c1b205a7e2dd19fe5409b04892f0f58faf6237b28962aa6",
+          "after": "32aa6361770209f4b3c69a8f7c481407e2e474f2f96fa5e44d4e0d2fbd20473f",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -38261,11 +38403,197 @@
           ]
         },
         {
+          "id": "transport:src/application/generative-ui.test.ts",
+          "before": "169fa986518e5b177f4fa038f12c536fd0d375b490162e2ea851124eeb7f9588",
+          "after": "79033c9815e9f75db4666ba59c7e7fe385cb351a5a3b13a39048624f9f4385e5",
+          "locations": [
+            "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
           "id": "transport:src/business/workforce-store.ts",
           "before": "518d2536fa73bf8e27ff41e10b787e19fd34c25a0965e528318044fb4085faf7",
-          "after": "57ebc64f7fa19d10b945431e9e78e4b3afe02469bcb479cf20861fc7fb1a2ee4",
+          "after": "177e3ff3ac48731d65c48c5f7fa075e666ba5f806271700ce20fdd5ec13bf591",
           "locations": [
             "src/business/workforce-store.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "answer-source-is-what-was-read-20261229",
+      "title": "An answer names the services that were really read for it, in one line",
+      "owner": "application",
+      "necessity": "The library's source card shows a title and a link the model types. A call to a connected service has no link and the café's guide to one has two, so answers from the café's own sales linked to developer documentation in boxes. Nothing in the library or the provider joins an answer to the calls behind it.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI generative UI vocabulary, Citation",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/generative-ui",
+          "result": "No longer offered: its source is the model's own claim, and it is drawn as a box for each. It stays in the owner's renderer for answers saved with it."
+        },
+        {
+          "name": "Assistant UI source message parts and the registry's Sources",
+          "reference": "https://www.assistant-ui.com/docs/ui/sources",
+          "result": "Not used. A source part is a web address or a document. What was read here is a service, with no address to open."
+        },
+        {
+          "name": "OpenAI Agents API session items",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents",
+          "result": "Used. Each finished call says which server and tool it was and whether it failed. The app already reads this for what stands behind a save, and the same test decides here."
+        }
+      ],
+      "ownership": "Application marks a read that worked with the service it came from (answerSource over sourceRead). Presentation words it with the service names it already has and draws one line. The employee writes nothing for it.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "Removed: the source card from what employees are offered, and with it the one part of an answer that claimed a source nothing had checked. Items of a conversation carry one more optional field. No model run, table, route or change to the employees' instructions or guides.",
+      "authorization": "Owner requests in the project chat, Dec 29, 2026: the guide with its links stays; an answer's source should be from the real reads, in a small place and not in boxes; everything in one pull request.",
+      "evidence": [
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "Every read of every connected service names that service. A failed or unfinished read, a guide, a saved note, a command, a card and something sent name none."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "The source card is not in what employees read and is refused. An answer saved with one is restored at its version and can be changed."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The line belongs to the last answer of the turn that read, also when a helper read it, and not to one still being written, stopped or without an answer."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app an answer ends in one line of plain text, and a source card saved earlier has no box."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:DESIGN.md",
+          "before": "5cfab792ccfa8c3838f08a963ec163970ec607b1706e5edde574fd7d7126e11b",
+          "after": "4008b1307b56e81d642aa32b68b68753d6fdf3ee21a00091662a1e58f7c3af7f",
+          "locations": [
+            "DESIGN.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "067514edcaa43de60a87930848205a7403774f3942ad814fe18a5b7b0362fd5d",
+          "after": "b71a255ca453330edd0b56da703c4dd9f0ad9c9109aac32561149b0091eacf5b",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "500e429343253945ab97363b27ec75d12471537817d65a277971649031ed2d9c",
+          "after": "a47d28de57a085f32361ad51c22c973da093056793a9bb61a9465bd143f30d16",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "3ccf2654bc8374457b4c6aa54a417029b56c1b0662d8dbc9b01b706731198cbb",
+          "after": "4b6132afeae03ee03b9e57c535ae57dcee066669dc1f18165ee2b4deb1542eee",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "eeaf3d060bba554cce38eaf4c5aac9c6a75677fbb18645884e8546506b693ee9",
+          "after": "38bd86479242aa5412cedc95d33273af8417ceded6bc737de774257b926b24c5",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "f74b75c9a95162beb2bf3dc4f5f47841d5a26a168e8bcc49ea862263ec7113b0",
+          "after": "68cb6ca2c506f248889724811c487361fb3c65ae7462cda75b264c003c0ef40e",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/square-mcp.ts",
+          "before": "e9c53e96de76785e27f253a8346436d030eb95ee8c6088ce52a6df9e4dd18406",
+          "after": "4697685d503facfcf976918968c97ddccf71e6d8c7343b41bcbb843ab5d363ad",
+          "locations": [
+            "src/integration/square-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "a35dde80737b07b2fb01711a49f94bbcc3a216629bf2f67e1628d60fb598cb18",
+          "after": "4e617728add403f3fa30c2ef254fb696a616949b8b79720eff538302ead80fde",
+          "locations": [
+            "src/presentation/design/generative-ui-tokens.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "18ec25e04cbfcccbe0ab530e73b9dab1c05a49f1c3b4c2dc585ccfa652e97d1b",
+          "after": "d3cd70b4a9b3ecae198eb3133972052058c1d6c4ddfc3abf8d6d6324021570c5",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "83204c9fbf154fe25447e64e584dcd835419c5d6a3237f522f12176b6f9158c7",
+          "after": "d15adac6044bc06936417afb8dad298f343e5ea6478c18be8ccbc957a5386d1e",
+          "locations": [
+            "src/presentation/thread.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "6952a19c3dbae546de4b9e726659d49842cb37c2baf43985602a1d85da6222d8",
+          "after": "3cef6957fb406b70f937e369e59125258a89ed98e9be1f82a8baf5fd046087f6",
+          "locations": [
+            "src/presentation/tool-labels.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "d55b821ba3144ff8a92a227dc2cf27ebc62e2d25b65c6fe22a20904a9dbc891b",
+          "after": "41694e67ced4ecdf6ef482eabadc1bc1ee16b0b6b25ab4afab1b7949ae21b2cc",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "334b1eebe3b48594471853fcec297ac1630616a1cc54651c1c72c3c90fef6883",
+          "after": "4ef7506c4e2ae72b8bca8cb88ad00ff35e102a505fd83c17add7e89a2a7266d1",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/square-mcp.ts",
+          "before": "1a588b041215ff69d22aeacde356282b7be481654010b8e912ae52ebae3a7181",
+          "after": "3f18fbded4567eecf0aa0fabd6dc15651e9e20d310b3f3eb050fc98b4706efe9",
+          "locations": [
+            "src/integration/square-mcp.ts"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:DESIGN.md",
+          "before": "ee70d479f1a5b40bb9c662476b7acecc063b37f1abb203c1374560ed439a4801",
+          "after": "879584a43fee2c5de31b56f9ff07659257d31c82eb75b54381b4a2f16641e6ee",
+          "locations": [
+            "DESIGN.md"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "00cdf7f754be0f172ac632eac04c923feb3ba432d7b6287b11d302be90d9af51",
+          "after": "98799c6c312599a35a2af2c694c6fcfd6026d212242157a009207e91506d2b12",
+          "locations": [
+            "src/presentation/design/generative-ui-tokens.css"
           ]
         }
       ]

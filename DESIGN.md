@@ -48,6 +48,7 @@ Rich content from employees is drawn by Assistant UI's generative UI vocabulary 
 | Messages | `thread.tsx` | Assistant UI `ThreadPrimitive` and `MessagePrimitive`. User messages use the employee colour. Employee text sits in grey bubbles. Reasoning and tool calls render in the registry `Reasoning` and `ToolGroup` cards, and a pending approval is a decision card. |
 | Rich content and decisions | `rich.tsx` | Assistant UI's generative UI vocabulary (`@assistant-ui/generative-ui`), registered as the `present` and `prompt_user` tools, plus `Document`, which opens beside the conversation. What employees see is `src/application/generative-ui.ts`. |
 | Verdict | `verdict.tsx` | The first line of an answer: face, sign, few words, main figure, and the catch. An extension of the vocabulary, with its schema in `generative-ui.ts`. |
+| Source line | `thread.tsx`, `tool-labels.ts` | One small line under an answer with the services its employee really read for it, such as "Source: Toast". Plain text: no box, no link. An answer that read nothing has none. |
 | Decision card | `decision-card.tsx`, `needs-you.tsx` | The one card for questions, plans, routines, emails, posts, computer requests and approvals; the stack on Home and the list in Work. |
 | Shell | `workspace.tsx` | Sidebar, floating title pill, side panel, Settings, Search and toast. |
 | Management lists | `work.tsx`, `team.tsx` | Linear-style grouped rows (`.lrow`) with status icons, grouped native rows (`.g-row`) on profiles. |

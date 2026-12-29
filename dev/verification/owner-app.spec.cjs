@@ -1737,8 +1737,10 @@ test("the café computer is one Computer panel: live screen with Take control, c
 });
 
 test("an answer opens with the employee's words, whose face moves once and only for the newest answer in view", async ({ page }, testInfo) => {
-  const spec = says => ({ root: "card", elements: {
-    card: { type: "Card", props: {}, children: ["verdict", "row", "next"] },
+  // The older answer was saved with the library's source card, which employees are no longer offered.
+  const spec = (says, cited) => ({ root: "card", elements: {
+    card: { type: "Card", props: {}, children: ["verdict", "row", "next", ...(cited ? ["source"] : [])] },
+    ...(cited ? { source: { type: "Citation", props: { title: "Orders guide", url: "https://example.com/orders" } } } : {}),
     verdict: { type: "Verdict", props: { status: "unsure", says, figure: "$2,870", figureNote: "so far", catch: { title: "Water bill is missing", detail: "The profit goes down when it comes." } } },
     row: { type: "Row", props: {}, children: ["sales", "costs", "rent"] },
     sales: { type: "Fact", props: { label: "Sales", value: "$38,400", delta: "+6%", trend: "up", upIsGood: true } },
@@ -1751,8 +1753,10 @@ test("an answer opens with the employee's words, whose face moves once and only 
     if (!history.items) return route.fulfill({ response });
     history.status = "idle";
     for (const [turn, says] of [["earlier", "October was close"], ["newest", "You made a profit"]]) {
-      const input = { title: turn, spec: spec(says) };
+      const input = { title: turn, spec: spec(says, turn === "earlier") };
+      const read = (id, server_label, name, source) => ({ id: turn + id, turn_id: turn, type: "mcp_call", status: "completed", server_label, name, failed: false, source });
       history.items.push({ id: turn + "-ask", turn_id: turn, type: "message", role: "user", status: "completed", content: [{ type: "input_text", text: "Did we make money?" }] },
+        ...(turn === "newest" ? [read("-till", "aicafe", "toast_locations", "toast"), read("-mail", "google_gmail", "search_threads", "google_gmail")] : []),
         { id: turn + "-card", turn_id: turn, type: "mcp_call", status: "completed", server_label: "aicafe", name: "render_spec", arguments: input,
           output: { ok: true, title: turn, version: 1, elementCount: 7, issues: [], feedback: "" } });
     }
@@ -1771,11 +1775,19 @@ test("an answer opens with the employee's words, whose face moves once and only 
   const older = page.locator(".verdict", { hasText: "October was close" });
   // Out of the owner's sight, the newest answer waits. The older one says nothing at all.
   await older.scrollIntoViewIfNeeded();
+  // Its source card is still there, without a box.
+  const cited = page.locator('[data-aui="citation"]:visible');
+  await expect(cited).toContainText("Orders guide");
+  expect(await cited.evaluate(e => getComputedStyle(e).borderTopWidth)).toBe("0px");
   await page.waitForTimeout(600);
   await newest.scrollIntoViewIfNeeded();
   await expect(newest).toContainText("$2,870");
   await expect(newest).toContainText("Water bill is missing");
   await expect(newest.locator(".face")).toHaveAttribute("data-sign", "unsure");
+  // Where it comes from is one small line of plain text, and only under the answer that read something.
+  const line = page.locator(".answer-source");
+  await expect(line).toHaveText(["Sources: Toast, Gmail"]);
+  await expect(line.locator("a, button")).toHaveCount(0);
   // Every number card is there, also one that happens to equal the answer. A change nobody judged has no good or bad colour.
   const change = async label => page.locator('[data-aui="fact"]:visible', { hasText: label }).last().locator('[data-aui="fact-delta"]').evaluate(e => getComputedStyle(e).backgroundColor);
   const [good, bad, unjudged] = [await change("Sales"), await change("Costs"), await change("Rent")];

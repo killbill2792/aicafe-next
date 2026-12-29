@@ -3094,7 +3094,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         {id:principal.userId,kind:"owner"},sourceId,source,c));
       const due = Math.floor(Date.now()/1000)+3600;
       const review = {aim:"Pay",doing:"Ask for a lower case price",who:"outside",problem:"The case price went up",unit:"$ a case",direction:"at_most" as const,target:38,due,method:"Compare the revised quote"};
-      const proposal = {subject:"Supplier terms",topic:"Price",kind:"decision" as const,
+      const proposal = {subject:"Supplier terms",topic:"Price",kind:"decision" as const,ownWork:false,
         effectiveFrom:startDate,source:"Current supplier quote",basis,review};
       await knowledge.remember(proposalId,proposal);
       const beforeSchedules = googleRoutines.size;
@@ -5416,7 +5416,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const [beans, rota] = [await idea2("Swap the beans", { id: price, revision: 1 }), await idea2("Print the rota")];
       const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: { content: [{ type: "text", text: JSON.stringify({ id: plan, revision: 1 }) }] }, status: "completed" });
       // The employee's own records, saved and never asked about.
-      const chores = [await idea2("Asked a colleague for the current roster and will look again before the weekend"), await idea2("Keep the deposit question open until the record arrives")];
+      const chores: string[] = [await idea2("Asked a colleague for the current roster and will look again before the weekend"), await idea2("Keep the deposit question open until the record arrives")];
       const answeredIdeas = [agreed, lids, board, beans], waitingIdeas = [offered, vague, late, rota];
       const question = { questions: [...answeredIdeas, ...waitingIdeas].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No", proposal: { id: plan, revision: 1, accept: false } }] })) };
       const reply = { answers: Object.fromEntries(question.questions.slice(0, answeredIdeas.length).map(({ id: at }) => [at, { optionIds: ["yes"] }])) };
@@ -5497,8 +5497,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(kept[1].evidence).not.toHaveProperty("review");
       }
       expect((await readBrief()).plans.filter((plan: { id: string }) => chores.includes(plan.id))).toEqual([]);
-      // The owner sees them as that employee's chores. An idea a question still puts to them is not one, nor is a plan with a goal.
-      await change2(connection => store.recordAskedOwnerQuestions(principal, [{ employeeId: id, sessionId: "ideas-chat", callId: "ask-vague", key: "vague", title: "Be friendlier?", ownerPresent: true, text: undefined, plan: { id: vague, revision: 1 } }], Date.now(), connection));
+      // The owner sees them as that employee's chores. An idea a question still puts to them, alone or among
+      // others, is not one, nor is a plan with a goal.
+      await change2(connection => store.recordAskedOwnerQuestions(principal, [{ ...askedQuestion(id, "ideas-chat", { call_id: "ask-vague", arguments: question }, "conversation"), originAt: Date.now() }], Date.now(), connection));
       const listedChores = ((await readBrief()).chores as { id: string; employeeId: string }[]).filter(chore => chore.employeeId === id);
       expect(listedChores.map(chore => chore.id).sort()).toEqual([...chores].sort());
       expect(listedChores[0]).toEqual({ id: expect.any(String), employeeId: id, title: expect.any(String), at: expect.any(String) });

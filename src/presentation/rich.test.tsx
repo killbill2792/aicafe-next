@@ -15,8 +15,10 @@ const shown = (card: React.ReactNode) => renderToStaticMarkup(<Conversation>
     <WorkspaceProvider account={{fetch:vi.fn()} as unknown as Account}>{card}</WorkspaceProvider>
   </NavContext.Provider></Conversation>);
 
-it("renders every component employees are given, and nothing else", () => {
-  expect(Object.keys(ownerComponentLibrary).sort()).toEqual(Object.keys(employeeComponentSchemas).sort());
+it("renders every component employees are given, and the source card only for an answer saved with one", () => {
+  expect(Object.keys(ownerComponentLibrary).sort()).toEqual([...Object.keys(employeeComponentSchemas), "Citation"].sort());
+  const html = renderToStaticMarkup(<div data-aui="root">{renderGenerativeUI({ _type: "Citation", title: "Orders guide", url: "https://example.com/orders" }, ownerComponentLibrary, { status: "done" })}</div>);
+  expect(html).toContain("Orders guide");
 });
 
 it("draws a composed tree with Assistant UI's vocabulary", () => {

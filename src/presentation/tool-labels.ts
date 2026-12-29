@@ -34,7 +34,14 @@ const labels: Record<string, string> = {
 
 // A service that did not connect is recorded as "<server>/initialize". Name the service, so the owner knows which one.
 const services: Record<string, string> = { google_gmail: "Gmail", google_drive: "Google Drive", google_calendar: "Google Calendar",
-  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram", square: "Square" };
+  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram", square: "Square",
+  toast: "Toast", computer: "Café computer", web: "Web search" };
+
+/** Where an answer comes from, in one line: the services its employee really read for it, never a link. */
+export function sourceLine(sources: readonly string[]) {
+  const names = [...new Set(sources.map(source => services[source] ?? "Another connected service"))];
+  return names.length ? (names.length > 1 ? "Sources: " : "Source: ") + names.join(", ") : "";
+}
 
 export function toolLabel(name: string | undefined) {
   if (name === connectionStep) return "Connecting to the café's tools";
