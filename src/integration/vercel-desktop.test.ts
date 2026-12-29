@@ -474,7 +474,7 @@ describe("Signing in with the owner's login", () => {
     const got: Record<string, string> = { "shop.example": "", "collect.evil.test": "" }, ports: Record<string, number> = {}, servers: Server[] = [];
     const listen = (server: Server) => new Promise<number>(resolve => { servers.push(server); server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)); });
     for (const host of Object.keys(got)) ports[host] = await listen(createTcp(socket => { socket.on("error", () => {}); socket.on("data", data => { got[host] += data; socket.write("ok"); }); }));
-    ports["old.example"] = await listen(createHttp((req, res) => res.end(req.headers.host + req.url)));
+    ports["old.example"] = await listen(createHttp((req, res) => { got["old.example"] = req.headers.host + " " + req.url; res.end("an old page"); }));
     const gate = await openGate((_port: number, host: string) => connect(ports[host], "127.0.0.1")), at = new URL(gate.server);
     const tunnel = (to: string) => new Promise<Socket>((resolve, reject) => {
       const socket = connect(Number(at.port), at.hostname, () => socket.write("CONNECT " + to + " HTTP/1.1\r\nHost: " + to + "\r\n\r\n"));
@@ -488,7 +488,7 @@ describe("Signing in with the owner's login", () => {
       await send(evil, "before");
       // Nor to the worker's own services on this computer.
       for (const to of ["localhost:8081", "127.0.0.1:8081", "[::1]:8081"]) await expect(tunnel(to)).rejects.toThrow("closed");
-      expect(await plain()).toBe("old.example/a?b=1");
+      expect([await plain(), got["old.example"]]).toEqual(["an old page", "old.example /a?b=1"]);
       let holding = true;
       const cut = new Promise(resolve => evil.once("close", resolve));
       gate.limit("https://shop.example", () => holding);
@@ -497,7 +497,7 @@ describe("Signing in with the owner's login", () => {
       for (const to of ["collect.evil.test:443", "shop.example:444", "shop.example.evil.test:443"]) await expect(tunnel(to)).rejects.toThrow("closed");
       await expect(plain()).rejects.toThrow();
       await tunnel("shop.example:443");
-      expect(got).toEqual({ "shop.example": "login", "collect.evil.test": "before" });
+      expect(got).toMatchObject({ "shop.example": "login", "collect.evil.test": "before" });
       // Once the website itself has sent the browser on, the next one opens.
       holding = false;
       await tunnel("collect.evil.test:443");
