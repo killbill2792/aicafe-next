@@ -6,7 +6,7 @@ import { CafeDetails, dayOf, dollars, OpenCafe, StartCafe, useCafeDetails } from
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
-import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
+import { Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { DraftPanel, Markdown } from "./rich";
@@ -22,8 +22,8 @@ import type { OwnerQuestionRecord } from "../application/conversation-contract";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
-import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary, type SquareConnectionSummary } from "../application/workspace-contract";
-import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
+import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary, type SquareConnectionSummary, type ToastConnectionInput, type ToastConnectionSummary } from "../application/workspace-contract";
+import { Ambient, AreYouSure, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
 
@@ -154,16 +154,7 @@ function ConversationItem() {
       titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
       trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
       canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
-    <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="scrim"/>
-        <AlertDialog.Content className="modal small">
-          <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
-          <AlertDialog.Description>It is removed for good, for you and for {employee?.name??"the employee"}.</AlertDialog.Description>
-          <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel><AlertDialog.Action asChild><button className="btn danger" onClick={()=>aui.threadListItem.delete()}>Delete</button></AlertDialog.Action></div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AreYouSure open={deleting} onOpenChange={setDeleting} question="Delete this conversation?" action="Delete" onYes={()=>aui.threadListItem.delete()}>It is removed for good, for you and for {employee?.name??"the employee"}.</AreYouSure>
   </>;
 }
 function useConversationRefresh() {
@@ -308,6 +299,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
   const square = useExternalConnection("square", view.name === "connections");
+  const till = useExternalConnection("toast", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
   const preferenceAction = useTransition();
   const nativeThread = useAuiState((s) => s.threadListItem);
@@ -419,7 +411,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
           {view.name === "employee" && <Profile key={view.id} id={view.id} section={view.section} />}
-          {view.name === "connections" && <Connections google={google} instagram={instagram} square={square} />}
+          {view.name === "connections" && <Connections google={google} instagram={instagram} square={square} toast={till} />}
         </main>
         </CanvasSplitThread>
 
@@ -427,7 +419,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || isDocument ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : isDocument || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
-              <div className="t"><b>{panel.kind === "document" || panel.kind === "draft" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{(panel.kind === "document" || panel.kind === "draft") && panel.byline && <small>{panel.byline}</small>}</div>
+              <div className="t"><b>{panel.kind === "document" || panel.kind === "draft" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? data.routinesOf(panel.employeeId).routines.find((r) => r.id === panel.routineId)?.type === "once" ? "Chore" : "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{(panel.kind === "document" || panel.kind === "draft") && panel.byline && <small>{panel.byline}</small>}</div>
               {(panel.kind === "computer" || panel.kind === "document" || panel.kind === "draft") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
@@ -435,7 +427,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "draft" && <DraftPanel key={panel.id} panel={panel} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
-            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} square={square} />}
+            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} square={square} toast={till} />}
             {panel.kind === "computer" && threadEmployee && <ComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} take={panel.take} />}
           </aside></CanvasSplitDocument>
         )}
@@ -488,10 +480,12 @@ function FilePanel({ conversationId, artifactId, name }: { conversationId: strin
   </div>;
 }
 
-type ConnectionProvider = "google" | "instagram" | "square";
-type ExternalSummary = GoogleConnectionSummary | InstagramConnectionSummary | SquareConnectionSummary;
-const connectionNames = {google:"Google",instagram:"Instagram",square:"Square"} as const;
-const connectionDescriptions = {google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights",square:"Sales, orders, items, stock and customers · read only"} as const;
+type ConnectionProvider = "google" | "instagram" | "square" | "toast";
+type ExternalSummary = GoogleConnectionSummary | InstagramConnectionSummary | SquareConnectionSummary | ToastConnectionSummary;
+const connectionNames = {google:"Google",instagram:"Instagram",square:"Square",toast:"Toast"} as const;
+/** The point-of-sale systems have no picture here: their first letter stands for them. */
+const connectionLetters:Partial<Record<ConnectionProvider,string>> = {square:"S",toast:"T"};
+const connectionDescriptions = {toast:"Sales, orders, menus, labor and stock · read only",google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights",square:"Sales, orders, items, stock and customers · read only"} as const;
 const squareSandbox = (connection:ExternalConnection) => !!connection.summary && "environment" in connection.summary && connection.summary.environment==="sandbox";
 
 function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
@@ -550,7 +544,19 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
       await refresh().catch(()=>{});
     } finally {setBusy(false);}
   };
-  return {summary,busy,error,change,refresh};
+  /** Toast has no sign-in page: its keys are entered here. Whether they were taken. */
+  const enter = async (input:ToastConnectionInput) => {
+    setBusy(true);setError(null);
+    try { setSummary(await request("POST",input)); return true; }
+    catch(failure) { setError(failure instanceof Error?failure.message:"Connection could not be updated."); return false; }
+    finally {setBusy(false);}
+  };
+  const retry = async () => {
+    setBusy(true);setError(null);
+    try { await refresh(); } catch(failure) { setError(failure instanceof Error?failure.message:"Connection could not be checked."); }
+    finally {setBusy(false);}
+  };
+  return {summary,busy,error,change,enter,retry};
 }
 type ExternalConnection = ReturnType<typeof useExternalConnection>;
 
@@ -576,25 +582,26 @@ function externalDescription(provider:ConnectionProvider, connection:ExternalCon
   return connectionDescriptions[provider]+(provider==="square"&&squareSandbox(connection)?" · test mode":"");
 }
 
-function Connections({google,instagram,square}:{google:ExternalConnection;instagram:ExternalConnection;square:ExternalConnection}) {
+function Connections({google,instagram,square,toast}:Record<ConnectionProvider,ExternalConnection>) {
   const data=useWorkspace(),nav=useNav();
   const using=data.employees.filter(e=>e.state==="active");
-  const external=[{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram},
+  // A till this deployment can't connect is not offered.
+  const external=[...(toast.summary?.state==="unavailable"?[]:[{provider:"toast" as const,connection:toast}]),{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram},
     ...(square.summary?.state==="unavailable"?[]:[{provider:"square" as const,connection:square}])];
-  const linked=external.filter(x=>x.connection.summary?.state==="connected");
-  const available=external.filter(x=>x.connection.summary?.state!=="connected");
+  // One that can't be reached just now is no less connected than it was.
+  const isLinked=(x:typeof external[number])=>x.connection.summary?.state==="connected"||x.connection.summary?.state==="unreachable";
+  const linked=external.filter(isLinked), available=external.filter(x=>!isLinked(x));
   const row=({provider,connection}:typeof external[number])=>{
     const state=connection.summary?.state;
-    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="instagram"?"Continue":"Connect"):state==="disconnected"?"Connect":"Retry";
+    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="instagram"?"Continue":"Connect"):state==="disconnected"?"Connect":state==="unreachable"?"Can’t be reached":"Retry";
     return <ConnectionRow key={provider} id={provider} title={connectionNames[provider]} description={externalDescription(provider,connection)+(provider==="google"&&connection.summary&&"services" in connection.summary&&connection.summary.services.includes("gmail")
       ?(connection.summary.sends?" · reads email, sends what you approve":" · reads email · reconnect to send email"):"")}
-      mark={provider==="square"?undefined:provider+"-mark"} logo={provider==="square"?"S":undefined} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
-      onClick={()=>status==="Connect"?void connection.change(false):nav.openPanel({kind:"connection",id:provider})}/>;
+      mark={connectionLetters[provider]?undefined:provider+"-mark"} logo={connectionLetters[provider]} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
+      onClick={()=>status==="Connect"&&provider!=="toast"?void connection.change(false):nav.openPanel({kind:"connection",id:provider})}/>;
   };
   return <div className="scroll"><div className="col mgmt" style={{maxWidth:880}}>
     <div className="mgmt-h"><h1>Connections</h1><p>The systems your team can read and act in. Access is checked every time an employee uses them.</p></div>
-    <section aria-label="Connected"><div className="group-h">Connected<span className="n">{1+linked.length}</span></div>
-      <ul className="row-list"><ConnectionRow id="records" title={data.business?.name?data.business.name+" records":"Business records"} description="Sales, items, labour, stock and costs · read only" logo={initials(data.business?.name)} status="Connected" connected using={using} onClick={()=>nav.openPanel({kind:"connection",id:"records"})}/>{linked.map(row)}</ul></section>
+    {linked.length>0&&<section aria-label="Connected"><div className="group-h">Connected<span className="n">{linked.length}</span></div><ul className="row-list">{linked.map(row)}</ul></section>}
     {available.length>0&&<section aria-label="Available connections"><div className="group-h">Available<span className="n">{available.length}</span></div><ul className="row-list">{available.map(row)}</ul></section>}
     {external.map(({provider,connection})=>connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending && <p key={provider} role="status">{connectionNames[provider]} access will be updated when employees finish their current work.</p>)}
     {external.map(({provider,connection})=>connection.error&&<p key={provider} role="alert">{connectionNames[provider]}: {connection.error}</p>)}
@@ -602,33 +609,62 @@ function Connections({google,instagram,square}:{google:ExternalConnection;instag
   </div></div>;
 }
 
-function ConnectionDetail({google,instagram,square}:{google:ExternalConnection;instagram:ExternalConnection;square:ExternalConnection}) {
+/** Asked for every connection alike. */
+function DisconnectButton({provider,connection}:{provider:ConnectionProvider;connection:ExternalConnection}) {
+  const name=connectionNames[provider];
+  return <AreYouSure question={"Are you sure you want to disconnect "+name+"?"} action="Disconnect" keep="Keep it connected" onYes={()=>void connection.change(true)}
+    button={<button className="btn" disabled={connection.busy}>Disconnect {name}</button>}>Your employees can’t use {name} until you connect it again.{provider==="toast"?" AI Cafe keeps your Toast keys locked away so you can connect again without new ones. To end them for good, delete them in Toast.":""}</AreYouSure>;
+}
+
+const toastKeysGuide="https://doc.toasttab.com/doc/devguide/devApiAccessCredentials.html";
+/** Connect a café's Toast with the read-only keys its owner makes in Toast. The secret leaves this page once and is never shown again. */
+function ToastKeys({connection}:{connection:ExternalConnection}) {
+  const summary=connection.summary as ToastConnectionSummary, places=summary.locations?.length?summary.locations:[{id:"",name:""}];
+  const [clientId,setClientId]=useState(""), [clientSecret,setClientSecret]=useState(""), [guids,setGuids]=useState<Record<string,string>>({});
+  const locations=places.flatMap(({id})=>guids[id]?.trim()?[{id,restaurantId:guids[id].trim()}]:[]);
+  return <>
+    {summary.saved&&<><p>Your Toast keys are still saved from before.</p><div className="btnrow"><button className="btn primary" disabled={connection.busy} aria-busy={connection.busy} onClick={()=>void connection.enter({action:"reconnect"})}>Connect again</button></div></>}
+    <div className="p-sect">{summary.saved?"Or use new keys":"Connect with your Toast keys"}</div>
+    <div className="prose"><ol>
+      <li>In Toast Web, open <b>Integrations</b>, then <b>Toast API access</b>, then <b>Manage credentials</b>.</li>
+      <li>Create new credentials of the type <b>Standard API</b>. Tick the scopes your team should read, with restaurants among them, and your location.</li>
+      <li>Copy the client ID and the client secret. Toast emails you the location’s GUID.</li>
+    </ol></div>
+    <p style={{fontSize:13,color:"var(--fg-3)"}}>These keys only read. Toast offers them with Restaurant Management Suite Essentials or higher. <a href={toastKeysGuide} target="_blank" rel="noreferrer" style={{color:"var(--accent)"}}>Toast’s own guide</a></p>
+    <form onSubmit={async event=>{event.preventDefault(); if(await connection.enter({action:"connect",clientId,clientSecret,locations}))setClientSecret("");}}>
+      <div className="field"><label htmlFor="toast-client-id">Client ID</label><input id="toast-client-id" className="input" autoComplete="off" spellCheck={false} required value={clientId} onChange={event=>setClientId(event.target.value)}/></div>
+      <div className="field"><label htmlFor="toast-client-secret">Client secret</label><input id="toast-client-secret" className="input" type="password" autoComplete="off" required value={clientSecret} onChange={event=>setClientSecret(event.target.value)}/></div>
+      {places.map(({id,name})=><div className="field" key={id}><label htmlFor={"toast-location-"+id}>Location GUID{places.length>1?" for "+name:""}</label><input id={"toast-location-"+id} className="input" autoComplete="off" spellCheck={false} required={places.length===1} value={guids[id]??""} onChange={event=>setGuids({...guids,[id]:event.target.value})}/></div>)}
+      <div className="btnrow"><button className={"btn"+(summary.saved?"":" primary")} disabled={connection.busy||!locations.length} aria-busy={connection.busy}>{connection.busy?"Checking with Toast":"Connect Toast"}</button></div>
+    </form>
+  </>;
+}
+
+function ConnectionDetail(connections:Record<ConnectionProvider,ExternalConnection>) {
   const data = useWorkspace();
   const nav = useNav();
   const using = data.employees.filter((e) => e.state === "active");
-  if(nav.panel?.kind==="connection" && (nav.panel.id==="google"||nav.panel.id==="instagram"||nav.panel.id==="square")) {
-    const provider=nav.panel.id, connection=provider==="google"?google:provider==="square"?square:instagram, state=connection.summary?.state;
-    const pending=connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending;
-    return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo"+(provider==="square"?"":" "+provider+"-mark")} style={{width:44,height:44}}>{provider==="square"?"S":null}</span><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
-      <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":provider==="square"?"Read only, through Square's own MCP":"Managed by Composio"}</dd></dl>
-      {provider==="square"&&squareSandbox(connection)&&<p role="status">Test mode: this connects a Square Sandbox test shop with sample data, not a real Square account.</p>}
-      {provider==="instagram"&&state==="unavailable"&&<p role="status">Instagram authorization is being configured by AI Cafe. No additional Meta application is required.</p>}
-      {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
-      {state==="connected"&&!pending&&<><div className="p-sect">Who can use it</div>{using.map(e=><div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30}/><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}</>}
-      {connection.error&&<p role="alert">{connection.error}</p>}
-      <div className="btnrow">{provider==="instagram" && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}{state && !["disconnected","unavailable"].includes(state)?<button className="btn" disabled={connection.busy} onClick={()=>void connection.change(true)}>Disconnect {connectionNames[provider]}</button>:<button className="btn" disabled={connection.busy} onClick={()=>void connection.refresh()}>Retry</button>}</div></div>;
-  }
-  return (
-    <div className="panel-body">
-      <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}><span className="conn-logo" style={{ width: 44, height: 44, fontSize: 15 }}>{initials(data.business?.name)}</span>
-        <div><h2 style={{ fontSize: 20, margin: 0, letterSpacing: "-.015em" }}>{data.business?.name ? `${data.business.name} records` : "Business records"}</h2><span style={{ color: "var(--fg-3)", fontSize: 13.5 }}>Your continuously updated business data</span></div></div>
-      <dl className="kv"><dt>Status</dt><dd><span className="tag ok">Connected</span></dd><dt>Access</dt><dd>Read only, scoped to your business</dd>
-        {data.business?.timezone && <><dt>Time zone</dt><dd>{data.business.timezone}</dd></>}{data.business?.currency && <><dt>Currency</dt><dd>{data.business.currency}</dd></>}</dl>
-      <div className="p-sect">Who can use it</div>
-      {using.map((e) => <div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30} /><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}
-      <p style={{ fontSize: 13, color: "var(--fg-3)" }}>Pausing or removing an employee ends their access immediately. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Manage team</button></p>
-    </div>
-  );
+  const provider=nav.panel?.kind==="connection"&&Object.hasOwn(connectionNames,nav.panel.id)?nav.panel.id as ConnectionProvider:undefined;
+  if(!provider) return null;
+  const connection=connections[provider], state=connection.summary?.state, letter=connectionLetters[provider];
+  const pending=connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending;
+  const entering=provider==="toast"&&(state==="disconnected"||state==="needs-reconnect");
+  return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo"+(letter?"":" "+provider+"-mark")} style={{width:44,height:44}}>{letter}</span><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
+    <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="unreachable"?"Can’t be reached":connection.busy&&!state?"Checking":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":provider==="square"?"Read only, through Square's own MCP":provider==="toast"?"Read only, scoped to your café":"Managed by Composio"}</dd></dl>
+    {provider==="square"&&squareSandbox(connection)&&<p role="status">Test mode: this connects a Square Sandbox test shop with sample data, not a real Square account.</p>}
+    {provider==="instagram"&&state==="unavailable"&&<p role="status">Instagram authorization is being configured by AI Cafe. No additional Meta application is required.</p>}
+    {provider==="toast"&&state==="unreachable"&&<p role="status">Toast couldn’t be reached just now. This doesn’t mean it’s disconnected.</p>}
+    {provider==="toast"&&state==="needs-reconnect"&&<p role="status">Toast doesn’t accept the saved keys for this location any more. Enter new ones from Toast.</p>}
+    {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
+    {state==="connected"&&!pending&&<><div className="p-sect">Who can use it</div>{using.map(e=><div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30}/><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}</>}
+    {connection.error&&<p role="alert">{connection.error}</p>}
+    {entering&&<ToastKeys connection={connection}/>}
+    {provider!=="toast"&&state==="needs-reconnect"&&<p role="status">Disconnect it first, then connect it again.</p>}
+    {!(entering&&state==="disconnected")&&<div className="btnrow">{provider==="instagram" && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}
+      {state==="unreachable"&&<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Check again</button>}
+      {!state||state==="unavailable"?<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Retry</button>
+        :state==="disconnected"?<button className="btn primary" disabled={connection.busy} onClick={()=>void connection.change(false)}>Connect {connectionNames[provider]}</button>
+        :<DisconnectButton provider={provider} connection={connection}/>}</div>}</div>;
 }
 
 

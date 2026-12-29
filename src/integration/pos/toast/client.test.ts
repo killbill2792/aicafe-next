@@ -133,6 +133,21 @@ describe("Toast token cache and read-only client",()=>{
       bearer_expires_at:new Date(Date.now()+3600_000).toISOString(),
     };
   }
+  it("tells a fault in AI Cafe's own database from an answer by Toast",async()=>{
+    const {db,counts}=fakeDB();
+    const failing=vi.spyOn(db,"from").mockImplementation((()=>({select:()=>{
+      const read={data:null,error:{message:"exceeded quota"}},query={eq:()=>query,neq:()=>query,maybeSingle:async()=>read,then:(ok:(v:unknown)=>unknown)=>Promise.resolve(read).then(ok)};
+      return query;
+    }})) as never);
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000011");
+    await expect(client.verifiedLocations()).rejects.toMatchObject({category:"saved_connection_unavailable"});
+    await expect(client.request(path,restaurant,schema,{pinCredential:true})).rejects.toMatchObject({category:"saved_connection_unavailable"});
+    expect(counts()).toEqual({logins:0,responses:0});
+    // Toast itself refusing or failing is still named as Toast's.
+    failing.mockRestore();
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response("{}",{status:403})));
+    await expect(client.request(path,restaurant,schema,{pinCredential:true})).rejects.toMatchObject({category:"missing_permissions"});
+  });
   it("stops a live read when the Toast connection rotates before bearer acquisition",async()=>{
     const {db}=fakeDB(read=>read===2?replacementCredentials():undefined);
     const client=createToastClient(db,"00000000-0000-4000-8000-000000000011");

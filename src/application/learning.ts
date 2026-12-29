@@ -3,8 +3,9 @@ import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { appInput, colleaguePrefix, connectionStep, drawingTools, ownTools, planReply, promptUserName, unshownCards } from "./conversation-contract";
 import { cardWords } from "./generative-ui";
-import { mcpCallFailed } from "./mcp-calls";
+import { mcpCallFailed, serviceRead } from "./mcp-calls";
 import { goalPieces } from "../integration/business-mcp";
+import { computerTool } from "../integration/vercel-desktop";
 import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeEvidence, SavedProof, SourceRead } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
@@ -68,6 +69,14 @@ function sourceRead(item: AgentSessionItem): SourceRead | undefined {
   if (item.type !== "mcp_call" || !item.id || !item.name || item.status !== "completed" || item.name === connectionStep
     || ownTools.has(item.name) || drawingTools.has(item.name) || ownMemory.test(item.name) || mcpCallFailed(item)) return;
   return { call: item.id, tool: item.name };
+}
+/** Where an answer's own read came from, for the owner: a connected service, the café computer's browser or the web. A command
+ * on the computer, a step that only wrote something and a guide or note of the app's own are no source. */
+export function answerSource(item: AgentSessionItem) {
+  if (item.type === "web_search_call") return sourceRead(item) && "web";
+  const source = item.type !== "mcp_call" || !item.name ? undefined
+    : item.server_label === "aicafe" && item.name === computerTool ? computerTool : serviceRead(item.name, item.server_label);
+  return source && sourceRead(item) && source;
 }
 /** Who this item brings words from: the owner, in a message or in the answer to a question, or a colleague or staff member. */
 function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {

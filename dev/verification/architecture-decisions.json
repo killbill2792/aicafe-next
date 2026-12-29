@@ -38010,6 +38010,1385 @@
       ]
     },
     {
+      "id": "chores-are-not-cards-20261229",
+      "title": "Only what an employee puts to the owner is a card, and the employees' own work is shown as chores",
+      "owner": "application",
+      "necessity": "The form that runs when work ends gave a goal to every unanswered decision an employee saved, which put it on an approval card. On the live café two of the three cards it made this way were an employee's own follow-up. An employee could also propose its own check as a plan, and nothing in the saved record told the two apart: who is named does not, because the same employee was named for a check of its own and for an offer the counter staff carried out.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API automations (type once)",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Used as they are. A follow-up an employee schedules once is already listed with its routines. It now has its own heading, and nothing is stored twice."
+        },
+        {
+          "name": "OpenAI MCP tool input schema",
+          "reference": "https://platform.openai.com/docs/guides/tools-connectors-mcp",
+          "result": "Used. One required field on the existing propose_plan form says whether this is only the employees' own work. The measured size limit for forms still holds."
+        },
+        {
+          "name": "Native structured output when work ends (the lessons form)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Not used to tell a chore from a plan. A second model run would guess what the employee did or did not ask, and the call that asks is in the saved items."
+        }
+      ],
+      "ownership": "Application decides what reaches the owner: formPlans reads what was asked, publication refuses the employees' own work as a plan. Business reads the saved decisions nobody was asked about (chores). Presentation lists them with the follow-ups scheduled once. OpenAI keeps the schedules.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Removed: the form's use of decisions that were only saved. Changed contract: propose_plan requires ownWork, which is read once and never saved. The brief the owner's pages already read has one more list. No table, migration, route, tool, schedule, model run or change to the employees' instructions.",
+      "authorization": "Owner requests in the project chat, Dec 28 and 29, 2026: an employee's own to-do must not show as a card; beside routines there should be something called chores, so they can see what employees have planned; use the existing parts and create none that conflict.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: an employee's own recheck, open item and question to a colleague are refused as plans, an offer the staff make that names an employee is saved, and one that names a staff member is saved however it was marked. Saved decisions nobody was asked about get no goal, keep their proof and are listed as chores until they are withdrawn or a week old."
+        },
+        {
+          "path": "src/presentation/work.test.tsx",
+          "observation": "Follow-ups scheduled once and noted work are chores, the next one first. A weekly routine is not."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app on desktop and phone sizes, chores are listed in Work and on the employee's page beside Routines, with nothing to approve."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "The existing comparison of questions asks what the owner has to do and leaves the reason out, so one action for two reasons can be one card. Another product stays apart, and checks and printed pieces are compared by unchanged words. Whether the model joins real pairs is not proven here."
+        },
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "The one card lists each colleague who asked too, with their own question and facts, and none of the choices they had offered."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "What went wrong and what is not known: whether employees mark their own work rightly has not been observed live."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
+          "after": "ccb35c3ecba963f70085dee734ab417933f95e6be414eb9692977682682e397d",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
+          "after": "d89e8943c4f029d5a50e521f3f62875e0fd886c896c7424104e250dfabb3c625",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "19ac00a2bc9ddee3ca01a3c5e59a6fc6d659ad6b9e64b7b57f0ebd85efe35f01",
+          "after": "ccf01712cf57b29f40da65a7613276b5ba2537e1b735a7f8fd04a0927bcb123e",
+          "locations": [
+            "dev/verification/app-fixture-script.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "6b7dbe1ca880e033570d0b99fa65ba5b8be01d77ccf9d3711fa85576afef4a92",
+          "after": "843c79ff5bd79d5259bf0808e40d834c63a7ec841d3e574869300bfcc65490a7",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
+          "after": "254beac316f74ebd28299a603686e20063b8b84c4427731b3ac7073e7b2edd28",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
+          "after": "c67e1365d400b50a507e1cf84bb2617254cd5fd77e74cdbf8b3f31c304386eeb",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "25f1201b4a783e6dac42c63cdef1f4f1597502fd1a90760b59c21aead231e671",
+          "after": "ccb35c3ecba963f70085dee734ab417933f95e6be414eb9692977682682e397d",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "820f1d7a72a440b0cb1a12092f47e89de5a8031199c0c3936aa94f241e5907d2",
+          "after": "bae7f9e6dcd058777e71cc8df8c695e9731ae5450b442c6984f35654cccf0e33",
+          "locations": [
+            "src/ai/managed-agents.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "41813574f1f3913eae0b94aab0cfe7ebcff12e68b8d25f93c8726c1906aa7402",
+          "after": "78bdeaf16bf20c78c034f015bae50ba191c2bfa67a827253b54d83653b764bcb",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "51aa8d6a06526240c0cf34ddc15ba89c3a710b5be9ffafa3211ba5cd9f35fe37",
+          "after": "2c89dc57e019fd8f1d9ac2e8a433120327d62953d4ade7246ae852e561a22a6b",
+          "locations": [
+            "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "c3d904a93e12cb0b1d98894a33451cdd9fd92eab75d41c45b563a6bb5070aaa4",
+          "after": "da4e88cf368da8eda32aa648fe5f6c2c5ca3315dc17d2714b8043f91d11482d3",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "9b9078899403b790a54be6c5b801a650b51e891b23c41b5b91868aae0b251a78",
+          "after": "efefabe9aa4d36521863c96826e30cf32eb11dcf3c59dd04acaa98d52b175193",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "d27b58520d81d17adac09aa368533aced9303c1d47addb9b80ee04b991ef0ed3",
+          "after": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "ab362ebfec3a7baeb8a1b0ebf2cdf30be09d9c0c4b8f2e05effb5c80d8f3695c",
+          "after": "8821edff932336bc8465cc1f5df843b427a6040ad38cf57fe736761e2ee3a998",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c75988d89b6591bf7acfa5a3fb96c995ab109ee6fca5b5cc6f1c38392ea423d2",
+          "after": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "973872786b03e4e5598cace861ba383f1427529a89e6eac353a3b1b4d885720c",
+          "after": "d08c62efddf78905cfa755fd02e63694076efe17e5f79f7e5ba499bf80beb391",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "f3d59ef4a53ddf570ec19ce8073408292e6006c2a8c40c759643561e5658e505",
+          "after": "0b18914ef267a619ff5940edde37bfd9a77e4364bb4b95089c54ded19bf8a598",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "16ddb4a49246ee7b287568c4f6a77975b86d9155580917b1a4895461253bd315",
+          "after": "13316c0e20e938b9dcfe3b55e5bfe0e67f428baf0001f0b0724344dadb044cea",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "5074c37176cbc64b0ebf74ef6e1ef3956a3fd413cf4b9ccea2f7fea87a663d1a",
+          "after": "283ae66ef3673398ed0394f99ee214c913ffe25446987faf6a43c0804688eb43",
+          "locations": [
+            "src/integration/pos/toast/client.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
+          "before": "b3a46c282c3476a1a1323faf175a19b2f740202bcf1cec6e57577737ccca7cea",
+          "after": "b9e521a2140fb2f71ccd171e890743f1f7a93ab7a491a339189be8c8d63fe28c",
+          "locations": [
+            "src/integration/pos/toast/live-read.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "76e6d9abb7e0af9fb0d4c326be3194f715f7de10926a284946977f068d0bad88",
+          "after": "f2ee32ffa316eab42bb3cd9cd11e65524aa8ec6d5433220594887494e48f278e",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/icons.tsx",
+          "before": "caa2782687a1dbd32392022c168227ec682e2b7cd9e256ca7851d656968f25a0",
+          "after": "a77386129912d5ee3179c9f28e83b4015d90dd80721fb66b2b720dfeb60f31ba",
+          "locations": [
+            "src/presentation/icons.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "a2cb5ac9d41847dcd0874da70f2d2a7074fd180374970ff1539eb370549ee3d0",
+          "after": "19fe3ab461e187d2bb6436714e2fb264564da831621e9a3f3a47832f078470bb",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/needs-you.tsx",
+          "before": "3e2398af80df61559e3ccf29104c62cda326118a719066233437ab3250d45d53",
+          "after": "ae34be7059bebe786923989bd57c4f9faeea56066491f0f33cb4f467d4cf4304",
+          "locations": [
+            "src/presentation/needs-you.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "7115a81969202f5049f86814db5a92f6c1aed390fcfaacce47eb4dafa0722b70",
+          "after": "ba4b9283adf0828ffa060d2a7b7fb95288b653466ae4f538e44269142e829712",
+          "locations": [
+            "src/presentation/rich.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "b57bb73c1d9f14d6cc5711bae2c6e734d990ebf9ccd2b5b62dafcd3d74754a22",
+          "after": "002539495b530aee04f491a66f35e0f737b79e3f6bde99480b5a37e97f50b079",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "3f6121ad360dd217248617edaafbd56e2bce9360005f6a8a547497276adfadb4",
+          "after": "9146fc05adaf702bee5d790c272690c7973b817b6c29c4ecfcc1e7160a7bfabc",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.test.ts",
+          "before": "71ef5c47ef116f01f4b804e6ace7f66f9580e75988c4c12878f54f7c6b580f4c",
+          "after": "e5a385bf4c2dbfb600b71f00f4e644937568341a158eff74b9a75e0fbd816208",
+          "locations": [
+            "src/presentation/tool-labels.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": "a5e81c8e28df8446f799d2544dea9f79403c8ce75684683f4d72e05126ed55b4",
+          "after": "8f5354c56ec77c45e91880170ec894b5809e1529d1f1d673e90c04e1a47ceb52",
+          "locations": [
+            "src/presentation/work.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "959f82ce9002f40db3720bf4cbb87b1c76182cbfaf380b61993a301fdc7be4f7",
+          "after": "2b1e00eb222485577d6a5adf5bc87091d7d7b56504bb494e8fe5729d23761bde",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "040e019e0481fb63f8e91110c9a5e8fea631b6031448d5f3fc0c5c22a0d1cae8",
+          "after": "9d0c20206aa7fd6bb4aac79df1632255ce6ea6b87d2027621fdaed160666aad8",
+          "locations": [
+            "src/presentation/workspace-data.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "546648cea222dbbf322b362313154068723a3d566bc6fd2c0044e7011131a4db",
+          "after": "8e22675167a2c545f1022250682e96e8a56bd2cb1918bef0c17f67be44c88b8e",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "e068db05e7cc97406740cac6b0186af56425c64e8cc65f2e23bc9ad86cd5542e",
+          "after": "cbc365759f3d36359f50fe30f2f7653da425bed9ba6594a8037a46038d17152b",
+          "locations": [
+            "tests/cognitive-learning/disposable-learning.cjs"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "32ec366c51e3aa7aa3daba621c3bb3eb1bcc1c7ade7a2f08e8b1daeb14a84285",
+          "after": "c981fd2146c1ce62889468a56a0b333eb53fdc3817d282ffd8d1c946f2fd1ff3",
+          "locations": [
+            "app/api/employee-mcp/route.ts",
+            "src/application/decision-review.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/composio-instagram.ts",
+          "before": "06a45cbfe52df0d9cb44f88c02da4e2c9077096774ea458ceb94bc6fca13fce3",
+          "after": "1322ea2c20f336af9cb7babde9b8cd26da812afd7411296aa9160f2d8852e01b",
+          "locations": [
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "06f74352efb621a062be0b96a1c569907e273c753f66f88a0c5091927c5770b8",
+          "after": "d6b6d8a40e06c13101aadef398d8c87e030b503851ffeb6513ee10bfe94a39be",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/square-mcp.ts",
+          "before": "616da80426f7b7d7a6b66009878bdc6adac5b394083fee7b3bb8f1061a1b6a0a",
+          "after": "c224a81eca8ff9132976ceeabb817ec6dd9194a1f678442bfe15968d4c6a8fa4",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/square-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
+          "before": "14f88ddbf47359f0dad1ec2877c67909cd3a820126a175014756ea2a485eef66",
+          "after": "9da3eb9cbc0a82a5920f4c313ee200ad6475470489296a0155847e3a09ca08a7",
+          "locations": [
+            "src/application/conversations.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "0bd898b8b4c0378629920ef5c3a961fef9091c08d6ea2dae3595a5e193061bb0",
+          "after": "b6aeb2aeaaa79147fdb64d249cf4bfc4d56891dd6ac53f4c294595c402680337",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "5eccb7e1578974d3fd6102cb6203ab504fa16044912090c33133835819605e2b",
+          "after": "de4313ccfd739e0463ec3766466c8048e39a4f8967f6888cfda95066c5681f03",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": "03c9ac73043ec6713fcaf56b740671d937665f4cf8caacbafec41f66d88e69b8",
+          "after": "fcf7ae1f5e06171be8ad8e979a9617d791952fff57b09c032cebfe99cb68c4d2",
+          "locations": [
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:@supabase/supabase-js",
+          "before": "12f8a32d5e7bbcf77d0add7bf9303533cb30a24536de699e8e36a0647c0f112b",
+          "after": "73321277df109a330ce39fbb486d4e08e6a43fca76c2d29ebbc3033b6c8021c0",
+          "locations": [
+            "app/owner-app.tsx",
+            "app/session.ts",
+            "src/application/sign-in-words.test.ts",
+            "src/application/staff-http.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:openai",
+          "before": "16da89cd54675346d80b7812021e7a39d7aee8d33200435c033946fc4ab85035",
+          "after": "b387dc88a2adea476f409344c21cb038a0504894c6db018f200c106feb7926aa",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/http.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "658520700be3ff1ad152e0f38d36be5716007123d0a238981169d2f09a2b395c",
+          "after": "db2234644c4a564f1708fa5c6e86d58553b9dbea080493ac56a00dcb65dcd417",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-access.test.ts",
+            "src/application/cafe-opening.test.ts",
+            "src/application/charge.test.ts",
+            "src/application/conversation-contract.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/plan-words.test.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/sign-in-words.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/toast-http.test.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "9e847b89157b2bbecdfaf3a9881b465cd828bc3d8884a0c74068c9332700890e",
+          "after": "4bb1b4e2d9ea949b8ccca2a41401fe68a6b83eca8fd3f9ee370e1c9b33de768f",
+          "locations": [
+            "src/application/cafe-access.ts",
+            "src/application/cafe-opening.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/meeting.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/square-http.ts",
+            "src/application/staff-http.ts",
+            "src/application/toast-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:@supabase/supabase-js",
+          "before": "7f40fe6bf8daf9f20b76f510d31dbfd678630dcbf722561024103d09e1dc6161",
+          "after": "46f0e220096f11115917a96fb88a111f143b32ee216363ccccdb770d385e35b9",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts",
+            "src/integration/pos/toast/account.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:server-only",
+          "before": "7dbb0b7cea7195c9211c9453fb20566ceaa322f2bbf6b083545d214382105d0d",
+          "after": "d3a4727a9b840b3688a8c380e8f29420b86e9700095db1855cd89bf44f6af203",
+          "locations": [
+            "src/integration/pos/security/tokenCrypto.ts",
+            "src/integration/pos/toast/account.server.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "0a82fdacface056871a70f30be5e6142abefaa99e9deaf06090255ecfa21a160",
+          "after": "fdcb80257373ff5807e9b44c2e4a83d4ca695f1ba51957c09ec012246169093a",
+          "locations": [
+            "src/integration/composio-instagram.test.ts",
+            "src/integration/desktop-viewer.test.ts",
+            "src/integration/google-workspace.test.ts",
+            "src/integration/pos/externalData/retainPayload.test.ts",
+            "src/integration/pos/security/tokenCrypto.test.ts",
+            "src/integration/pos/toast/account.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/live-read.test.ts",
+            "src/integration/square-mcp.test.ts",
+            "src/integration/square-sandbox-bridge.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "36641ca1e8f784be2dab8e1481caa8a57ad0bbddfcd3f3746d61681139d0bad8",
+          "after": "9f15143880c6de0a68f7a1bf1a994769782398de400aedca86862d7f8030653f",
+          "locations": [
+            "src/presentation/assistant-ui/elements/collapsible-root.tsx",
+            "src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+            "src/presentation/assistant-ui/ui/avatar.tsx",
+            "src/presentation/assistant-ui/ui/badge.tsx",
+            "src/presentation/assistant-ui/ui/button.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/assistant-ui/ui/popover.tsx",
+            "src/presentation/assistant-ui/ui/tooltip.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/meeting.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "b222287fdefe242e6866f4ee09f1a0618b827a6e2324c59e0c98033431debc33",
+          "after": "e6219e8e87313a8fc2697c696bc07a68b34f7f59c7d9a15aec01d203e4589921",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+            "src/presentation/assistant-ui/elements/agent-status.tsx",
+            "src/presentation/assistant-ui/elements/approval-card.tsx",
+            "src/presentation/assistant-ui/elements/artifact-card.tsx",
+            "src/presentation/assistant-ui/elements/attachment.aui.tsx",
+            "src/presentation/assistant-ui/elements/canvas-split.tsx",
+            "src/presentation/assistant-ui/elements/collapsible-root.tsx",
+            "src/presentation/assistant-ui/elements/command-palette.tsx",
+            "src/presentation/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+            "src/presentation/assistant-ui/elements/computer-use.tsx",
+            "src/presentation/assistant-ui/elements/connection-state.tsx",
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.aui.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.tsx",
+            "src/presentation/assistant-ui/elements/file-tree.tsx",
+            "src/presentation/assistant-ui/elements/file.tsx",
+            "src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+            "src/presentation/assistant-ui/elements/generative-ui.tsx",
+            "src/presentation/assistant-ui/elements/geo-map.tsx",
+            "src/presentation/assistant-ui/elements/image.tsx",
+            "src/presentation/assistant-ui/elements/markdown-text.tsx",
+            "src/presentation/assistant-ui/elements/media-player.tsx",
+            "src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.tsx",
+            "src/presentation/assistant-ui/elements/receipt-focus.ts",
+            "src/presentation/assistant-ui/elements/surfaces.tsx",
+            "src/presentation/assistant-ui/elements/task-card.aui.tsx",
+            "src/presentation/assistant-ui/elements/task-card.tsx",
+            "src/presentation/assistant-ui/elements/terminal-block.tsx",
+            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+            "src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+            "src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+            "src/presentation/assistant-ui/hooks/use-copy-to-clipboard.ts",
+            "src/presentation/assistant-ui/ui/avatar.tsx",
+            "src/presentation/assistant-ui/ui/badge.tsx",
+            "src/presentation/assistant-ui/ui/button.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/assistant-ui/ui/input.tsx",
+            "src/presentation/assistant-ui/ui/popover.tsx",
+            "src/presentation/assistant-ui/ui/textarea.tsx",
+            "src/presentation/assistant-ui/ui/tooltip.tsx",
+            "src/presentation/assistant-ui/utils/task.ts",
+            "src/presentation/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+            "src/presentation/avatar.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/card-pictures.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/documents.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/meeting.tsx",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/responsibilities.test.ts",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:react-dom/server",
+          "before": "b847035cbe8b2e5be1b64d24adb128e7f46c39395932f0e93db6bfe25d6b10da",
+          "after": "b8e3b02790516a81d2e2cd78ae975c661a1d3f6297c81e89648b5bda0383d78d",
+          "locations": [
+            "src/presentation/assistant-ui/registry-control.test.tsx",
+            "src/presentation/responsibilities.test.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce-reliability.test.ts",
+          "before": "322252f0f76492e6f90bf9e43489cae42a72376ee6dd6c9fad091ce69c827390",
+          "after": "476e3fde07ce5dda6bf5872bd7a88f37088824604dbc1a7aab112b79e9fb2c63",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "15ac6b372f98b4fc157bcd1a6ebbc52408e1807e20e424345eb0bf045ceaa3fd",
+          "after": "b15bcd4042804c83001489f2d509ea3b0c52bcd028a8fa10a15b5964beb89e8b",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "60b2bfb003812788072a3e4904008c56c87d93626eb716930231c5aec98bcf76",
+          "after": "84272b3be9c3129635e2a2af1c712fe64d23fa3a8ca29a6cd415394fd77393b1",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "9d9326b5ff5bccf47ed1a0687e625bc8d6a721caa516b09fda84be62d28af617",
+          "after": "8469205b8abb0a3b730f21a4bb3781b8637512f7761184d260f349940ff91cae",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "844b58553ddad1756a2aa016c25868096c5312608374f7a7dfeaff83e91143c4",
+          "after": "914761281ab8835c3fcaf2528e0e4ba217b91a80f5a664742f947bf8996b3c86",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
+          "before": "b746ec7973d95c80d8c6832e5863329bce359b2338104448b893ec55e61219d4",
+          "after": "bc7e2a891b221669763531c244b0e53489655a5d7e7b31e911fe0ee7062788d7",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts",
+            "src/integration/pos/toast/client.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/generative-ui.test.ts",
+          "before": "169fa986518e5b177f4fa038f12c536fd0d375b490162e2ea851124eeb7f9588",
+          "after": "79033c9815e9f75db4666ba59c7e7fe385cb351a5a3b13a39048624f9f4385e5",
+          "locations": [
+            "src/application/generative-ui.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "22ffbefad594a1cd2afc01769823d5b90c7a6ad027c3ccf4f25afe5ddc032dfc",
+          "after": "6f56d38547f9560a92a3ee835e52d1cd8b2477582e1cd1d8ef010ac4aef18a86",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "518d2536fa73bf8e27ff41e10b787e19fd34c25a0965e528318044fb4085faf7",
+          "after": "fb7cc9c177886e8583e2f9cb4cf4c3dc8d5565464155ff3dcc22b58c885837af",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.test.ts",
+          "before": "fbb2d4c9a844bc9283b17bfa334da03ce196d77b9543c86c640bd6be4b4f2a5e",
+          "after": "24849adca77952eeb219f8a93c7ef83f40354447a0b60e4304e797737c4b3ae8",
+          "locations": [
+            "src/integration/pos/toast/client.test.ts"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "61cf50359d44555025b59755b46442be4e115a4d818179db87f37833f639aedb",
+          "after": "fb303ead8a59f63df6a3b5d808c8b25536e24d4bfd047d7c560ee582f14faec6",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "answer-source-is-what-was-read-20261229",
+      "title": "An answer names the services that were really read for it, in one line",
+      "owner": "application",
+      "necessity": "The library's source card shows a title and a link the model types. A call to a connected service has no link and the café's guide to one has two, so answers from the café's own sales linked to developer documentation in boxes. Nothing in the library or the provider joins an answer to the calls behind it.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI generative UI vocabulary, Citation",
+          "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
+          "result": "No longer offered: its source is the model's own claim, and it is drawn as a box for each. It stays in the owner's renderer for answers saved with it."
+        },
+        {
+          "name": "Assistant UI source message parts and the registry's Sources",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Not used. A source part is a web address or a document. What was read here is a service, with no address to open."
+        },
+        {
+          "name": "OpenAI Agents API session items",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents",
+          "result": "Used. Each finished call says which server and tool it was and whether it failed. The app already reads this for what stands behind a save, and the same test decides here."
+        }
+      ],
+      "ownership": "Application marks a read that worked with the service it came from (answerSource over sourceRead). Presentation words it with the service names it already has and draws one line. The employee writes nothing for it.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "Removed: the source card from what employees are offered, and with it the one part of an answer that claimed a source nothing had checked. Items of a conversation carry one more optional field. No model run, table, route or change to the employees' instructions or guides.",
+      "authorization": "Owner requests in the project chat, Dec 29, 2026: the guide with its links stays; an answer's source should be from the real reads, in a small place and not in boxes; everything in one pull request.",
+      "evidence": [
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "Every read of every connected service names that service. A failed or unfinished read, a guide, a saved note, a command, a card and something sent name none."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "The source card is not in what employees read and is refused. An answer saved with one is restored at its version and can be changed."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The line belongs to the last answer of the turn that read, also when a helper read it, and not to one still being written, stopped or without an answer."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The same reading of saved items shows the owner their own words on a plan, over the plan as a quote, and not the message the app wrote around them for the employee. Assistant UI's own quote is used."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app an answer ends in one line of plain text, and a source card saved earlier has no box."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:DESIGN.md",
+          "before": "5cfab792ccfa8c3838f08a963ec163970ec607b1706e5edde574fd7d7126e11b",
+          "after": "4008b1307b56e81d642aa32b68b68753d6fdf3ee21a00091662a1e58f7c3af7f",
+          "locations": [
+            "DESIGN.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "067514edcaa43de60a87930848205a7403774f3942ad814fe18a5b7b0362fd5d",
+          "after": "7e23398c61985fa857121ecb449f4abf7cc8b24bf148bfeeaac1aebb74450623",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "500e429343253945ab97363b27ec75d12471537817d65a277971649031ed2d9c",
+          "after": "a47d28de57a085f32361ad51c22c973da093056793a9bb61a9465bd143f30d16",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "3ccf2654bc8374457b4c6aa54a417029b56c1b0662d8dbc9b01b706731198cbb",
+          "after": "4b6132afeae03ee03b9e57c535ae57dcee066669dc1f18165ee2b4deb1542eee",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "eeaf3d060bba554cce38eaf4c5aac9c6a75677fbb18645884e8546506b693ee9",
+          "after": "38bd86479242aa5412cedc95d33273af8417ceded6bc737de774257b926b24c5",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "f74b75c9a95162beb2bf3dc4f5f47841d5a26a168e8bcc49ea862263ec7113b0",
+          "after": "68cb6ca2c506f248889724811c487361fb3c65ae7462cda75b264c003c0ef40e",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/square-mcp.ts",
+          "before": "e9c53e96de76785e27f253a8346436d030eb95ee8c6088ce52a6df9e4dd18406",
+          "after": "4697685d503facfcf976918968c97ddccf71e6d8c7343b41bcbb843ab5d363ad",
+          "locations": [
+            "src/integration/square-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "a35dde80737b07b2fb01711a49f94bbcc3a216629bf2f67e1628d60fb598cb18",
+          "after": "4e617728add403f3fa30c2ef254fb696a616949b8b79720eff538302ead80fde",
+          "locations": [
+            "src/presentation/design/generative-ui-tokens.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "18ec25e04cbfcccbe0ab530e73b9dab1c05a49f1c3b4c2dc585ccfa652e97d1b",
+          "after": "4f26afab63c757874215a956191d43eab5811dfddb5434cc3d269d0fde76ff3e",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "83204c9fbf154fe25447e64e584dcd835419c5d6a3237f522f12176b6f9158c7",
+          "after": "d15adac6044bc06936417afb8dad298f343e5ea6478c18be8ccbc957a5386d1e",
+          "locations": [
+            "src/presentation/thread.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "6952a19c3dbae546de4b9e726659d49842cb37c2baf43985602a1d85da6222d8",
+          "after": "3cef6957fb406b70f937e369e59125258a89ed98e9be1f82a8baf5fd046087f6",
+          "locations": [
+            "src/presentation/tool-labels.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "d55b821ba3144ff8a92a227dc2cf27ebc62e2d25b65c6fe22a20904a9dbc891b",
+          "after": "395f58fcb4bd098971abc2a46d0de0a5b7834990af67620c26efdbd0bb752f74",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "334b1eebe3b48594471853fcec297ac1630616a1cc54651c1c72c3c90fef6883",
+          "after": "4ef7506c4e2ae72b8bca8cb88ad00ff35e102a505fd83c17add7e89a2a7266d1",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/square-mcp.ts",
+          "before": "1a588b041215ff69d22aeacde356282b7be481654010b8e912ae52ebae3a7181",
+          "after": "3f18fbded4567eecf0aa0fabd6dc15651e9e20d310b3f3eb050fc98b4706efe9",
+          "locations": [
+            "src/integration/square-mcp.ts"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:DESIGN.md",
+          "before": "ee70d479f1a5b40bb9c662476b7acecc063b37f1abb203c1374560ed439a4801",
+          "after": "879584a43fee2c5de31b56f9ff07659257d31c82eb75b54381b4a2f16641e6ee",
+          "locations": [
+            "DESIGN.md"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "00cdf7f754be0f172ac632eac04c923feb3ba432d7b6287b11d302be90d9af51",
+          "after": "98799c6c312599a35a2af2c694c6fcfd6026d212242157a009207e91506d2b12",
+          "locations": [
+            "src/presentation/design/generative-ui-tokens.css"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unreached-is-not-disconnected-20261229",
+      "title": "A connection check that failed says so, and only a known missing connection points to the owner",
+      "owner": "application",
+      "necessity": "The employees' profile gave the same shape to a café that never connected a till and to one whose saved connection could not be read for some hours, with an offer to connect it and the reason dropped. On December 27 one employee saved that as the owner's choice. A failed read of the app's own database was reported as an answer from Toast.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API MCP connection records",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Not enough: a server that did not connect is recorded for the session, but Toast is read by the app's own server, and an unconnected service has no server at all."
+        },
+        {
+          "name": "Toast API errors",
+          "reference": "https://doc.toasttab.com/doc/devguide/authentication.html",
+          "result": "Used as they are for what Toast answers. They cannot describe a request that never left because the app could not read its own saved connection."
+        }
+      ],
+      "ownership": "Integration says whether Toast or the app's own database failed. Application says connected, known not to be connected or not checked for each service.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "replacementImpact": "Changed: the connections part of employee_profile. `managedBy` stands with each service that is known not to be connected instead of once for all, and a failed check has its own state and sentence. No rule or instruction for employees, tool, route or table.",
+      "authorization": "Owner's yes in the project chat, Dec 29, 2026, to say that a service could not be reached just now, for every service, and to ask for a connection only when it is known to be missing.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "The December 27 outage names no owner, no Settings and nothing to connect. A new café still sees what it can connect and who does it."
+        },
+        {
+          "path": "src/integration/pos/toast/client.test.ts",
+          "observation": "A failed read of the saved connection is the app's own fault and sends nothing to Toast. Toast refusing is still Toast's."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "9bf9789968cd74283eba1f2659643712491b6b0798ade9cac693e18cda712aa6",
+          "after": "518bd247a97fa71e0b01c6adbf06518f9ce732dc5bb2aa6121f7cae5941efd9e",
+          "locations": [
+            "src/integration/pos/toast/client.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "c1c634a49ae7a079de656cb985591a117d15aac3dc515da5683ee3bd1615a446",
+          "after": "a7b3cbb41c8bfca0fabb0116a8e398e7e04fcd97e71949c8b3fd629aa662d9a8",
+          "locations": [
+            "src/integration/pos/toast/live-read.server.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.ts",
+          "before": "ca1517ff1ef3cb64a9dcde1ab645ce412af4b5fd5754a0ca6fe96bb0d49635a8",
+          "after": "99163b85b7aa4bb4283d5b3023937827af3faeb2cb22bd66f8be74a937c71baa",
+          "locations": [
+            "src/integration/pos/toast/client.ts"
+          ]
+        },
+        {
+          "id": "wire-format:src/integration/pos/toast/client.ts",
+          "before": "e680bbd4f21740269355cb72f5dde077cd4e92e564ed8b9cbad1b8b03564227e",
+          "after": "8f8665f42678e4a01ae4ce4d0f9c97dfe7d15700710eb8d3af6a850fe0f5c65e",
+          "locations": [
+            "src/integration/pos/toast/client.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "repeat-refused-own-jobs-20261229",
+      "title": "An employee's own one-time job that the AI service refused runs again, when it is clear that it never ran",
+      "owner": "application",
+      "necessity": "OpenAI marks a scheduled job as delivered before its work starts and runs a one-time automation once. The app repeated only the checks of accepted plans after a refusal, so an employee's own retry was lost on December 28.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API automations: manual run, update or a second run of the same automation",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Rejected for the reasons measured on December 24: a manual run goes to the first session, and one that has run can be neither moved nor rescheduled (409)."
+        },
+        {
+          "name": "OpenAI Agents API session turns and items",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents",
+          "result": "Used. Turn times, status, error code and items show whether the run did anything. A delivery names no turn, so any other possible explanation means the job is not repeated."
+        }
+      ],
+      "ownership": "AI finds the runs a delivery can have started and whether each was refused (refusedRuns). Application decides which jobs may be repeated and schedules them through the path that already repeats a plan's check (repeatRefusedChecks, createRoutine). Presentation says that one didn't run.",
+      "capabilities": [
+        "managed-scheduling-and-recovery"
+      ],
+      "replacementImpact": "Extended, not duplicated: the same trigger, lock, authority, receipt and lookup as for a plan's check. A replaced job keeps its marks, so its employee can still stop it. After finished work the app makes about five more provider reads, only for an employee with a job beside the daily one. No scheduler, table, tool or instruction to employees.",
+      "authorization": "Owner requests in the project chat, Dec 29, 2026: a run that was not successful because the usage limit was reached should run again, and their yes to add it.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "The December 28 shape (delivered, refused without items, next day's work finished in a new session) is repeated once in the current work, also after days without finished work. Eleven cases in which it is unclear, stopped, set again or too late are not. When the answer that it was set again was lost, the second one is found also after it ran in an earlier day's session."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app the job's page says that it didn't run and when it is run again."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "b90d62f9ba481d6f60bbc1cdd9594a67137cf940b49b11865a930dc74d38dc35",
+          "after": "1852f512c01854e88972e029af76f55df69b067ab128521c32b2a7ee3c0a40a1",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "dbfbf5b0e34465df70fa9c77a1f42604b61ff1dc1d6dd63304ba88d255934406",
+          "after": "5aaa8afb9b6ace80af96a82fc820fce725b10c2cb11a667b3aafbcf7a31eb719",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "84befe1c8c0291635f5925a07914648bc3bb00c6435353fcdbb9c5eb280f8437",
+          "after": "463f7b451c31c0b640cb16878fe5f53895e29f11ef6837039893284943175242",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "close-internal-database-doors-20261229",
+      "title": "What only the database itself or the server uses is closed to everyone outside",
+      "owner": "business",
+      "necessity": "Supabase's security check of December 29 lists one view of the older app that reads clock times and wages with its creator's rights, nine trigger functions anyone could call, and three functions without a fixed search path. Supabase gives these rights to everything new in the public schema.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL grants, security_invoker views and a function's own search_path",
+          "reference": "https://www.postgresql.org/docs/current/sql-createview.html",
+          "result": "Used, with nothing added. The right to run a trigger function is checked when the trigger is created and not when it fires."
+        },
+        {
+          "name": "Supabase database advisors",
+          "reference": "https://supabase.com/docs/guides/database/database-advisors",
+          "result": "Used to find these and to check again after the migration. Its remaining entry, is_member, is kept on purpose: 77 access rules call it as the person asking."
+        },
+        {
+          "name": "Dropping what no trigger uses",
+          "reference": "https://www.postgresql.org/docs/current/sql-dropfunction.html",
+          "result": "Not done. Four of the nine have no trigger left. Closing them is enough and can be undone with one grant."
+        }
+      ],
+      "ownership": "One migration changes rights only. No data, table, rule about who may read what, or application code changes.",
+      "capabilities": [
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "A signed-in person can no longer read toast_staged_labor_evidence, which no application code in either repository reads. The server keeps its own access.",
+      "authorization": "Owner request in the project chat, Dec 29, 2026, for the database cleanup. Applying it to the live database waits for the merge and the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL, in the shape of the live objects: after the migration, applied twice, visitors and signed-in people can neither call the trigger function nor read the view, the server can read it, membership is as before, and a signed-in person's insert still fires the trigger."
+        },
+        {
+          "path": "supabase/migrations/20270102000000_close_internal_database_doors.sql",
+          "observation": "Names each object and passes over one that is not there."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20270102000000_close_internal_database_doors.sql",
+          "before": null,
+          "after": "e9305f477488759440f434d687bfdf3f3d830748c7fc8ece0a2b339bcbe354cf",
+          "locations": [
+            "supabase/migrations/20270102000000_close_internal_database_doors.sql"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20270102000000_close_internal_database_doors.sql",
+          "before": null,
+          "after": "e9305f477488759440f434d687bfdf3f3d830748c7fc8ece0a2b339bcbe354cf",
+          "locations": [
+            "supabase/migrations/20270102000000_close_internal_database_doors.sql"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast-connection-is-the-owners-20261229",
+      "title": "Toast is shown with its real state, and its owner connects and disconnects it",
+      "owner": "application",
+      "necessity": "The till stood on the Connections page under the café's name with a fixed 'Connected' that nothing checked, and the app had no way to connect or disconnect it: the saved keys came from the older app.",
+      "nativeAlternatives": [
+        {
+          "name": "Toast Standard API access",
+          "reference": "https://doc.toasttab.com/doc/devguide/devApiAccessCredentials.html",
+          "result": "Used. Toast's documented way for a café's own use: the owner makes read-only keys in Toast Web. Toast documents no sign-in page or consent that an app could send the owner to, so the keys are entered once."
+        },
+        {
+          "name": "Toast partner API: list of connected restaurants",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiPartnersGettingAccessibleRestaurants.html",
+          "result": "Not available: only partner accounts can use it. So the owner enters the location GUID from Toast's e-mail."
+        },
+        {
+          "name": "OpenAI vault and native MCP, as for Square and Google",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Not used. Employees read Toast through the app's own server, which already keeps the keys encrypted, so there is no session to attach or detach."
+        }
+      ],
+      "ownership": "Integration asks Toast and changes the rows every read already uses (toastAccount over createToastClient). The database's existing toast_save_configuration stays the one writer of keys and locations. Application allows it to the café's owner, one change at a time. Presentation shows Toast like Square. One question (AreYouSure, over the Radix AlertDialog already in use) stands before every connection, staff member, learned note, conversation and code that is taken away.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Removed: the row and page of the café's records. New: one owner route in the shape of Square's. No table, migration, environment variable or dependency. A disconnect keeps the encrypted keys so that the owner has a way back, and the page says so before.",
+      "authorization": "Owner request in the project chat, Dec 29, 2026: Toast shown as Toast, as Square is, with connect and disconnect, and asking whether they are sure before anything is disconnected.",
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/account.test.ts",
+          "observation": "Connected, refused and not reached are told apart. A disconnect ends reads, wrong keys or another café's location change nothing, new keys are saved encrypted after Toast accepts them, and a café that never connected is not called connected. Nothing is written when the person's access ended while Toast was being asked; the same is shown on real PostgreSQL in business-records.test.ts, where ending access waits for a write that has begun."
+        },
+        {
+          "path": "src/application/toast-http.test.ts",
+          "observation": "Only the signed-in owner reads or changes it, and no answer repeats the secret."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app on desktop and phone sizes: real state, the question before Google, Instagram and Toast are disconnected and before a staff member or a note is removed, connecting again, and Toast's own refusal."
+        },
+        {
+          "path": "src/application/sign-in-words.test.ts",
+          "observation": "The same rule on the sign-in page: a service that did not answer is not a refusal. Through Supabase's own client, only its codes for a refusal blame what was typed."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/workspace/toast/route.ts",
+          "before": null,
+          "after": "6828c2f7c44bb61bbf5202b682f00c11be6430f3479f2b1c195c808bfabaabf8",
+          "locations": [
+            "app/api/workspace/toast/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "2d2098085cf745b39cd5f05ea3ab23cccc6ccfa71d78447a2b2fa5671ed28bc6",
+          "after": "37a4f717488e014484a0eaf6e9bb53cb9dc9481d305af863f546338157f4dd25",
+          "locations": [
+            "app/owner-app.tsx"
+          ]
+        },
+        {
+          "id": "artifact:docs/toast-connection.md",
+          "before": null,
+          "after": "467a3fa11cad4aeb14e13362fa689a2a2dcfb56f58152caacb41d9dc0b6c395d",
+          "locations": [
+            "docs/toast-connection.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/sign-in-words.test.ts",
+          "before": null,
+          "after": "c65bbbe52731498664da43f7404754245b1976d0281ea412f75a948ee12fb0f6",
+          "locations": [
+            "src/application/sign-in-words.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/sign-in-words.ts",
+          "before": null,
+          "after": "990693f7e120ddaa2fdb5138ecc79fc86d4c665b680950a03cc9bef8cf90b3ae",
+          "locations": [
+            "src/application/sign-in-words.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/toast-http.test.ts",
+          "before": null,
+          "after": "9877592e46e91699aeb704c8c4498c884a80d26ba13614db4e3bf3f9c314068c",
+          "locations": [
+            "src/application/toast-http.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/toast-http.ts",
+          "before": null,
+          "after": "e4da029b921700ff5b3ae9efac97ec60a774140d980c4edc3c2d08c358295dc1",
+          "locations": [
+            "src/application/toast-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/account.server.ts",
+          "before": null,
+          "after": "23b931ed6cccff7ec26b0267b7f5a7842b531a4f01c385c0651ce2cf9689140d",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/account.test.ts",
+          "before": null,
+          "after": "c531622dcc46e947f703b7afd027b547333e1304e8f18695a1353f1c40d09ddc",
+          "locations": [
+            "src/integration/pos/toast/account.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/admin.tsx",
+          "before": "ce9a777f4285d22fc988c601ed3b919f40dc8edf8c433ff4a23f86a926d5aec8",
+          "after": "383782ceefdab95b6b4c986ab4cda2296a1b614d4704e3c2c10aa65f9a85db9b",
+          "locations": [
+            "src/presentation/admin.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.test.ts",
+          "before": "292a006fd91b6bdd89e173657379a6e951ec5049d70cb250703e2491d411783f",
+          "after": "5471b3eab433ff454572c3f86133116bc202c0abe6e9d0e287a68c9b16eb5d42",
+          "locations": [
+            "src/presentation/responsibilities.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": "782516764a19ba8e308fc269291e20317ba581ea0356d4b533f9d1730b85389b",
+          "after": "78846f8a506ab54a708f387c8127c403b2e1b5fe82542b670c5a20dee4c84b6e",
+          "locations": [
+            "src/presentation/responsibilities.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "70500662b09b0409e1381a28ae0c22750b127f65df852812c38a55bf9f53aa31",
+          "after": "9f8b48d8c57919970f9f5b892676244a27a4f8cc913f87008148206286db2f89",
+          "locations": [
+            "src/presentation/staff.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "00b7074c4da586e589a9c3ed789cc501f12db10b5fb46a9999490b4ec76da7a2",
+          "after": "6c53c2bc813d91e6d376816688fcdb8340c27d4ccb284861563c33beee780846",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
+          "after": "d1e057fea08e0088e4a8d8c8700a97c371fe07ab1b701287281388190c0f1f4d",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/toast/route.ts",
+          "before": null,
+          "after": "2c05ca4916824f1dcfa9744f4a712bf33c8cf5ce27f5b1dce6040dbc6b672000",
+          "locations": [
+            "app/api/workspace/toast/route.ts"
+          ]
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/toast/route.ts",
+          "before": null,
+          "after": "331799febd3d6adf31e230a1e9f9fa237f0e247432af0f71e7769b87b7e2b4fb",
+          "locations": [
+            "app/api/workspace/toast/route.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/account.server.ts",
+          "before": null,
+          "after": "6b8ea863960058fe8ccb19d038551ed46b278306f61f1805ea8d496f431ebe3c",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1",
+          "after": "5ed0c913d49f93d5b061dad1bd79698a52b7b571c6db1842e163c0c0cb1ff9ae",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/application/sign-in-words.test.ts",
+          "before": null,
+          "after": "1f0b0bb81bcf010a6e70e82de0e60f2023823bb9491ecba7b41b87239126eadc",
+          "locations": [
+            "src/application/sign-in-words.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/toast-http.test.ts",
+          "before": null,
+          "after": "74df20643084121b0a0b2da42a9591d5258040d78838bb01d943735fd0943ec0",
+          "locations": [
+            "src/application/toast-http.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/account.server.ts",
+          "before": null,
+          "after": "3c8a1d3d6a81aab3784c87412934f7c603e1037172d27a92c47c1876f8a54063",
+          "locations": [
+            "src/integration/pos/toast/account.server.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/pos/toast/account.test.ts",
+          "before": null,
+          "after": "7cfc0e830c4125d784ab7c452ca26776de763c5c0f651c65754b737285f7523b",
+          "locations": [
+            "src/integration/pos/toast/account.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/workspace.tsx",
+          "before": "8f81a1abc0164385b9500aec2899e43fc5c0020aced55480613424078ee2b02e",
+          "after": "7b49a6665728265c2d9ec6de0c91ef14b58b5a8512aec9aba4d781ee052b37ec",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:docs/toast-connection.md",
+          "before": null,
+          "after": "94e34ba6784eda9e6b777473eade0c5e3500a1e64cca68524f5c82280dc1e713",
+          "locations": [
+            "docs/toast-connection.md"
+          ]
+        }
+      ]
+    },
+    {
       "id": "learning-loop-plan-20261228",
       "title": "The learning loop plan, from a result to a lesson to every café",
       "owner": "development",

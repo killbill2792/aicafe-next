@@ -37,8 +37,11 @@ export const verdictComponent = {
 };
 export type VerdictProps = z.infer<typeof verdictComponent.properties>;
 
+/** The library's source card is not offered: it showed whatever link an employee typed, also one from its own guides, in a box
+ * of its own. The app names what was really read under the answer instead (`answerSource`). A saved card still draws it. */
+const { Citation: _savedOnly, ...offeredComponents } = defaultGenerativeUILibrary;
 export const employeeComponentSchemas = {
-  ...defaultGenerativeUILibrary,
+  ...offeredComponents,
   Document: { ...documentComponent, render: () => null },
   Verdict: { ...verdictComponent, render: () => null },
 } satisfies GenerativeUILibrary;

@@ -11,9 +11,11 @@ import { colleagueReads } from "../application/conversation-contract";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
+import type { ToastAccount } from "./pos/toast/account.server";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
 export { toastReadToolName };
+export type { ToastAccount };
 /** What an employee can read from Toast, by tool name. */
 export const toastReads = ["toast_locations", ...TOAST_LIVE_READ_OPERATIONS.map(operation => toastReadToolName(operation.endpoint))];
 
@@ -47,6 +49,12 @@ export type ToastLiveTools = {
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
   const { configuredToastLiveRead } = await import("./pos/toast/live-read.server");
   return configuredToastLiveRead(businessId);
+}
+
+/** The café's Toast connection for its owner: what it is now, and to connect or disconnect it. */
+export async function connectToastAccount(businessId: string): Promise<ToastAccount> {
+  const { configuredToastAccount } = await import("./pos/toast/live-read.server");
+  return configuredToastAccount(businessId);
 }
 
 /** Toast connections are saved for 30 minutes in the shared Runtime Cache. Returns the cafés
@@ -140,13 +148,14 @@ const contribution = cafeKnowledgeInput.extend({
   outcome: z.strictObject({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
-const plan = cafeKnowledgeInput.omit({ lesson: true, effectiveFrom: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
+const plan = cafeKnowledgeInput.omit({ lesson: true, effectiveFrom: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape,
+  ownWork: z.boolean().describe("True when only AI employees act and nothing changes for guests, staff, prices, money or anyone outside, such as a check, a count or a follow-up. The owner is not asked about that") });
 /** What an employee saves: an entry with its own text and time, or a plan's pieces: the app writes its text and notes when it was saved. */
-export type Contribution = z.infer<typeof contribution> & { review?: undefined } | Omit<z.infer<typeof contribution>, "lesson" | "effectiveFrom"> & { review: z.infer<typeof planReview> };
+export type Contribution = z.infer<typeof contribution> & { review?: undefined; ownWork?: undefined } | Omit<z.infer<typeof contribution>, "lesson" | "effectiveFrom"> & { review: z.infer<typeof planReview>; ownWork: boolean };
 const planned = (input: z.infer<typeof plan>): Contribution => {
   const review = planReview.parse(Object.fromEntries(Object.entries(input).filter(([key]) => key in planReview.shape)));
-  const { subject, topic, source, conceptIds, links, effectiveUntil, basis } = input;
-  return { subject, topic, source, conceptIds, links, effectiveUntil, basis, kind: "decision", review };
+  const { subject, topic, source, conceptIds, links, effectiveUntil, basis, ownWork } = input;
+  return { subject, topic, source, conceptIds, links, effectiveUntil, basis, kind: "decision", review, ownWork };
 };
 const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
 export const cafeKnowledgeQuery = z.strictObject({

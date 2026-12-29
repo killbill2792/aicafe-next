@@ -97,3 +97,8 @@
 /* Repeated texts in one list row are separate things, so each takes its own line. */
 .aui-thread-root [data-aui="listview-item"] > [data-aui="text"] { display: block; }
 .aui-thread-root [data-aui="listview-item"] > [data-aui="text"] + [data-aui="text"] { margin-top: .375rem; }
+
+/* Where an answer comes from is one small line under it (`sourceLine`). The library's source card is no longer offered to
+ * employees; an answer saved with one shows it as plain small text instead of a box. */
+.answer-source { margin: .5rem 0 0; font-size: .78125rem; line-height: 1.45; color: var(--fg-3); }
+:is([data-aui="root"], [data-gf-spec]) [data-aui="citation"] { padding: 0; border: 0; border-radius: 0; font-size: .8125rem; }

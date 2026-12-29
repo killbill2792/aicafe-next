@@ -46,7 +46,8 @@ const proactive = {
 const schedules = {
   Leo: [{ type: "periodic", name: "Morning trading check", expression: "40 6 * * *", timezone: "America/Los_Angeles", instructions: "Compare yesterday with recent weeks and flag material changes." }],
   Maya: [{ type: "periodic", name: "Stock count review", expression: "0 15 * * 1,4", timezone: "America/Los_Angeles", instructions: "Review counts against par levels and open orders." }],
-  Luna: [{ type: "periodic", name: "Weekly owner briefing", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Brief the owner on last week and decisions ahead." }],
+  Luna: [{ type: "periodic", name: "Weekly owner briefing", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Brief the owner on last week and decisions ahead." },
+    { type: "once", name: "Recheck Saturday evening cover", run_at: Math.floor(Date.now() / 1000) + 2 * 86400, instructions: "Read the current roster and see whether the evening is covered." }],
   Olivia: [{ type: "periodic", name: "Rota against forecast", expression: "0 10 * * 5", timezone: "America/Los_Angeles", instructions: "Check next week's rota against expected demand." }],
   Alex: [{ type: "periodic", name: "Watch for overdue regulars", expression: "0 9 * * *", timezone: "America/Los_Angeles", instructions: "Find regulars who are overdue and suggest a welcome." }],
 };

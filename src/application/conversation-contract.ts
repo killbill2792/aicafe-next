@@ -62,6 +62,8 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   arguments?: Record<string, unknown>;
   output?: unknown;
   failed?: boolean;
+  /** On a read that worked: the connected service it came from, `computer` or `web`. The answer names it (`tool-labels.ts`). */
+  source?: string;
   /** On a question from the live stream: what was asked, sealed by the server, returned with an answer given before OpenAI saves it. */
   asked?: string;
   /** The turn the owner's answer started, when it came after the call's own turn ended. */
@@ -110,13 +112,20 @@ export function oneQuestion(args: unknown) {
     ...(options.length ? ["Choices: " + options.map(({ label, description }) => label + (description ? " (" + description + ")" : "")).join("; ")] : [])].join("\n") || undefined;
 }
 
+/** Every saved plan a card asks about, however many questions it has. */
+export function askedPlans(args: unknown) {
+  const read = ownerQuestions.safeParse(args);
+  return [...new Set((read.success ? read.data.questions : []).flatMap(question => question.options ?? []).flatMap(option => option.proposal ? [option.proposal.id] : []))];
+}
+
 /** The record of a question an employee asked, read from its own call. The catalog and the provider's webhook both save it,
  * and whichever comes first is kept, so both build it here. */
 export function askedQuestion(employeeId: string, sessionId: string, call: { call_id: string; arguments: unknown }, kind: string) {
   let args = call.arguments;
   if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
+  const plan = onlyPlan(args)?.yes.proposal, plans = plan ? [] : askedPlans(args);
   return { employeeId, sessionId, callId: call.call_id, key: questionKey(employeeId, args), title: questionTitle(args),
-    ownerPresent: kind === "conversation", text: oneQuestion(args), plan: onlyPlan(args)?.yes.proposal };
+    ownerPresent: kind === "conversation", text: oneQuestion(args), plan, ...(plans.length ? { plans } : {}) };
 }
 
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
@@ -583,6 +592,14 @@ export const standingInputs: readonly string[] = [standingHandover, standingStar
 export const planPrefix = "The owner approved this plan: ";
 /** Gives the owner's words about a plan to the employee whose plan it is, before it is decided or once it was checked. */
 export const planReply = "The owner wrote about this plan. Their words are not a yes or a no to it: ";
+/** What the owner sees of an input the app sent for them about a plan: their own words, over the plan they are about. The
+ * rest of it is for the employee. */
+export function planMessage(text: string) {
+  const prefix = [planReply, planPrefix].find(start => text.startsWith(start)), end = text.lastIndexOf("\n");
+  if (!prefix || end < prefix.length) return;
+  const sent = fields(text.slice(end + 1)), words = prefix === planReply ? sent.ownerWords : sent.decision && (sent.ownerNote ?? "Approved");
+  return typeof words === "string" && words ? { text: words, quote: text.slice(prefix.length, end) } : undefined;
+}
 /** Whether the app itself wrote an input in standing work. */
 export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix) || text.startsWith(planReply);
 
