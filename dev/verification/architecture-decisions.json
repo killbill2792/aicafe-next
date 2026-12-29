@@ -40518,6 +40518,14 @@
           ]
         },
         {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "843c79ff5bd79d5259bf0808e40d834c63a7ec841d3e574869300bfcc65490a7",
+          "after": "fdcd12ae1dae2e2e57ac6e71ce47ec67812bc353f081c2bf0010bbcc51fecf8c",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "ed9251614f3ab4a8def9fba779923906f79369f77fddfc0bcb3f0219668a20e9",
           "after": "cdf0d67ea0c5b4939c5381ce246803d89e8f3880ae511e8e181c887f5af48b29",
@@ -40526,11 +40534,27 @@
           ]
         },
         {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
+          "after": "7750cec4c29ffe422143aefafc080157c280ecc6751954163e1c90f896b427e9",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
           "id": "artifact:dev/verification/responsibility-library.cjs",
           "before": "66ea525892b33077b2007dc3157729531d51223b33eb2f1e22a077bccf2cb5be",
           "after": "d18b6de98ece5ae78b632b03eb437bfba043883d8b338680c5c3cad90e8a0a87",
           "locations": [
             "dev/verification/responsibility-library.cjs"
+          ]
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "e1d48190454ee8124e08dc3f30051823dbee51efb53305a02dc4f94cb343a5b3",
+          "after": "2e9b28e7e0af3b8d57fa8dea3fdabe96bba209de78c021e204e7949ee9c4d637",
+          "locations": [
+            "lib/luna/workforce/native-skills.test.ts"
           ]
         },
         {
@@ -40576,7 +40600,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "f31286b60e432e3bc5dfbdfaafe1d6f930a6470116981ad8ba1c8bda8cf8ffd1",
-          "after": "9daeaabb75bd6ed9dc1693fc65183a095a77528d150cf939d8b8bd7821f73f93",
+          "after": "a85a4adfb4254ce8ce7b26728f7372981a3070267f2ddf3a59bf3050137a1f23",
           "locations": [
             "src/application/conversations.test.ts"
           ]
@@ -40611,6 +40635,14 @@
           "after": "e3f0bb91464bb55033f6fa507b248594cf06540882a48f54df7f187a5cc6f19e",
           "locations": [
             "src/application/plan-words.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/staff-http.test.ts",
+          "before": "0ffc1ae4a24c60ccde8c8fc8f77c421230f0a3b78b9e03462b400076eb942aff",
+          "after": "d318056487c5fab6e7c56438e4f306f10f939c407ac2a1fc35e24d8c768c2e74",
+          "locations": [
+            "src/application/staff-http.test.ts"
           ]
         },
         {
@@ -40656,7 +40688,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "96bdd13398779d59af32488ab76503f845139cbb083703ed8a863b2411a7b8cb",
-          "after": "ce25d48a10de730b292c4d88b6ff06af5699e356e56dffb9f0aaac4c42fd3ccd",
+          "after": "a3802ec0d8fe411c36358350042cac20e60535e4a1e39d95276e9b0e5ad87a8c",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -40704,7 +40736,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a52b7da68cd05945d6dd4af5e40366e30819b888de48229f3549949e4b84eeba",
-          "after": "344904bd3eaba042791f9150f5c3cee3b6ae674a62e3ef0335ebb6ff52c016da",
+          "after": "014ac8157da72f8e9d96996c452581a65dd3216c70a9a760d23f0f73ceca37b7",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ]
@@ -40816,7 +40848,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "9d0c20206aa7fd6bb4aac79df1632255ce6ea6b87d2027621fdaed160666aad8",
-          "after": "05bb7ae277c667917a98e5878ed24eaab7ce12723e929b1cacbe5e35bdd85db0",
+          "after": "fd9d954509b51246046b1569a81c037e5bdbf2c89bc57783101bdf4bc4ceadce",
           "locations": [
             "src/presentation/workspace-data.test.ts"
           ]
