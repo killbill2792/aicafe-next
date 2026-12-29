@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { Mark, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
+import type { Answer } from "./managed-conversation-adapter";
 
 export type View =
   | { name: "home"; employee?: string }
@@ -29,6 +30,8 @@ export type Nav = {
   view: View;
   go: (view: View) => void;
   prepareConversation?: (id: string) => void;
+  /** The first answer of a chat started here, for when that chat opens. */
+  carryConversation?: (id: string, answer: Answer) => void;
   panel: Panel | null;
   openPanel: (panel: Panel | null) => void;
   /** A short notice; with an action it stays longer and offers one button, such as opening a waiting question. */

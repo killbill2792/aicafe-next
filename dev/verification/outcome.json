@@ -1,91 +1,83 @@
 {
-  "goal": "What stands behind a save is added when the work ends, by the loop from PR 168 that already reads finished work, so every save carries its own work's reads and words",
-  "base": "781ad21089ec41fec753d0cec2579a0969012c32",
-  "prior": "781ad21089ec41fec753d0cec2579a0969012c32",
-  "reason": "PR 203 looked for the reads while the employee was still working, and OpenAI lists a turn's calls only when the turn ends.",
-  "failure": "On December 28 three figures read from Toast were kept as not confirmed, and two more were confirmed on the reads of the scheduled job before them.",
-  "preserve": "Plans and what they rest on, a plan's card and its answer, owner corrections, exact retries, role limits, dates an entry starts and ends, and the forms and instructions of the employees.",
-  "retirement": "PR 203's lookup during the work and its warning, so one path adds proof to a session's saves.",
-  "measure": "In production, the share of new entries whose proof holds the reads of their own turn, and a second employee answering from a proven entry without reading its source again.",
+  "goal": "One message is one connection: the answer comes back on the request that sent the message, so there is no second line to open, wait for or lose, and nothing the app is told meanwhile can cut it off",
+  "base": "9e1e21d2d6f615e7fc75d5770bb04d80cf47026d",
+  "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
+  "reason": "OpenAI takes an input and gives its events in two calls, and the app passed both on to the page. Closing idle lines in December was right, but it left the page to open a listener of its own beside every message, and the repairs after it made that listener wait, wake and start again.",
+  "failure": "The owner's six messages between December 16 and 28 needed three to five listening lines each. For four of them nobody listened for 3 to 5 seconds, and what OpenAI sent then never reached the screen until the chat was read again.",
+  "preserve": "No line stays open on a quiet chat. Access is checked every 30 seconds on a line and right before anything is sent. A message, an answer and an approval keep their receipts and are never sent twice, a closed phone never stops an employee, long work still renews its line, and Home and other devices still hear that something changed.",
+  "retirement": "The page's own step of opening a line and waiting for it before it may send is gone, with its state, its Waiting for confirmation text and the meeting's early line. The plain receipt stays for pages opened before an update and for senders that show no chat.",
+  "measure": "In production, lines opened per message (one, and at most one short read after it), seconds from sending to the first piece on the screen, and messages for which nobody listened when OpenAI started, which should be none.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A figure read from any service and saved in the same work is confirmed once the work ends, on that work's reads and nothing else.",
-      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
-      ]
+      "expected": "The server listens before it sends, and every piece of the answer arrives on the message's own response. The line stays through the seconds in which OpenAI still reads idle, and closes when the answer is saved.",
+      "negative": "src/application/conversations.test.ts::listens before it sends and brings the whole answer back on the message's own request",
+      "positive": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot"
     },
-    "routines": {
-      "expected": "One scheduled job right after another: each save rests on its own job's reads, and on none when that job read nothing.",
-      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
-      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+    "conversation": {
+      "expected": "A message, a retry, an answer, an approval and a new chat all come back on the request that sent them. A page that does not ask for that gets the receipt it got before.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::gives whoever sends the plain reply and the chat the answer, both from one request",
+      "positive": "src/application/conversations.test.ts::keeps the plain receipt for a page that did not ask for the answer, and stops listening when a message is refused",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
-      ]
-    },
-    "knowledge": {
-      "expected": "A colleague sees that proof is still to come, what it is, or that there is none. Whatever rests on an entry does not count as changed when only its proof was added.",
-      "negative": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
-      "positive": "src/application/learning.test.ts::what stands behind a save names the version each save made, and nothing for one that failed, did not finish or made none",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "existing-records": {
-      "expected": "Entries saved before this read as they did, and an entry sent again, or changed by the version the employee knows, is still found.",
-      "negative": "src/application/learning.test.ts::what stands behind a save names the version each save made, and nothing for one that failed, did not finish or made none",
-      "positive": "src/application/learning.test.ts::what stands behind a save keeps the reads and owner's words a lesson names, and shows a colleague what they are without their IDs",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps native receipts and employee profiles isolated during history, revocation and cancellation"
       ]
     },
     "recovery": {
-      "expected": "The end of the work can be delivered any number of times and adds one version. Work whose items cannot be read is delivered again.",
-      "negative": "src/application/learning.test.ts::what stands behind a save names the version each save made, and nothing for one that failed, did not finish or made none",
-      "positive": "src/application/learning.test.ts::the record of work that ended records an answered question as the owner's words, stops before unfinished work, and keeps every owner word in a long job",
+      "expected": "A message leaves also when nobody can listen, and the page picks the answer up. A retry of a message that was already answered ends at once, and a lost reply never sends anything again by itself.",
+      "negative": "src/application/conversations.test.ts::sends even when OpenAI cannot be listened to, and says the line was interrupted",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
+      ]
+    },
+    "existing-records": {
+      "expected": "A message sent again under its key shows what was saved for it. Chats saved before open as they did, and an identical earlier message is not taken for this one.",
+      "negative": "src/application/conversations.test.ts::rests at once when a message sent again was already answered",
+      "positive": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
       ]
     },
     "owner": {
-      "expected": "The owner's answer on a question card and their words about a plan count as the owner's. A plan's card and its yes still name the plan they were shown.",
-      "negative": "src/application/learning.test.ts::the record of work that ended records an answered question as the owner's words, stops before unfinished work, and keeps every owner word in a long job",
-      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "connector": {
-      "expected": "A read of any connected service counts alike, a failed one does not, and an employee has no field to write proof in.",
-      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
-      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
-    },
-    "verification": {
-      "expected": "The correction names the stand-in that did not behave as OpenAI does, and the stand-ins now list calls and return answers as it does.",
-      "negative": "src/application/learning.test.ts::what stands behind a save takes what the same turn read and was told before the save, whichever service or person it came from",
-      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest"
-    },
-    "conversation": {
-      "unaffected": "Messages, cards and streaming do not change. A save in a chat no longer reads the session while the employee works."
-    },
-    "coworker": {
-      "unaffected": "Colleague messages are sent, held and answered as before. The entry saved from one still names a colleague's words."
-    },
-    "deadlines": {
-      "unaffected": "No schedule, reminder or due date changes. A plan keeps its period, and its check keeps its own form and rule."
+      "expected": "An answer to a question or an approval keeps being sent until the app has it, and a refusal is said as it was.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::gives whoever sends the plain reply and the chat the answer, both from one request",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::sends an owner's answer again while the app or its services fail, and hands back only a refusal"
     },
     "meetings": {
-      "unaffected": "A save in a meeting keeps the owner's words of that meeting at once, as before: they are known then and no session is read for them."
+      "expected": "A question in a meeting gets its answer on its own request, for a new employee and for a follow-up. Nothing is sent before the owner has finished speaking.",
+      "negative": "src/presentation/meeting-call.test.ts::retains an isolated roster name through the next pause and sends exactly one complete question",
+      "positive": "src/presentation/meeting-call.test.ts::prepares a new employee before finalization without sending interim words"
+    },
+    "unmapped": {
+      "expected": "A line on a quiet chat still ends at once, and any line ends within two minutes.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::holds a new chat's first answer for that chat alone, opens nothing beside it, and lets go of one nobody opens",
+      "positive": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline"
+    },
+    "verification": {
+      "expected": "The browser tests meet what a real message meets: the app's own changed signal, and a provider that starts three seconds later and sends each piece once. The correction names why the earlier repairs were never tested against it.",
+      "negative": "src/application/conversations.test.ts::listens before it sends and brings the whole answer back on the message's own request",
+      "positive": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline"
+    },
+    "routines": {
+      "unaffected": "Scheduled work has no page that sends it. Opening such a chat uses the same listening line as before."
+    },
+    "knowledge": {
+      "unaffected": "What employees save, read and prove does not change. Only the way an answer travels to the page does."
+    },
+    "connector": {
+      "unaffected": "Which services an employee can use is decided as before. Three independent reads of the owner's connections before a message now run together."
+    },
+    "coworker": {
+      "unaffected": "Messages between employees are sent, held and answered by the server alone and never used a page's line."
+    },
+    "deadlines": {
+      "unaffected": "No due date, reminder or schedule changes."
     },
     "staff": {
-      "unaffected": "The staff screen, its messages and who a plan is sent to are unchanged."
+      "unaffected": "The staff screen does not open an employee's chat, and its messages are sent as before."
     },
     "zero-staff": {
-      "unaffected": "A café without staff follows the same path. Nothing here looks up or needs a staff member."
+      "unaffected": "A café without staff uses the same chat. Nothing here needs a staff member to exist."
     }
   }
 }

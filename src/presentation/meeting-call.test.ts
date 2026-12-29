@@ -156,7 +156,7 @@ it("retains an isolated roster name through the next pause and sends exactly one
     await state.respond("RÍO,");
     expect(start).not.toHaveBeenCalled();
     await state.respond("How many deliveries?");
-    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "RÍO, How many deliveries?" }]);
+    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "RÍO, How many deliveries?" }], undefined, expect.any(Function));
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -171,11 +171,11 @@ it("expires a hold and never relays it to the next employee, even before expiry"
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringMatching(/repeat/i) }));
     await state.respond("Río");
     await state.respond("Sage, how much?");
-    expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, how much?" }]);
+    expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, how much?" }], undefined, expect.any(Function));
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
 
-it("starts a new employee's read before finalization without sending interim words", async () => {
+it("prepares a new employee before finalization without sending interim words", async () => {
   const { state, start, select } = fixture();
   try {
     select.mockResolvedValueOnce({ participants: team, floor: "hold" });
@@ -230,7 +230,7 @@ it("drops an obsolete Mini draft and hands off only the confirmed owner request"
     state.interrupt();
     await state.respond("Sage, schedule my review");
     await pending;
-    expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, schedule my review" }]);
+    expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, schedule my review" }], undefined, expect.any(Function));
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -375,7 +375,7 @@ it("joins a resumed question after an automatic final without submitting the ope
     const second = state.respond("How many more to reach sixty?", true);
     await vi.advanceTimersByTimeAsync(1000);
     await Promise.all([first, second]);
-    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "Río, we had forty at noon. How many more to reach sixty?" }]);
+    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "Río, we had forty at noon. How many more to reach sixty?" }], undefined, expect.any(Function));
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
 
@@ -404,7 +404,7 @@ it.each([false, true])("keeps heard quantities as quotes in one managed request 
     await state.respond(current);
     const text = skipContext ? current : "> Owner — " + earlier + "\n> Río — Twenty more cups.\n\n" + current;
     expect(state.post.mock.calls[1][0].text).toBe(text);
-    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text }]);
+    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text }], undefined, expect.any(Function));
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -519,7 +519,7 @@ it.each(["resumed", "misfire", "mute"])("waits for Silero to resolve speech alre
     await first;
     if (outcome === "resumed") {
       await state.respond("How many more to reach sixty?");
-      expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "Río, we counted forty at noon. How many more to reach sixty?" }]);
+      expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "Río, we counted forty at noon. How many more to reach sixty?" }], undefined, expect.any(Function));
     } else if (outcome === "misfire") expect(start).toHaveBeenCalledOnce();
     else expect(start).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }

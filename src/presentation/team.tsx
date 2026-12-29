@@ -303,7 +303,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
   const askAbout = async (title: string) => {
     setAskingAbout(true);
     try {
-      const thread = await data.startConversation(id, [{ type: "input_text", text: `Tell me about the "${title}" responsibility: what you would do, what you need from me, and what it has found so far.` }]);
+      const thread = await data.startConversation(id, [{ type: "input_text", text: `Tell me about the "${title}" responsibility: what you would do, what you need from me, and what it has found so far.` }], undefined, nav.carryConversation);
       nav.go({ name: "thread", id: thread });
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "That message wasn't sent. Try again.");

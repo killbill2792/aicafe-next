@@ -1,7 +1,7 @@
 import { openOwnerRequests, ownerMessage, type ConversationHistory, type ConversationInput } from "../application/conversation-contract";
 import type { ConversationSummary, EmployeeSummary, MeetingEvent } from "../application/workspace-contract";
 import {
-  applyConversationEvent, conversationEndpoint, matchingNativeInput, quotedInput, readConversationEvents, readServerEvents, submitConversationInput,
+  applyConversationEvent, conversationEndpoint, matchingNativeInput, onOneConnection, quotedInput, readConversationEvents, readServerEvents, submitConversationInput, type Answer,
 } from "./managed-conversation-adapter";
 import { MeetingAudio, meetingTransport, speechPhrases } from "./meeting-audio";
 import type { AuthorizedFetch, WorkspaceData } from "./workspace-data";
@@ -139,7 +139,6 @@ type Preparation = {
   result: Promise<Selection | undefined>;
   employee?: string;
   prediction: AbortController;
-  read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
 // .wave clocks the stream from its first frame. Holding frames until
@@ -488,12 +487,9 @@ export class MeetingCall {
     const begin = (id: string) => {
       if (prepared.employee || controller.signal.aborted || this.preparation !== prepared) return;
       prepared.employee = id;
-      const thread = this.threads.get(id);
-      if (thread) prepared.read = { thread, connection: thread.then(session =>
-        this.openConversation(session, controller.signal, true)).catch(() => undefined) };
-      else void this.post({ operation: "prepare", employee: id }, controller.signal).catch(() => {});
+      if (!this.threads.has(id)) void this.post({ operation: "prepare", employee: id }, controller.signal).catch(() => {});
     };
-    // An unambiguous roster prefix is enough to pre-read, never to submit.
+    // An unambiguous roster prefix is enough to prepare, never to submit.
     const names = this.addressed(text);
     if (names.length === 1) begin(names[0].id);
     void prepared.result.then(choice => {
@@ -517,17 +513,15 @@ export class MeetingCall {
     return this.post({ operation: "turn", employee, text, draft, thread }, signal, timing.trace);
   }
 
-  // Use chat's admission handshake. Keep consuming this subscriber so a
-  // fast native reply cannot disappear between history and submission.
-  private async openConversation(id: string, signal: AbortSignal, sending = false): Promise<Connection> {
+  // Only to pick an answer up again: like chat, a request that sends something brings its own answer back.
+  private async openConversation(id: string, signal: AbortSignal): Promise<Connection> {
     signal.throwIfAborted();
     const response = await this.fetch(conversationEndpoint(id) + "/events", {
-      signal, headers: { "X-AICafe-History": "recent", ...(sending && { "X-AICafe-Stream": "sending" }) },
+      signal, headers: { "X-AICafe-History": "recent" },
     });
     if ([401, 403].includes(response.status)) this.fail("Workspace access changed.");
     const events = readConversationEvents(response);
     const { value: first } = await events.next();
-    if (sending && first?.type === "aicafe.stream.subscribed") return { events };
     if (first?.type === "aicafe.stream.access_revoked") this.fail("Workspace access changed.");
     if (first?.type !== "aicafe.session.snapshot") {
       await events.return(undefined);
@@ -791,24 +785,26 @@ export class MeetingCall {
       const content: ConversationInput["content"] = [{ type: "input_text", text: spokenInput }];
       const previous = this.threads.get(floor);
       const known = new Set<string>();
-      const read = prepared?.read;
-      if (prepared?.employee !== floor || read?.thread !== previous) discard();
+      if (prepared?.employee !== floor || previous) discard();
+      const carry = (_id: string, answer: Answer) => {
+        initial = { events: answer.events };
+        const over = AbortSignal.any([this.lifetime.signal, reader.signal]);
+        if (over.aborted) answer.close();
+        else over.addEventListener("abort", answer.close, { once: true });
+      };
       // Keep rapid follow-ups in microphone order per employee. Only wait for
       // the POST acknowledgement, never for the employee's work to finish.
       const thread = previous ? previous.then(async id => {
         this.lifetime.signal.throwIfAborted();
         const endpoint = conversationEndpoint(id);
+        if (!this.live()) throw new Error("Call ended.");
         // The accepted owner's input remains ordered even if a later
         // question supersedes its audio before this request is acknowledged.
-        initial = (read?.thread === previous ? await read.connection : undefined)
-          ?? await this.openConversation(id, AbortSignal.any([this.lifetime.signal, reader.signal]), true);
-        this.lifetime.signal.throwIfAborted();
-        if (!this.live()) throw new Error("Call ended.");
-        await submitConversationInput((url, init) => this.fetch(url, {
+        await submitConversationInput(onOneConnection((url, init) => this.fetch(url, {
           ...init, headers: { ...init?.headers, "X-AICafe-Employee-Id": floor },
-        }), endpoint, content, sessionStorage);
+        }), answer => carry(id, answer)), endpoint, content, sessionStorage);
         return id;
-      }) : this.workspace.startConversation(floor, content);
+      }) : this.workspace.startConversation(floor, content, undefined, carry);
       this.threads.set(floor, thread);
       thread.catch(() => {
         if (this.threads.get(floor) !== thread) return;

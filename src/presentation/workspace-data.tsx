@@ -7,7 +7,7 @@ import {
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { answersComputer, conversationEndpoint, endedRequest, keepSending, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
+import { answersComputer, conversationEndpoint, endedRequest, keepSending, onOneConnection, postApproval, postComputer, postNativeToolResult, type Answer, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -701,10 +701,10 @@ function useWorkspaceState(account: Account) {
   const [employeeStatePending, setEmployeeStatePending] = useState<Record<string, "active" | "paused" | undefined>>({});
   const [seen, setSeen] = useState<Record<string, number>>(() => readLocal("aicafe:seen", {}));
 
-  const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown; answer?: boolean }): Promise<T> => {
+  const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown; answer?: boolean; send?: Account["fetch"] }): Promise<T> => {
     // An answer of the owner's is sent until the app has it.
-    const { json: body, answer, ...rest } = init ?? {};
-    const response = await (answer ? keepSending(fetchAuthorized) : fetchAuthorized)(path, {
+    const { json: body, answer, send = fetchAuthorized, ...rest } = init ?? {};
+    const response = await (answer ? keepSending(send) : send)(path, {
       ...rest,
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
     });
@@ -1083,7 +1083,8 @@ function useWorkspaceState(account: Account) {
   }, [fetchAuthorized]);
 
   const creating = useRef(new Map<string, string>());
-  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], files?: File[]) => {
+  /** `carry` takes the first answer, which arrives on the request that starts the chat. Without it the chat is only started. */
+  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], files?: File[], carry?: (id: string, answer: Answer) => void) => {
     // The same composer submission reuses its request ID, so a retried start creates one conversation.
     const signature = employeeId + "\0" + JSON.stringify([false, input]);
     const requestId = creating.current.get(signature) ?? crypto.randomUUID();
@@ -1099,15 +1100,17 @@ function useWorkspaceState(account: Account) {
       body = new FormData(); body.set("message", json);
       for (const file of files) body.append("files", file);
     }
+    let answer: Answer | undefined;
     const created = await request<{ id: string }>(endpoints.employee(employeeId) + "/conversations", {
-      method: "POST", ...(body ? { body } : { json: message }),
+      method: "POST", ...(body ? { body } : { json: message }), ...(carry ? { send: onOneConnection(fetchAuthorized, line => { answer = line; }) } : {}),
     });
+    if (answer) carry?.(created.id, answer);
     creating.current.delete(signature);
     // Native creation is confirmed. Do not make Assistant UI wait for
     // unrelated routine/history reads before opening this exact session.
     void changed();
     return created.id;
-  }, [changed, request]);
+  }, [changed, request, fetchAuthorized]);
 
   // Native exclusive Web Lock spans the request AND confirmed projection, not
   // the unrelated catalog refresh. No competing writes, deferred intent, or

@@ -718,7 +718,7 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   ]);
   expect(JSON.stringify(creation.request().postDataJSON())).toContain(prompt);
   expect(creation.ok(), "chosen employee conversation creation HTTP status " + creation.status()).toBe(true);
-  expect((await creation.json()).id).toBeTruthy();
+  await expect(page).toHaveURL(/#thread-/);
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator("[data-slot=aui_user-message-root]").first()).toContainText("supplier deliveries");
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I've started on this", { timeout: 20_000 });
@@ -2188,25 +2188,25 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await expect(nativeInput).toHaveCSS("border-top-width","0px");
   await expect(nativeInput).toHaveCSS("border-left-width","0px");
   await expect(page.locator('[data-slot="aui_composer-shell"]')).toHaveCSS("border-top-width","1px");
-  // Force a browser paint between the new session's authorized text preview
-  // and saved snapshot. They often arrive in the same network chunk locally.
+  // Force a browser paint between the word that a new chat was accepted, which opens it,
+  // and its saved snapshot. They often arrive in the same network chunk locally.
   await page.evaluate(() => {
     const original = window.fetch.bind(window);
     window.fetch = async (url, init) => {
       const response = await original(url, init);
-      if (!String(url).endsWith("/events") || !response.body || window.splitPreview) return response;
+      if (!response.headers.get("Content-Type")?.startsWith("text/event-stream") || window.splitOpening) return response;
       let buffered = "";
       const body = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
         async transform(chunk, controller) {
-          if (window.splitPreview) return controller.enqueue(chunk);
+          if (window.splitOpening) return controller.enqueue(chunk);
           buffered += chunk;
           while (buffered.includes("\n\n")) {
             const end = buffered.indexOf("\n\n") + 2;
             const event = buffered.slice(0, end);
             buffered = buffered.slice(end);
             controller.enqueue(event);
-            if (event.includes('"aicafe.session.preview"') && event.includes("UI latency first ")) {
-              window.splitPreview = true;
+            if (event.includes('"aicafe.stream.subscribed"')) {
+              window.splitOpening = true;
               await new Promise(resolve => setTimeout(resolve, 400));
               if (buffered) controller.enqueue(buffered);
               buffered = "";
@@ -2313,7 +2313,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   }
 
   await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
-  expect(await page.evaluate(() => window.splitPreview), "First send exercised a separate text preview").toBe(true);
+  expect(await page.evaluate(() => window.splitOpening), "First send opened its chat before the saved history arrived").toBe(true);
   await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
   await page.reload();
   for(const prompt of [first,second]) await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1,{timeout:30000});
@@ -2825,21 +2825,24 @@ async function watchWire(page) {
       wire.opened.push(line);
       const response = await original(url, init).catch(error => { line.open = false; throw error; });
       line.status = response.status;
-      const decoder = new TextDecoder();
+      if (!response.body) { line.open = false; return response; }
+      const decoder = new TextDecoder(), reader = response.body.getReader();
       let read = "";
-      if (!response.body) line.open = false;
-      return !response.body ? response : new Response(response.body.pipeThrough(new TransformStream({
-        start(controller) { line.drop = () => { line.open = false; controller.error(new TypeError("The connection was lost")); }; },
-        transform(chunk, controller) {
-          read += decoder.decode(chunk, { stream: true });
+      return new Response(new ReadableStream({
+        start(controller) { line.drop = () => { line.open = false; controller.error(new TypeError("The connection was lost")); void reader.cancel().catch(() => {}); }; },
+        async pull(controller) {
+          const { done, value } = await reader.read().catch(error => { line.open = false; throw error; });
+          if (!line.open) return;
+          if (done) { line.open = false; return controller.close(); }
+          read += decoder.decode(value, { stream: true });
           for (let end; (end = read.indexOf("\n\n")) >= 0; read = read.slice(end + 2)) {
             const data = /^data: (.*)$/m.exec(read.slice(0, end))?.[1], event = data && JSON.parse(data);
             if (event?.type === "agent.session.turn.output_text.delta") wire.pieces[event.item_id] = (wire.pieces[event.item_id] ?? "") + event.text;
           }
-          controller.enqueue(chunk);
+          controller.enqueue(value);
         },
-        flush() { line.open = false; },
-      })), response);
+        cancel(reason) { line.open = false; return reader.cancel(reason); },
+      }), response);
     };
   });
 }
@@ -2966,79 +2969,34 @@ test("a lost connection or a closed app never loses the answer or sends the mess
   } finally { await back.close(); }
 });
 
-test("a successful send wakes a view that disconnected and parked during admission", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
-  await signIn(page);
-  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expectSavedThread(page);
-  // Interrupt only the real observation request. Keep the actual POST in
-  // flight until the next authorized read finishes with the old idle state.
-  await page.evaluate(() => {
-    const original = window.fetch.bind(window);
-    window.fetch = (url, init) => {
-      if (new Headers(init?.headers).get("X-AICafe-Stream") === "sending") {
-        const controller = new AbortController();
-        window.disconnectObserver = () => controller.abort();
-        return original(url, { ...init, signal: AbortSignal.any([controller.signal, init.signal]) });
-      }
-      if (window.disconnectObserver && new Headers(init?.headers).get("X-AICafe-Stream") === "active") {
-        return original(url, init).then(response => {
-          response.clone().text().then(body => { window.idleRead = body.includes("aicafe.stream.idle"); });
-          return response;
-        });
-      }
-      return original(url, init);
-    };
-  });
-  let sends = 0;
-  page.on("request", r => {
-    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
-  });
-  const held = await holdNextRequest(page, "**/api/managed-conversations/*", r => r.method() === "POST");
-  const input = page.getByRole("textbox", { name: /Message Luna/ });
-  try {
-    await input.fill("UI latency follow-up interrupted admission");
-    await input.press("Enter");
-    await held.started;
-    await page.evaluate(() => window.disconnectObserver());
-    await page.waitForFunction(() => window.idleRead, undefined, { timeout: 8000 });
-  } finally {
-    held.release();
-    await held.unroute();
-  }
-  await expect(page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" }).last()).toBeVisible({ timeout: 8000 });
-  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "interrupted admission" })).toHaveCount(1);
-  expect(sends).toBe(1);
+/** The chat's opening line has all of it but the word that nothing is running, until the page says so. */
+const holdRest = page => page.evaluate(() => {
+  const original = window.fetch.bind(window);
+  window.fetch = async (url, init) => {
+    const result = await original(url, init);
+    if (window.releaseIdle || new Headers(init?.headers).get("X-AICafe-Stream") !== "active") return result;
+    const body = await result.text();
+    const boundary = body.lastIndexOf("data:", body.indexOf("aicafe.stream.idle"));
+    if (boundary < 1) throw new Error("Expected idle after a saved snapshot");
+    const encoder = new TextEncoder();
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(body.slice(0, boundary)));
+        window.releaseIdle = () => {
+          controller.enqueue(encoder.encode(body.slice(boundary)));
+          controller.close();
+        };
+      },
+    }));
+  };
 });
 
 test("a delayed idle tail cannot swallow a later confirmed send", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
+  await holdRest(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expectSavedThread(page);
-  // Model a subscriber that has already finished on the server. Deliver
-  // the old authorized snapshot and idle boundary only after POST success.
-  await page.evaluate(() => {
-    const original = window.fetch.bind(window);
-    window.fetch = async (url, init) => {
-      const headers = new Headers(init?.headers);
-      if (headers.get("X-AICafe-Stream") !== "sending") return original(url, init);
-      headers.set("X-AICafe-Stream", "active");
-      const tail = await (await original(url, { ...init, headers })).text();
-      if (!tail.includes("aicafe.stream.idle")) throw new Error("Expected a settled conversation");
-      const encoder = new TextEncoder();
-      const event = type => 'data: ' + JSON.stringify({ type }) + '\n\n';
-      return new Response(new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(event("aicafe.stream.subscribed")));
-          window.releaseTail = () => {
-            controller.enqueue(encoder.encode(event("agent.session.idle") + tail));
-            controller.close();
-          };
-        },
-      }));
-    };
-  });
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   const messages = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
   const prior = await messages.count();
@@ -3046,7 +3004,7 @@ test("a delayed idle tail cannot swallow a later confirmed send", async ({ page 
   await input.fill("UI latency follow-up delayed boundary");
   await input.press("Enter");
   expect((await accepted).status()).toBe(202);
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => { window.releaseTail(); resolve(); })));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => { window.releaseIdle(); resolve(); })));
   await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "delayed boundary" })).toHaveCount(1);
   await expect(messages).toHaveCount(prior + 1, { timeout: 8000 });
 });
@@ -3097,26 +3055,12 @@ test("a remote answer and archive during catalog refresh reach the parked reader
 test("a lost POST response while the initial idle marker is in flight reads back the answer once", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
+  await holdRest(page);
   await page.evaluate(() => {
     const original = window.fetch.bind(window);
     window.fetch = async (url, init) => {
       const result = await original(url, init);
-      if (!window.releaseIdle && new Headers(init?.headers).get("X-AICafe-Stream") === "active") {
-        const body = await result.text();
-        const boundary = body.lastIndexOf("data:", body.indexOf("aicafe.stream.idle"));
-        if (boundary < 1) throw new Error("Expected idle after a saved snapshot");
-        const encoder = new TextEncoder();
-        return new Response(new ReadableStream({
-          start(controller) {
-            controller.enqueue(encoder.encode(body.slice(0, boundary)));
-            window.releaseIdle = () => {
-              controller.enqueue(encoder.encode(body.slice(boundary)));
-              controller.close();
-            };
-          },
-        }));
-      }
-      if (init?.method === "POST" && result.status === 202 && /\/managed-conversations\/[^/]+$/.test(url)) {
+      if (!window.lostResponse && init?.method === "POST" && result.status === 202 && /\/managed-conversations\/[^/]+$/.test(url)) {
         window.lostResponse = true;
         throw new TypeError("Connection lost after acceptance");
       }
@@ -3129,8 +3073,8 @@ test("a lost POST response while the initial idle marker is in flight reads back
   const prior = await replies.count();
   const delivery = [];
   page.on("request", r => {
-    if (r.headers()["x-aicafe-stream"] === "sending") delivery.push("subscribe");
     if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) delivery.push("send");
+    else if (r.headers()["x-aicafe-stream"] === "sending") delivery.push("listen");
   });
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("UI latency follow-up ambiguous acknowledgement");
@@ -3138,7 +3082,8 @@ test("a lost POST response while the initial idle marker is in flight reads back
   await page.waitForFunction(() => window.lostResponse, undefined, { timeout: 8000 });
   await page.evaluate(() => window.releaseIdle());
   await expect(replies).toHaveCount(prior + 1, { timeout: 8000 });
-  expect(delivery).toEqual(["subscribe", "send"]);
+  // The reply that was lost carried the answer. One line listens for it instead, and the message is never sent again.
+  expect(delivery).toEqual(["send", "listen"]);
 });
 
 test("presents 25 due owner questions as one actionable reminder", async ({ page }) => {
@@ -3191,11 +3136,11 @@ test("reopens a long supplier history on its recent page and loads older evidenc
     await page.locator(".conv-item", { hasText: title }).click();
   };
   await signIn(page);
-  const opening = page.waitForRequest(r => /\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(r.url()).pathname));
   const composer = page.locator(".aui-composer-root textarea");
   await composer.fill(title);
   await composer.press("Enter");
-  const id = new URL((await opening).url()).pathname.split("/").at(-2);
+  await expect(page).toHaveURL(/#thread-/);
+  const id = new URL(page.url()).hash.slice("#thread-".length);
   await expect(answer).toBeAttached();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   const history = process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/history";
@@ -3515,12 +3460,14 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   let releaseRead, holding = false;
   let gate = new Promise(resolve => { releaseRead = resolve; });
   const delayed = team.length - 2;
-  await page.route("**/api/managed-conversations/*/events", async route => {
-    if (target === delayed && !holding) {
-      holding = true;
-      await gate;
-    }
-    await route.continue();
+  // A new chat's first answer comes back on the request that started it.
+  await page.route("**/api/workforce/*/conversations", async route => {
+    if (target !== delayed || holding) return route.continue();
+    holding = true;
+    const response = await route.fetch();
+    await gate;
+    // The page may have ended the meeting by then.
+    await route.fulfill({ response }).catch(() => undefined);
   });
   for (target = 1; target < team.length; target++) {
     if (target === 2) await dialog.getByText("Skip next quote").click();
@@ -3568,29 +3515,24 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
   target = 0;
   await start();
-  const reads = [];
-  const trackRead = request => {
+  const reads = [], sent = [];
+  const track = request => {
+    if (!request.url().includes("/api/managed-conversations/")) return;
+    if (request.method() === "POST") sent.push(request);
     // The workspace can independently refresh its catalog after a submission.
-    if (steered === 0 && request.method() === "GET" && request.url().includes("/api/managed-conversations/")) {
-      if (request.url().endsWith("/events")) {
-        expect(request.headers()["x-aicafe-stream"]).toBe("sending");
-        expect(request.headers()["x-aicafe-history"]).toBe("recent");
-      }
-      reads.push(request.url());
-    }
+    else if (request.url().endsWith("/events") || !steered) reads.push(request.url());
   };
-  page.on("request", trackRead);
+  page.on("request", track);
   socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "c", delta: "What about next" }));
   await committed("c");
-  await expect.poll(() => reads.filter(url => url.endsWith("/events")).length).toBe(1);
   expect(steered).toBe(0);
   complete("c", "What about next month?");
   await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
   await expect(dialog).toContainText("I'll post what I find here", { timeout: 15000 });
-  page.off("request", trackRead);
-  expect(reads.filter(url => url.endsWith("/events"))).toHaveLength(1);
-  const followUp = reads.find(url => url.endsWith("/events")).slice(0, -"/events".length);
-  expect(reads).not.toContain(followUp);
+  page.off("request", track);
+  // The follow-up's own request brought the answer: nothing was read before it and nothing else listened.
+  expect(sent.map(request => request.headers()["x-aicafe-stream"])).toEqual(["sending"]);
+  expect(reads.filter(url => url.endsWith("/events") || url === sent[0].url())).toEqual([]);
   await dialog.getByRole("button", { name: "Stop playback" }).click();
   await expect(current).toHaveCount(0);
   await expect.poll(() => clocks.some(c => c.operation === "renew")).toBe(true);
@@ -3739,8 +3681,9 @@ test("eight sessions can open the workspace and send two waves to all five emplo
           /\/api\/workforce\/[^/]+\/conversations$/.test(r.url()), {timeout:60000}), input.press("Enter")]);
         expect(created.status()).toBe(201);
         employees.add(new URL(created.url()).pathname.split("/").at(-2));
-        ids.add((await created.json()).id);
         await expect(page.locator('[data-slot="aui_user-message-root"]', {hasText:message})).toHaveCount(1, {timeout:60000});
+        await expect(page).toHaveURL(/#thread-/);
+        ids.add(new URL(page.url()).hash);
         await expect(page.getByText(/I'll post what I find here/).last()).toBeVisible({timeout:60000});
         await expect(page.getByRole("button", { name:"Stop", exact:true })).toHaveCount(0);
       })]);

@@ -247,3 +247,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** Before code relies on how a provider behaves, find the behavior in this repository's own notes, in the SDK's types, or in real saved records read without a model run, and write down which. If none settles it, that is a reason not to merge. A stand-in returns the provider's shapes in the provider's order, and a test that needs an order says where that order was seen.
 
 **The repair.** The lookup during the work is gone. What stood behind a save is added when the work ends, by the loop that already reads finished work (`learn`), as the app's own version of the entry. The regressions list a turn's calls only once it has ended, run one scheduled job straight after another, and return answers as OpenAI does.
+
+### 2026-12-29 · A message and its answer are one connection
+
+**What went wrong.** The owner's messages took several connections each, and the start of some answers was missed. Slow and empty chats were repaired more than once, each time in the part that listens.
+
+**Why.** OpenAI takes an input and gives its events in two calls, and the app had passed both on to the page. Between the two, anything could drop the line that listens: a phone changing networks, an idle session before the work starts, and the app's own word that something changed, which the owner's message itself sets off. The browser tests had no such signal and a provider that started at once, so none of the repairs met the case they were for.
+
+**The rule.** Whoever sends something listens for its answer on the same request. When the same fault is repaired a second time, question the shape it sits in and not only the part. A stand-in for a service has that service's order and delays, and the app's own signals run in the tests as they do live.
+
+**The repair.** The server opens OpenAI's stream, sends, and returns the events on that response, for messages, retries, answers, approvals, new chats and questions in a meeting. The step in which the page waited for a line before it could send is gone, and so is the meeting's early one. A signal that something changed never closes a line that is receiving.

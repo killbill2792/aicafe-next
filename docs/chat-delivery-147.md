@@ -2,6 +2,29 @@
 
 Draft #147, based on 3da9333 (the draft at 1308573 has the same product tree). No production write, deployment, paid inference or outbound business message. All new performance numbers below come from the local owner application with a production Next build, disposable PostgreSQL 17.12, test authentication and the repository's deterministic Agents emulator. No user content was sampled.
 
+## One connection per message, 29 December 2026
+
+This section supersedes every later passage in which a sender waits for a prepared subscription, and the retired browser test of a view lost during admission.
+
+**What was measured.** In production the owner's six messages between 16 and 28 December needed three to five listening lines each, and for four of them nobody listened for 3 to 5 seconds. A POST sent the message and a separate GET listened. The POST itself makes the workspace tell its open pages that something changed, and the page answered by reopening the selected chat, so the good line was dropped by the message it was opened for. OpenAI accepts an input at once, starts about 3 seconds later with the session still idle in between, and sends each piece of an answer once, to whoever listens then. A line opened in that gap saw an idle session and hung up. Until 15 December a line that stayed open for hours hid this.
+
+**The contract now.**
+
+* A request that gives the employee something to do can carry the answer. With `X-AICafe-Stream: sending` the server opens OpenAI's event stream, sends the input, and returns the same stream the events route returns, on that response. This holds for a message, a retry, an answer to a question, an approval and a new chat. A new chat has nothing to listen to until OpenAI has created it, so its line opens right after that, within the seconds before the work starts. Its first event is `aicafe.stream.subscribed`, with what the plain request would have answered in `result`. Without the header the answer is a plain receipt, as before.
+* The listener opens beside the other checks. The owner's permission is read last, after the listener is ready and right before the input leaves. A listener that cannot be opened never holds the message back.
+* The line rests only when a turn has taken up what was sent: its own message or answer appears on a turn that ran on this line. An idle session alone proves nothing. The 120-second lifetime, the renewal and the access check every 30 seconds are unchanged, so no line stays open on a quiet chat.
+* The GET line remains for opening a chat, a lost connection, the renewal of long work and work that started elsewhere.
+* While a message is on its way or its answer arrives, a "changed" signal is remembered and settled by the saved chat that ends the answer. It no longer closes the line. At rest it reads the chat as before, also for other devices and Home.
+* A message sent while the employee works uses the line that is already receiving.
+* A lost reply opens one line that waits for the work. Nothing is sent again unless the owner retries, with the same key.
+* The write route still cannot be cancelled by a closed page (see Request termination below). A closed phone leaves the turn running.
+
+OpenAI's own `sessions.stream()` helper does this for one caller, but refuses a session that is not idle. An owner may write while the employee works or right after a colleague's message, so the server uses the two calls the helper is made of. The events API returns no turn ID for an accepted input, which is why the line looks for the input itself.
+
+**One read remains after an answer.** OpenAI's signed notice that the session is idle arrives after the line has ended and has the chat read once more, briefly. It is how a correction in the same second is found, and it is kept.
+
+**Proof.** The browser journeys now meet what a real message meets: a stand-in for the workspace's realtime signal, a provider that starts three seconds after it accepts and sends each piece only to current listeners. They count connections and live pieces. Before the change they fail and after it they pass; the counts are in the pull request. Real OpenAI timing is not proven here.
+
 ## Current lifecycle update after 81b878c
 
 The [investigation posted before this change](https://github.com/killbill2792/aicafe-next/pull/147#issuecomment-7763263353) separates the slow selected read from the background catalog. The earlier sections below record intermediate designs, including the retired listing comparison and five-minute fallback. This section supersedes them.
