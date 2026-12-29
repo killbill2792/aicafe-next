@@ -27,6 +27,8 @@ async function noHorizontalScroll(page) {
 // An owner card stays in the conversation, readable without opening anything, after it is answered or
 // closed, and it is never a step inside the working-steps group.
 async function ownerCard(page, status) {
+  // A card just answered says so before it folds into its record. Until then an earlier record can read the same.
+  await expect(page.locator(".decision-fold[data-state]")).toHaveCount(0, { timeout: 15_000 });
   const card = page.locator(".owner-request, .decision", { hasText: status }).last();
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.locator('xpath=ancestor::*[@data-slot="tool-fallback-root"]')).toHaveCount(0);
