@@ -20,7 +20,7 @@ import {
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool, verdictComponent } from "../application/generative-ui";
 import { ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
-import { actionKnown, actionOutcome, actionProblem, actionTools, actionView, actionWords, nativeAction, readAction, serviceNames, services, type ActionAnswer, type ActionPlace, type ActionView } from "../application/owner-actions";
+import { actionKnown, actionOutcome, actionProblem, actionTools, actionView, actionWords, nativeAction, readAction, serviceNames, services, type ActionAnswer, type ActionPlace, type ActionView, yesWaitsFor } from "../application/owner-actions";
 import { Icon } from "./icons";
 import { useNav, type Panel } from "./ui";
 import { namesPlan, planRows, workspaceEndpoints, type ReviewEntry } from "../application/workspace-contract";
@@ -487,9 +487,9 @@ export function ActionCard({ toolName, args, result, approval, respondToApproval
   const incomplete = own && !known ? actionKnown(read.request.action) ? "Something is missing here, so I can’t do it as it is. Ask for a change." : "AI Cafe can’t do this for you yet." : undefined;
   const problem = known && actionProblem(known, { linked: !!link.plan, now });
   const blocked = open.filter(place => place.problem);
-  const missing = () => problem ?? blocked[0]?.problem ?? (open.some(place => !place.binding) || !places.length ? "Wait a moment, so you can see exactly where this goes."
-    : view.pictures.some(picture => !seen.has(picture)) ? "Wait for the photos, so you can see exactly what goes out."
-    : words.confirm && confirmed !== checked ? "Tick the box above first." : undefined);
+  // Nothing is left to do anywhere: a yes only tells the employee what became of it.
+  const over = !!places.length && !open.length;
+  const missing = () => yesWaitsFor({ places, problem, confirm: words.confirm }, { photos: view.pictures.every(picture => seen.has(picture)), ticked: confirmed === checked });
   const accounts = places.flatMap(place => place.account ?? []);
   const sub = words.schedule ? routineSchedule(words.schedule) || "Recurring routine"
     : words.open && waiting ? failed ? "The preview couldn’t be loaded" : !places.length ? "Checking the account…" : (accounts.length ? "On " + accounts.join(" and ") + ", everyone" : "Everyone") + " can see it" : undefined;
@@ -497,7 +497,7 @@ export function ActionCard({ toolName, args, result, approval, respondToApproval
     const { choice, note } = readYesNo(response), yes = choice === "yes", wait = yes && own ? missing() : undefined;
     if (wait) return Promise.reject(new Error(wait));
     const answer: ActionAnswer = { bindings: Object.fromEntries(open.map(place => [place.service, place.binding!])), confirmed: !!words.confirm,
-      ...(link.plan ? { linkedPlan: { id: link.plan.id, revision: link.plan.revision } } : {}) };
+      ...(link.plan && !over ? { linkedPlan: { id: link.plan.id, revision: link.plan.revision } } : {}) };
     const [saved, sending, unsent] = words.said;
     return said.answer(yes ? { words: saved, way: "yes", ...(own ? { sending, unsent } : {}) } : choice === "words" ? sentTo(asker) : declined,
       () => respondToApproval({ approved: yes, ...(yes && own ? { reason: JSON.stringify(answer) } : {}), ...(note ? { text: note } : {}) }));
@@ -508,11 +508,11 @@ export function ActionCard({ toolName, args, result, approval, respondToApproval
     controls={controls ?? (waiting && <DecisionControls placeholder="Ask for a change" respond={decide}
       approval={incomplete ? { ...choices, options: choices.options!.filter(option => option.id !== "yes") } : choices}/>)}>
     <ActionContent view={view} original={original} reply={read.request.action === "reply" && !!known} from={known && !words.open && !words.schedule ? accounts[0] ?? (waiting && !failed ? "Checking…" : "Your " + serviceNames(known.services)) : undefined} onShown={waiting ? show : undefined}/>
-    {link.control}
+    {!over && link.control}
     {incomplete ? <p role="status">{incomplete}</p> : waiting && known && <>
-      {places.filter(place => place.state).map(place => <p key={place.service} role="status">{serviceNames([place.service])}: {place.state === "done" ? "already " + words.done + ". A yes only does the rest." : "not confirmed. Check it there before asking for another one."}</p>)}
+      {places.filter(place => place.state).map(place => <p key={place.service} role="status">{serviceNames([place.service])}: {place.state === "done" ? "already " + words.done + (over ? ". Say yes once more to finish." : ". A yes only does the rest.") : "not confirmed. Check it there before asking for another one."}</p>)}
       {blocked.map(place => <p key={place.service} role="status">{place.problem}{" "}{services[place.service].connection && <button type="button" className="chip-btn" onClick={() => nav.go({ name: "connections" })}>Open Connections</button>}</p>)}
-      {problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {moment(known.expiresAt, business?.timezone)}</p>}
+      {over ? null : problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {moment(known.expiresAt, business?.timezone)}</p>}
       {failed && <button type="button" className="btn" onClick={reload}>Try again</button>}
       {words.confirm && !problem && !blocked.length && !!open.length && <label className="mail-authorization">
         <input type="checkbox" checked={confirmed === checked} onChange={event => confirm(event.target.checked ? checked : undefined)}/>{words.confirm}</label>}

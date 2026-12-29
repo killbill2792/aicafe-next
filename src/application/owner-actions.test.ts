@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { actionFunctions, actionId, actionKey, actionProblem, actions, actionView, drawDetails, readAction, requestActionName, services } from "./owner-actions";
+import { actionFunctions, actionId, actionKey, actionProblem, actions, actionView, drawDetails, readAction, requestActionName, services, yesWaitsFor } from "./owner-actions";
 import { earlierRequest } from "./earlier-requests";
 
 const until = { validFrom: "2026-01-01T00:00:00Z", expiresAt: "2126-01-01T00:00:00Z" };
@@ -70,6 +70,19 @@ it("carries out only a complete request, and only while it is good", () => {
   expect(readAction(requestActionName, asked("send_email", ["gmail"], { to: [], subject: "Hi", body: "Hello" })).known).toBeUndefined();
   // No limit of the app's own on recipients, subject or message.
   expect(mail({ to: Array.from({ length: 40 }, (_, i) => "guest" + i + "@example.test"), subject: "S".repeat(1000), body: "B".repeat(50_000) })).toBeDefined();
+});
+
+it("takes a yes only once the owner has seen all of it, and again when only the result is left to pass on", () => {
+  const seen = { photos: true, ticked: true }, open = { service: "gmail" as const, binding: "b" }, confirm = "I checked it";
+  expect(yesWaitsFor({ places: [open], confirm }, seen)).toBeUndefined();
+  expect(yesWaitsFor({ places: [] }, seen)).toContain("where this goes");
+  expect(yesWaitsFor({ places: [{ service: "gmail" }] }, seen)).toContain("where this goes");
+  expect(yesWaitsFor({ places: [open] }, { ...seen, photos: false })).toContain("photos");
+  expect(yesWaitsFor({ places: [open], confirm }, { ...seen, ticked: false })).toContain("Tick the box");
+  expect(yesWaitsFor({ places: [open, { service: "facebook", problem: "Connect Facebook first." }] }, seen)).toBe("Connect Facebook first.");
+  expect(yesWaitsFor({ places: [open], problem: "Too late" }, seen)).toBe("Too late");
+  // Already sent: no tick, photo or time stands between the result and the employee who waits for it.
+  expect(yesWaitsFor({ places: [{ service: "gmail", state: "done" }], confirm, problem: "Too late" }, { photos: false, ticked: false })).toBeUndefined();
 });
 
 it("names the exact content in the approval, and reads a request from before there was one form as the same request", () => {

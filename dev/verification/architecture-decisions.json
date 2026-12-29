@@ -39647,7 +39647,7 @@
         {
           "id": "artifact:src/application/owner-actions.test.ts",
           "before": null,
-          "after": "1f3c929021e116e9c90190610cc1f4fe9446d707a27b10ae48ca8f48e880d4c3",
+          "after": "2d102279bcc747a1509ace259e032ad68c84af114c5f53575f6d5c370972c140",
           "locations": [
             "src/application/owner-actions.test.ts"
           ]
@@ -39655,7 +39655,7 @@
         {
           "id": "artifact:src/application/owner-actions.ts",
           "before": null,
-          "after": "dc7253b5835a1e2060857338c4d14a2477ab3f9b1f7b61b5144a80648ffdb2a0",
+          "after": "f0e6b674928cfd6a3ffef1b16e9f38e4933cb0e473292b18d007e813367f0ee0",
           "locations": [
             "src/application/owner-actions.ts"
           ]
@@ -39703,7 +39703,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "01f9ee44fa958cecc38e242b747cd6462e712437436ea47b9201b46ca09f170a",
-          "after": "f3dedab1a8110df5975318dbfd1ee6a34dc47c909fc9e7962201edd9f38d212d",
+          "after": "84105194c10d9e9e192f184e1cb8669cad86c2001e8cf1e8be5c085709eca38b",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -39719,7 +39719,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
-          "after": "7608e611498d29fe869c7e2ecdf22409b122d177e4363933d66cb5c3ec4571b2",
+          "after": "98dcc45b2e93d3c85fa1f4b1ff1966ca92ded3bec6f9aa34c31288b635b72bad",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -39855,7 +39855,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "ba4b9283adf0828ffa060d2a7b7fb95288b653466ae4f538e44269142e829712",
-          "after": "c99b83f5fd0bcbf850617fc085e531c75585f066649075370b542eff8f7b30d3",
+          "after": "bca7fec0e5a6a9bc5a1b2fe274c3b472de69f3edc3f5fe47413c66370bdacd7d",
           "locations": [
             "src/presentation/rich.test.tsx"
           ]
@@ -39863,7 +39863,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "002539495b530aee04f491a66f35e0f737b79e3f6bde99480b5a37e97f50b079",
-          "after": "86d034f9c834470a4627dba673f85fd6e9f8bc4415ada539956f90c76b2505a0",
+          "after": "d5d06d8c26b68db6ac9edc50e800188d65f71c27516d2a5019e76bd284bfbdb9",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -40027,7 +40027,7 @@
         {
           "id": "cross-block-use:presentation->src/application/owner-actions.ts",
           "before": null,
-          "after": "b6da6fd94047e2a5d8da5b3f6f22fa7a4562e2576180a2dbabb2ce36c899ad58",
+          "after": "64af8636e87db7edc63ef71e15799ef030161a204518a014a701ef2e8db0bb73",
           "locations": [
             "src/presentation/managed-conversation-adapter.ts",
             "src/presentation/rich.tsx",
@@ -40275,7 +40275,7 @@
         {
           "id": "public-interface:src/application/owner-actions.ts",
           "before": null,
-          "after": "0eb70eeae64863a9f282c9414471f9203d0bdf28c0a222566bfafb1aa766c35c",
+          "after": "5af3b520cb5e35acb1bc0aab637030288647c84b09c9f038ed406ff816feeeb4",
           "locations": [
             "src/application/owner-actions.ts"
           ]

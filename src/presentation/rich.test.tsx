@@ -91,6 +91,15 @@ it("shows every photo and all the words of a post to two places on one card, and
   expect(shown(<Card {...{ toolName: "request_action", args, result, status: { type: "complete" } }} />)).toContain("Post published on Instagram only · Our new mocha.");
 });
 
+it("says why a yes has to wait", () => {
+  const purpose = { type: "order", item: "Milk", packs: 4, packSize: "750 mL", price: 2.46, currency: "USD", expiresAt: until.expiresAt };
+  const args = request("send_email", ["gmail"], { purpose, to: ["a@example.test"], subject: "Order", body: "Please deliver" });
+  const open = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);
+  // The order's terms are part of the text the owner approves.
+  for (const text of ["Can I place this order?", "Maximum total 9.84 USD", "needs an approved plan"]) expect(open).toContain(text);
+  expect(open).not.toContain("I verified the supplier");
+});
+
 it("shows a routine with its schedule and what it does", () => {
   const args = request("add_routine", ["aicafe"], { name: "Monday oat milk check", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Count the oat milk cartons." });
   const html = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);

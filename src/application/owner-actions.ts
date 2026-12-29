@@ -242,6 +242,15 @@ export function actionProblem(known: KnownAction, { linked = false, now = Date.n
   return known.spec.problem?.(known.details, { services: known.services, linked: linked || !!known.decision, now });
 }
 
+/** What a yes on the card still waits for: the owner must have seen where it goes and everything that goes out. Once nothing is
+ * left to do anywhere, it waits for nothing, because it only tells the employee what became of it. */
+export function yesWaitsFor({ places, problem, confirm }: { places: readonly ActionPlace[]; problem?: string | undefined; confirm?: string | undefined }, card: { photos: boolean; ticked: boolean }) {
+  const open = places.filter(place => !place.state);
+  if (places.length && !open.length) return undefined;
+  return problem ?? open.find(place => place.problem)?.problem ?? (!open.length || open.some(place => !place.binding) ? "Wait a moment, so you can see exactly where this goes."
+    : !card.photos ? "Wait for the photos, so you can see exactly what goes out." : confirm && !card.ticked ? "Tick the box above first." : undefined);
+}
+
 /** A name from code in plain words, such as "Opening hours" for `opening_hours`. */
 export function sentence(name: string) {
   const words = name.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_\-./]+/g, " ").trim().toLowerCase();

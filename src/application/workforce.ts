@@ -207,7 +207,7 @@ type Place = {
   /** Whether one that repeats may have begun. */
   begun?(request: WorkRequest): Promise<boolean>;
   /** For the café's own history: `post` where the owner can later ask what came back on it. */
-  post?: string; purpose?: { type: EmailPurpose["type"]; terms?: ReturnType<typeof orderTerms> } | undefined;
+  post?: string;
 };
 const socialLabels: ReadonlySet<string> = new Set(Object.values(socialToolkits).map(toolkitLabel));
 /** Whether a receipt says that it happened. A routine's own receipt is marked when it is asked for, and names it once it exists. */
@@ -2422,9 +2422,11 @@ export class Workforce {
   }
 
   /** What became of an action that follows an approved plan, in the café's shared history. The private draft, its recipients and
-   * the service's own ID stay where they were. */
-  private async recordDelivery(c: WorkforceConnection, owner: Owner, plan: KnowledgeVersion, service: ServiceId, request: string, state: "sent" | "discarded" | "unknown", place?: Place) {
+   * the service's own ID stay where they were. `also` is saved with it or not at all. */
+  private async recordDelivery(c: WorkforceConnection, owner: Owner, plan: KnowledgeVersion, { details }: KnownAction, service: ServiceId, request: string, state: "sent" | "discarded" | "unknown", place?: Place, also?: () => Promise<unknown>) {
+    const { purpose } = details as { purpose?: EmailPurpose };
     await this.withOwnerAuthority(c, owner, async () => {
+      await also?.();
       const row = await this.store.knowledgeVersion(owner.businessId, plan, c);
       if (!row || row.role || row.author !== "owner" || row.author_id !== owner.userId || !row.evidence?.choice?.accepted) return;
       const id = uuidv5("delivery", request), original = await this.store.knowledgeVersion(owner.businessId, { id, revision: 1 }, c);
@@ -2435,7 +2437,7 @@ export class Workforce {
       const value: CafeKnowledgeInput = { subject: row.subject, topic: mail ? "Email delivery" : "Publication", source: name,
         lesson: state === "unknown" ? what + " delivery unconfirmed" : what + " " + state, effectiveFrom: new Date().toISOString(),
         evidence: { basis: [plan], delivery: { ...kept, ...(mail ? {} : { channel: name }), decision: plan, state, request,
-          ...(place?.post ? { post: place.post } : {}), ...(place?.purpose ? { purpose: place.purpose.type, terms: place.purpose.terms } : {}) } } };
+          ...(place?.post ? { post: place.post } : {}), ...(purpose ? { purpose: purpose.type, terms: purpose.type === "order" ? orderTerms(purpose) : undefined } : {}) } } };
       const actor = { id: owner.userId, kind: "owner" as const };
       if (!(original ? await this.store.reviseCafeKnowledge(owner.businessId, actor, id, 1, value, c)
         : await this.store.rememberCafeKnowledge(owner.businessId, actor, id, value, c))) throw conflict();
@@ -2453,7 +2455,7 @@ export class Workforce {
     const seal = this.sendBinding(vault.id, version, grant), body = approvedText(email.body, purpose) ?? "", to = email.to[0].toLowerCase();
     const token = async () => (await tokenCrypto()).decryptToken(grant.refresh_token_enc);
     const correlation = (request: WorkRequest, digest: string) => createHmac("sha256", this.grantSecret).update(JSON.stringify([request, digest, seal])).digest("hex");
-    return { account: grant.email, seal, purpose: purpose && { type: purpose.type, terms: purpose.type === "order" ? orderTerms(purpose) : undefined },
+    return { account: grant.email, seal,
       // A second plan or employee can prepare the same order or outreach. Keep the recipient and the approved text out of shared
       // records, and reserve the exact effect independently of its plan and native call.
       effects: purpose ? [...(known.decision ? [JSON.stringify(["mail", purpose.type, known.decision.id, to])] : []),
@@ -2576,16 +2578,24 @@ export class Workforce {
         return tell({ status: words.declined });
       }
       if (linkedPlan && !places.every(sameYes)) throw new AccessError(409, "You already said yes to this for another plan. Choose that plan again, or none.");
-      const deliver = (tried: Tried, state: "sent" | "discarded" | "unknown") => plan && sameYes(tried) ? this.recordDelivery(c, owner, plan, tried.service, tried.request.id, state, tried.place) : undefined;
+      const deliver = async (tried: Tried, state: "sent" | "discarded" | "unknown", also?: () => Promise<unknown>) =>
+        plan && sameYes(tried) ? this.recordDelivery(c, owner, plan, known!, tried.service, tried.request.id, state, tried.place, also) : also?.();
+      // It happened: the receipt and the café's history say so together. If the history cannot, the receipt still does.
+      const complete = async (tried: Tried, request: WorkRequest, id: string) => {
+        const receipt = () => this.store.recordRequest(c, request, id);
+        await deliver(tried, "sent", receipt).catch(async (error: unknown) => { await receipt(); throw error; });
+        tried.state = "done"; tried.id = id;
+      };
       // What was begun before is settled first. A service that can say what it sent is asked; nothing is sent again.
       for (const tried of places) if (tried.receipt) {
         const { request_id, kind, input_digest, native_id } = tried.receipt, request = { ...tried.request, id: request_id, kind };
-        if (happened(tried.receipt)) { tried.state = "done"; tried.id = native_id ?? undefined; await deliver(tried, "sent"); continue; }
-        tried.place = await this.store.transaction(c, () => open(tried.service)).catch(() => undefined);
+        const done = happened(tried.receipt);
+        if (!done || plan && sameYes(tried)) tried.place = await this.store.transaction(c, () => open(tried.service)).catch(() => undefined);
+        if (done) { tried.state = "done"; tried.id = native_id ?? undefined; await deliver(tried, "sent"); continue; }
         if (tried.place?.repeats) continue;
         await deliver(tried, "unknown");
         const found = await tried.place?.find?.(request, input_digest);
-        if (found) { await this.store.recordRequest(c, request, found); tried.state = "done"; tried.id = found; await deliver(tried, "sent"); }
+        if (found) await complete(tried, request, found);
         else { tried.state = "unconfirmed"; tried.error = unconfirmed(tried.service); }
       }
       const outcome = (none: string): Decided => {
@@ -2667,9 +2677,8 @@ export class Workforce {
             tried.error = failure ? new AccessError(failure.limited ? 429 : failure.stage === "refresh" && !failure.revoked ? 502 : 409, failure.message) : error;
             continue;
           }
-          await this.store.recordRequest(c, request, did.receipt);
-          Object.assign(tried, { state: "done", id: did.receipt, result: did.result });
-          await deliver(tried, "sent");
+          if (did.result) tried.result = did.result;
+          await complete(tried, request, did.receipt);
         }
       }
       const failed = places.filter(({ state }) => state !== "done" && state !== "rejected");

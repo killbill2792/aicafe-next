@@ -3025,7 +3025,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         evidence:{basis:[],choice:{proposal:plan,response:"Share a café photo",accepted:true,receipt:"fixture-photo-choice"}},
       },c));
       const post={request:{action:"post",details:{photos:[imageId],text:"New photo"}},services:["instagram"],...during,decision:plan};
-      await decide("post",post);await decide("post",post);
+      await decide("post",post);
+      // Stopped between the post and the café's history: the next yes posts nothing and still says whose post it was.
+      expect((await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and evidence->'delivery'->>'channel'='Instagram'",[businessId])).rowCount).toBe(1);
+      await decide("post",post);
       expect(posts).toBe(1);
       expect(String(await workforce.publicationImage(ticket))).toBe("photo");
       await expect(workforce.publicationImage(ticket+"x")).rejects.toMatchObject({status:404});
