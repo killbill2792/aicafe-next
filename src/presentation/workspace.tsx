@@ -22,7 +22,8 @@ import type { OwnerQuestionRecord } from "../application/conversation-contract";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
-import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary, type SquareConnectionSummary, type ToastConnectionInput, type ToastConnectionSummary } from "../application/workspace-contract";
+import { isSocial, type SocialService } from "../application/owner-actions";
+import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type SocialConnectionSummary, type SquareConnectionSummary, type ToastConnectionInput, type ToastConnectionSummary } from "../application/workspace-contract";
 import { Ambient, AreYouSure, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
@@ -298,6 +299,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   useQuestionReminders(data.pending, data.questions, data.remind, toast, go);
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
+  const facebook = useExternalConnection("facebook", view.name === "connections");
   const square = useExternalConnection("square", view.name === "connections");
   const till = useExternalConnection("toast", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
@@ -411,7 +413,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
           {view.name === "employee" && <Profile key={view.id} id={view.id} section={view.section} />}
-          {view.name === "connections" && <Connections google={google} instagram={instagram} square={square} toast={till} />}
+          {view.name === "connections" && <Connections google={google} instagram={instagram} facebook={facebook} square={square} toast={till} />}
         </main>
         </CanvasSplitThread>
 
@@ -427,7 +429,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "draft" && <DraftPanel key={panel.id} panel={panel} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
-            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} square={square} toast={till} />}
+            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} facebook={facebook} square={square} toast={till} />}
             {panel.kind === "computer" && threadEmployee && <ComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} take={panel.take} />}
           </aside></CanvasSplitDocument>
         )}
@@ -480,12 +482,12 @@ function FilePanel({ conversationId, artifactId, name }: { conversationId: strin
   </div>;
 }
 
-type ConnectionProvider = "google" | "instagram" | "square" | "toast";
-type ExternalSummary = GoogleConnectionSummary | InstagramConnectionSummary | SquareConnectionSummary | ToastConnectionSummary;
-const connectionNames = {google:"Google",instagram:"Instagram",square:"Square",toast:"Toast"} as const;
-/** The point-of-sale systems have no picture here: their first letter stands for them. */
-const connectionLetters:Partial<Record<ConnectionProvider,string>> = {square:"S",toast:"T"};
-const connectionDescriptions = {toast:"Sales, orders, menus, labor and stock · read only",google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights",square:"Sales, orders, items, stock and customers · read only"} as const;
+type ConnectionProvider = "google" | SocialService | "square" | "toast";
+type ExternalSummary = GoogleConnectionSummary | SocialConnectionSummary | SquareConnectionSummary | ToastConnectionSummary;
+const connectionNames = {google:"Google",instagram:"Instagram",facebook:"Facebook",square:"Square",toast:"Toast"} as const;
+/** Systems without a picture here: their first letter stands for them. */
+const connectionLetters:Partial<Record<ConnectionProvider,string>> = {facebook:"F",square:"S",toast:"T"};
+const connectionDescriptions = {toast:"Sales, orders, menus, labor and stock · read only",google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights",facebook:"Your Page’s posts, comments and insights",square:"Sales, orders, items, stock and customers · read only"} as const;
 const squareSandbox = (connection:ExternalConnection) => !!connection.summary && "environment" in connection.summary && connection.summary.environment==="sandbox";
 
 function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
@@ -494,6 +496,8 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
   const [busy,setBusy] = useState(true);
   const [error,setError] = useState<string | null>(null);
   const returned = useRef(false);
+  // Read before the first of them clears it from the address.
+  const arrived = useRef(typeof window==="undefined" ? "" : window.location.hash);
   const endpoint = workspaceEndpoints[provider];
   const request = useCallback(async (method:"GET"|"POST"|"DELETE",body?:object) => {
     const response = await authorizedFetch(endpoint,{method,...(body ? {headers:{"Content-Type":"application/json"},body:JSON.stringify(body)} : {})});
@@ -506,9 +510,11 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
     if (!enabled) {returned.current=false;return;}
     if (returned.current) return;
     returned.current=true;
-    const prefix = "#"+provider+"-consent?";
-    const complete=window.location.hash.startsWith(prefix);
-    const params=complete ? new URLSearchParams(window.location.hash.slice(prefix.length)) : null;
+    // One callback serves every social service: each asks for its own, and the server completes the one that was being connected.
+    const prefix = isSocial(provider) ? "#social-consent?" : "#"+provider+"-consent?";
+    const complete=arrived.current.startsWith(prefix);
+    const params=complete ? new URLSearchParams(arrived.current.slice(prefix.length)) : null;
+    arrived.current="";
     if (complete) window.history.replaceState(null,"","#connections");
     setBusy(true);setError(null);
     void (async () => {
@@ -516,7 +522,7 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
         if ((provider==="google" || provider==="square") && params?.get("state")) {
           const code=params.get("code"),iss=params.get("iss");
           setSummary(await request("POST",{action:"complete",state:params.get("state"),...(code?{code}:{}),...(iss?{iss}:{})}));
-        } else if (provider==="instagram" && params?.get("session_uri")) {
+        } else if (isSocial(provider) && params?.get("session_uri")) {
           setSummary(await request("POST",{action:"complete",sessionUri:params.get("session_uri")}));
         } else await refresh();
       } catch (failure) {
@@ -529,7 +535,7 @@ function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
     setBusy(true);setError(null);
     try {
       if(disconnect) setSummary(await request("DELETE"));
-      else if(finish && provider==="instagram")setSummary(await request("POST",{action:"complete"}));
+      else if(finish && isSocial(provider))setSummary(await request("POST",{action:"complete"}));
       else {
         const result=await request("POST",{action:"start"});
         const url=new URL(result.url);
@@ -582,18 +588,18 @@ function externalDescription(provider:ConnectionProvider, connection:ExternalCon
   return connectionDescriptions[provider]+(provider==="square"&&squareSandbox(connection)?" · test mode":"");
 }
 
-function Connections({google,instagram,square,toast}:Record<ConnectionProvider,ExternalConnection>) {
+function Connections({google,instagram,facebook,square,toast}:Record<ConnectionProvider,ExternalConnection>) {
   const data=useWorkspace(),nav=useNav();
   const using=data.employees.filter(e=>e.state==="active");
   // A till this deployment can't connect is not offered.
-  const external=[...(toast.summary?.state==="unavailable"?[]:[{provider:"toast" as const,connection:toast}]),{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram},
+  const external=[...(toast.summary?.state==="unavailable"?[]:[{provider:"toast" as const,connection:toast}]),{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram},{provider:"facebook" as const,connection:facebook},
     ...(square.summary?.state==="unavailable"?[]:[{provider:"square" as const,connection:square}])];
   // One that can't be reached just now is no less connected than it was.
   const isLinked=(x:typeof external[number])=>x.connection.summary?.state==="connected"||x.connection.summary?.state==="unreachable";
   const linked=external.filter(isLinked), available=external.filter(x=>!isLinked(x));
   const row=({provider,connection}:typeof external[number])=>{
     const state=connection.summary?.state;
-    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="instagram"?"Continue":"Connect"):state==="disconnected"?"Connect":state==="unreachable"?"Can’t be reached":"Retry";
+    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(isSocial(provider)?"Continue":"Connect"):state==="disconnected"?"Connect":state==="unreachable"?"Can’t be reached":"Retry";
     return <ConnectionRow key={provider} id={provider} title={connectionNames[provider]} description={externalDescription(provider,connection)+(provider==="google"&&connection.summary&&"services" in connection.summary&&connection.summary.services.includes("gmail")
       ?(connection.summary.sends?" · reads email, sends what you approve":" · reads email · reconnect to send email"):"")}
       mark={connectionLetters[provider]?undefined:provider+"-mark"} logo={connectionLetters[provider]} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
@@ -652,7 +658,7 @@ function ConnectionDetail(connections:Record<ConnectionProvider,ExternalConnecti
   return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo"+(letter?"":" "+provider+"-mark")} style={{width:44,height:44}}>{letter}</span><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
     <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="unreachable"?"Can’t be reached":connection.busy&&!state?"Checking":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":provider==="square"?"Read only, through Square's own MCP":provider==="toast"?"Read only, scoped to your café":"Managed by Composio"}</dd></dl>
     {provider==="square"&&squareSandbox(connection)&&<p role="status">Test mode: this connects a Square Sandbox test shop with sample data, not a real Square account.</p>}
-    {provider==="instagram"&&state==="unavailable"&&<p role="status">Instagram authorization is being configured by AI Cafe. No additional Meta application is required.</p>}
+    {isSocial(provider)&&state==="unavailable"&&<p role="status">{connectionNames[provider]} authorization is being configured by AI Cafe. No additional Meta application is required.</p>}
     {provider==="toast"&&state==="unreachable"&&<p role="status">Toast couldn’t be reached just now. This doesn’t mean it’s disconnected.</p>}
     {provider==="toast"&&state==="needs-reconnect"&&<p role="status">Toast doesn’t accept the saved keys for this location any more. Enter new ones from Toast.</p>}
     {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
@@ -660,7 +666,7 @@ function ConnectionDetail(connections:Record<ConnectionProvider,ExternalConnecti
     {connection.error&&<p role="alert">{connection.error}</p>}
     {entering&&<ToastKeys connection={connection}/>}
     {provider!=="toast"&&state==="needs-reconnect"&&<p role="status">Disconnect it first, then connect it again.</p>}
-    {!(entering&&state==="disconnected")&&<div className="btnrow">{provider==="instagram" && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}
+    {!(entering&&state==="disconnected")&&<div className="btnrow">{isSocial(provider) && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}
       {state==="unreachable"&&<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Check again</button>}
       {!state||state==="unavailable"?<button className="btn" disabled={connection.busy} onClick={()=>void connection.retry()}>Retry</button>
         :state==="disconnected"?<button className="btn primary" disabled={connection.busy} onClick={()=>void connection.change(false)}>Connect {connectionNames[provider]}</button>

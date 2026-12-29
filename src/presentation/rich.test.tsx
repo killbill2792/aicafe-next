@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { employeeComponentSchemas } from "../application/generative-ui";
-import { generativeToolkit, ownerAnswers, ownerComponentLibrary, QuestionCard } from "./rich";
+import { ActionCard, generativeToolkit, ownerAnswers, ownerComponentLibrary, QuestionCard } from "./rich";
 import { WorkspaceProvider, type Account } from "./workspace-data";
 import { NavContext, type Nav } from "./ui";
 
@@ -58,22 +58,75 @@ it("returns every action in a prompt to the employee as the owner's answer", () 
   expect(ownerAnswers.has("anything")).toBe(true);
 });
 
-it("shows an employee's email with Send and Discard, and says sent only on the send result", () => {
-  const Card = generativeToolkit.send_email!.render as unknown as React.ComponentType<object>;
-  const email = { to: ["a@example.test"], cc: ["b@example.test"], subject: "Menu", body: "Hi" };
-  const render = (props: object) => shown(<Card {...{ toolName: "send_email", args: email, status: { type: "complete" }, respondToApproval: vi.fn(), ...props }} />);
-  const open = render({ approval: { id: "email:t:c" } });
-  for (const text of ["wants to send an email", "Can I send this email?", "Menu", "<dt>To</dt><dd>a@example.test", "<dt>Cc</dt><dd>b@example.test", "Hi", "Checking…"]) expect(open).toContain(text);
+const Card = generativeToolkit.request_action.render as unknown as import("react").ComponentType<object>;
+const waiting = { status: { type: "requires-action", reason: "tool-calls" }, approval: { id: "action:t:c:v" }, respondToApproval: vi.fn() };
+const request = (action: string, services: string[], details: object, rest: object = {}) => ({ request: { action, details }, services, ...rest });
+const until = { validFrom: "2026-01-01T00:00:00Z", expiresAt: "2126-01-01T00:00:00Z" };
+
+it("shows an email whole, with Send and Decline, and says sent only on its result", () => {
+  const email = request("send_email", ["gmail"], { to: ["a@example.test"], cc: ["b@example.test"], subject: "Menu", body: "Hi\n\nSee you at 8." });
+  const render = (props: object) => shown(<Card {...{ toolName: "request_action", args: email, ...waiting, ...props }} />);
+  const open = render({});
+  for (const text of ["Can I send this email?", "Menu", "<dt>To</dt><dd>a@example.test", "<dt>Cc</dt><dd>b@example.test", "See you at 8.", "Checking…"]) expect(open).toContain(text);
   // Pressing Send is not the email being sent.
-  expect(render({ approval: { id: "email:t:c", approved: true } })).not.toContain("Email sent");
-  const sent = render({ result: JSON.stringify({ status: "sent" }) });
+  expect(render({ approval: { id: "action:t:c:v", approved: true } })).not.toContain("Email sent");
+  const sent = render({ approval: undefined, result: JSON.stringify({ status: "done" }) });
   expect(sent).toContain("Email sent · Menu · a@example.test");
   // The email is a card in the conversation, never a step inside the working-steps group.
   expect(sent).not.toContain("tool-fallback");
-  expect(render({ result: { status: "discarded" } })).toContain("Email declined · Menu");
-  expect(render({ approval: { id: "email:t:c", approved: false } })).toContain("Email declined · Menu");
-  expect(render({ result: { status: "rejected", reason: "The email is incomplete" } })).toContain("Email not sent · Menu · The email is incomplete");
-  expect(render({ approval: { id: "email:t:c", resolution: "closed" } })).toContain("Email closed without a decision · Menu");
+  expect(render({ approval: undefined, result: { status: "declined" } })).toContain("Email declined · Menu");
+  expect(render({ approval: { id: "action:t:c:v", approved: false } })).toContain("Email declined · Menu");
+  expect(render({ approval: undefined, result: { status: "rejected", reason: "The address is wrong" } })).toContain("Email not sent · Menu · The address is wrong");
+  expect(render({ approval: { id: "action:t:c:v", resolution: "closed" } })).toContain("Email closed without a decision · Menu");
+});
+
+it("shows every photo and all the words of a post to two places on one card, and where it went when only one took it", () => {
+  const photos = ["1", "2", "3"].map(n => n.repeat(8) + "-1111-4111-8111-111111111111");
+  const args = request("post", ["instagram", "facebook"], { photos, text: "Our new mocha.\n\nTry it this week." }, until);
+  const open = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);
+  expect(open).toContain("Can I post this on Instagram and Facebook?");
+  expect(open.match(/Loading the picture…/g)).toHaveLength(3);
+  for (const text of ["Our new mocha.", "Try it this week.", "Answer by"]) expect(open).toContain(text);
+  const result = { status: "partly", places: { instagram: { status: "done" }, facebook: { status: "not done" } } };
+  expect(shown(<Card {...{ toolName: "request_action", args, result, status: { type: "complete" } }} />)).toContain("Post published on Instagram only · Our new mocha.");
+});
+
+it("says why a yes has to wait", () => {
+  const purpose = { type: "order", item: "Milk", packs: 4, packSize: "750 mL", price: 2.46, currency: "USD", expiresAt: until.expiresAt };
+  const args = request("send_email", ["gmail"], { purpose, to: ["a@example.test"], subject: "Order", body: "Please deliver" });
+  const open = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);
+  // The order's terms are part of the text the owner approves.
+  for (const text of ["Can I place this order?", "Maximum total 9.84 USD", "needs an approved plan"]) expect(open).toContain(text);
+  expect(open).not.toContain("I verified the supplier");
+});
+
+it("shows a routine with its schedule and what it does", () => {
+  const args = request("add_routine", ["aicafe"], { name: "Monday oat milk check", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Count the oat milk cartons." });
+  const html = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);
+  expect(html).toContain("Monday oat milk check");
+  expect(html).toMatch(/Mondays at 8:00\sAM P[SD]T/);
+  expect(html).toContain("Count the oat milk cartons.");
+  const added = shown(<Card {...{ toolName: "request_action", args, result: { status: "done" }, status: { type: "complete" } }} />);
+  expect(added).toContain("Routine added · Monday oat milk check");
+});
+
+it("shows every detail of an action the app does not know, and offers no yes the app could not carry out", () => {
+  const args = request("set_ad_budget", ["some_service"], { campaign: "Winter", budget: { amount: 40, currency: "USD" }, days: ["Friday", "Saturday"], paused: false, copy: "Line one\nLine two" });
+  const said = ["set ad budget", "Winter", "40", "USD", "Friday, Saturday", "No", "Line one\nLine two"];
+  const own = shown(<Card {...{ toolName: "request_action", args, ...waiting }} />);
+  for (const text of [...said, "AI Cafe can’t do this for you yet."]) expect(own).toContain(text);
+  // The platform's own approval of a connected tool has the same card, with every argument, and can be answered.
+  const native = shown(<ActionCard conversationId="chat" toolName="some_service/set_ad_budget" args={args.request.details as never} result={undefined} approval={{ id: "native" }} respondToApproval={vi.fn()} />);
+  for (const text of said) expect(native).toContain(text);
+  expect(native).not.toContain("can’t do this");
+});
+
+it("still draws what was asked and answered before there was one form", () => {
+  const Old = generativeToolkit.send_email.render as unknown as import("react").ComponentType<object>, Routine = generativeToolkit.request_routine.render as unknown as import("react").ComponentType<object>;
+  const email = { to: ["a@example.test"], subject: "Menu", body: "Hi" };
+  expect(shown(<Old {...{ toolName: "send_email", args: email, ...waiting, approval: { id: "email:t:c" } }} />)).toContain("Can I send this email?");
+  expect(shown(<Old {...{ toolName: "send_email", args: email, result: { status: "discarded" }, status: { type: "complete" } }} />)).toContain("Email declined · Menu");
+  expect(shown(<Routine {...{ toolName: "request_routine", args: { schedule: { type: "periodic", name: "Oat milk", expression: "0 8 * * 1", timezone: "UTC", instructions: "Count" } }, result: { status: "created" }, status: { type: "complete" } }} />)).toContain("Routine added · Oat milk");
 });
 
 it("holds a plan's answer controls until the saved plan is on screen, and not once it is answered", () => {
@@ -102,20 +155,8 @@ it("lists on a question every colleague who needs the same thing, with what each
   expect(render()).not.toContain("asked too");
 });
 
-it("shows a routine request as one compact card: its name, its schedule in words, yes, no, or a change", () => {
-  const Card = generativeToolkit.request_routine!.render as unknown as React.ComponentType<object>;
-  const args = { type: "periodic", name: "Monday oat milk check", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Count the oat milk cartons and compare to the threshold." };
-  const html = shown(<Card {...{ toolName: "request_routine", args, status: { type: "requires-action", reason: "tool-calls" }, approval: { id: "routine:t:c" }, respondToApproval: vi.fn() }} />);
-  expect(html).toContain("Monday oat milk check");
-  expect(html).toMatch(/Mondays at 8:00\sAM P[SD]T/);
-  expect(html).not.toContain("Count the oat milk cartons");
-  const added = shown(<Card {...{ toolName: "request_routine", args: { schedule: args }, result: { status: "created" }, status: { type: "complete" }, respondToApproval: vi.fn() }} />);
-  expect(added).toContain("Routine added · Monday oat milk check");
-  expect(added).not.toContain("Add it");
-});
-
 it("keeps owner actions, message receipts and generated answers out of the activity group", () => {
-  for (const name of ["prompt_user", "request_routine", "send_email", "message_coworker", "present", "render_spec", "render_chart", "show_widget", "document_draft", "create_image"] as const) {
+  for (const name of ["prompt_user", "request_action", "request_routine", "send_email", "message_coworker", "present", "render_spec", "render_chart", "show_widget", "document_draft", "create_image"] as const) {
     expect(generativeToolkit[name]?.display, name).toBe("standalone");
   }
 });

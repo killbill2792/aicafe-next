@@ -11,6 +11,12 @@ import { Icon } from "./icons";
 export const startLabel = (card: Pick<LibraryCardView, "start">) =>
   card.start === "ready" ? "Ready today" : card.start === "sign-in" ? "One sign-in" : "Needs info";
 
+/** Where a card that posts can do so, and what to connect for the rest, so it promises only what works. */
+const places = ({ posts }: Pick<LibraryCardView, "posts">, name: string) => !posts?.connect.length ? undefined
+  : posts.on.length ? `Posts go to ${posts.on.join(" and ")}. Connect ${posts.connect.join(" and ")} in Connections to post there too.`
+  : `Connect ${posts.connect.join(" or ")} in Connections first. ${name} can’t post until then.`;
+const unconnected = (card: LibraryCardView | OwnResponsibility) => "posts" in card && !!card.posts && !card.posts.on.length;
+
 /** What each card of the library is worth, shown as a discount to nothing. Display only: nothing is charged for a card. */
 const cardPriceCents = 500;
 export function CardPrice() {
@@ -86,7 +92,7 @@ function CardTile({ card, name, latest, onOpen, onSwitch }: {
         <small>{last ? `Latest: ${last.results[0]?.lesson}` : line}</small>
       </button>
       <div className="duty-foot">
-        {"start" in card ? <span className={"tag " + (card.start === "ready" ? "ok" : "mute")}>{card.active && card.start !== "ready" ? "Needs you" : startLabel(card)}</span>
+        {"start" in card ? <span className={"tag " + (card.start === "ready" ? "ok" : "mute")}>{card.active && card.start !== "ready" ? "Needs you" : unconnected(card) ? "Connect first" : startLabel(card)}</span>
           : <span className="tag mute">Your own</span>}
         <button ref={toggle} className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`}
           disabled={busy} onClick={() => setAsking(!card.active)} />
@@ -186,6 +192,7 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
     {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} returnTo={toggle} onNo={() => setConfirming(null)}
       onYes={() => { setBusy(true); void onSwitch(card, confirming).finally(() => { setBusy(false); setConfirming(null); }); }} />}
     {library && card.active && card.start !== "ready" && card.needs && <div className="banner" role="status"><Icon n="alert" /><span>Needs you: {card.needs}</span></div>}
+    {library && places(card, name) && <div className="banner" role="status"><Icon n="plug" /><span>{places(card, name)}</span></div>}
     {library && <>
       <div className="cap">How it works</div>
       <ol className="group duty-steps">{card.steps.map((step, i) => <li className="g-row static" key={i}><span className="duty-n">{i + 1}</span><span className="tt"><b>{withName(step, name)}</b></span></li>)}</ol>

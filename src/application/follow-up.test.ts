@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import type {CafeKnowledge,KnowledgeEvidence} from "../business/workforce-store";
 import {calculateReport,availableReports,type ReportInput} from "./follow-up";
-import {approvedText,emailApprovalId,orderTerms} from "./conversation-contract";
+import {actionId,approvedText,orderTerms} from "./owner-actions";
 
 const basis={id:"source",revision:2};
 const run=(evidence:Partial<KnowledgeEvidence>,kind:ReportInput["kind"],values:ReportInput["values"])=>
@@ -23,7 +23,8 @@ describe("operating observations",()=>{
     const purpose={type:"order" as const,item:"Milk",packSize:"1 L",packs:3,price:2.01,currency:"USD",expiresAt:"2027-02-02T01:00:00Z"};
     expect(approvedText("Deliver",purpose)).toContain("Maximum total 6.03 USD");
     expect(orderTerms({...purpose,price:0.005})).toBeUndefined();
-    expect(emailApprovalId("a","b",{purpose})).not.toEqual(emailApprovalId("a","b",{purpose:{...purpose,packs:4}}));
+    const asked=(terms:object)=>actionId({name:"send_email",turn_id:"a",call_id:"b",arguments:{purpose:terms}});
+    expect(asked(purpose)).not.toEqual(asked({...purpose,packs:4}));
   });
 });
 

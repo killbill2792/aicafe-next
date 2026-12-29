@@ -115,11 +115,12 @@ export function DecisionCard({ ask, question, sub, figure, figureNote, sign = "a
       <CollapsibleContent className="owner-settled-body"><p className="owner-title">{question}</p>{sub && <p>{sub}</p>}{children}</CollapsibleContent>
     </CollapsibleRoot>{after}</>;
   }
+  // The whole card is in the colour of who asks, wherever it is, and not of who is chosen on the page around it.
   const style = employee ? { "--emp": resolveLook(employee.id, employee.appearance, nav.family).accent } as CSSProperties : undefined;
   // It stays mounted until the answer is saved, so a card that has to come back still holds what was typed.
   return <>
-    <div className="decision-fold" data-state={state} data-way={reaction?.way} hidden={state === "left"}>
-      <section className="decision" aria-label={employee ? employee.name + " " + ask : ask} style={style}>
+    <div className="decision-fold" data-state={state} data-way={reaction?.way} hidden={state === "left"} style={style}>
+      <section className="decision" aria-label={employee ? employee.name + " " + ask : ask}>
         <div className="decision-body" inert={!!state}>
           {(place.top || place.openChat) && <div className="decision-top">{place.top}
             {place.openChat && <button type="button" className="link" onClick={place.openChat}>Open chat</button>}

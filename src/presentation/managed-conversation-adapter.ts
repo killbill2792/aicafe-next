@@ -2,15 +2,16 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
+  CompositeAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, unstable_convertExternalMessages, unstable_createExternalMessageConversionCache, type Unstable_ExternalMessageConversionCache, useExternalStoreRuntime, type AppendMessage, type MessageStatus,
   type ThreadMessageLike, type ThreadMessage, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
+import { PhotoAttachmentAdapter, WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  colleagueReads, drawingTools, planMessage, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  colleagueReads, drawingTools, planMessage, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, approvalTool, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
+import { isActionId, type ActionAnswer } from "../application/owner-actions";
 
 
 // ExternalStoreRuntime invalidates its native conversion cache when this callback changes.
@@ -77,11 +78,11 @@ export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: st
  * request was carried out at once (an email, a post, a routine). */
 export async function postApproval(fetchAuthorized: BrowserFetch, endpoint: string, requestId: string,
   { approved, reason, text }: { approved?: boolean; reason?: string; text?: string }) {
-  const binding = approved && reason && (requestId.startsWith("email:") || requestId.startsWith("publication:"))
-    ? reason.startsWith("{") ? JSON.parse(reason) : { sendBinding: reason } : {};
+  // What the card had on screen goes back with a yes (ActionAnswer), in the one field Assistant UI's response has for it.
+  const shown = approved && reason && isActionId(requestId) ? JSON.parse(reason) as ActionAnswer : {};
   const response = await keepSending(fetchAuthorized)(endpoint + "/approvals", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...binding, requestId, decision: approved ? "approve" : "deny", ...(text?.trim() ? { note: text.trim() } : {}) }),
+    body: JSON.stringify({ ...shown, requestId, decision: approved ? "approve" : "deny", ...(text?.trim() ? { note: text.trim() } : {}) }),
   });
   const body = await response.json().catch(() => null) as { error?: string; status?: string; reason?: string } | null;
   if (!response.ok) throw new Error(body?.error ?? "The approval was not confirmed. Try again.");
@@ -469,7 +470,7 @@ export function toAssistantMessages(
     const approved = answeredApprovals[approval.id], handoff = approval.id.startsWith("desktop:");
     const input = handoff && call && "arguments" in call ? parsedArguments(call.arguments) : approval.arguments;
     return { type:"tool-call",toolCallId:call && "call_id" in call && call.call_id ? call.call_id : "approval:"+approval.id,
-      toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
+      toolName:handoff?"request_desktop_handoff":approvalTool(approval),
       args:(input??{}) as never,...(!input?{argsText:""}:{}),
       // The café's own requests can be answered in words too. A native approval takes only a yes or a no.
       approval:{id:approval.id,prompt:approval.message,...(call && !handoff?{allowFreeform:true}:{}),...(approved===undefined?{}:{approved})} };
@@ -736,7 +737,7 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
 function composerAdapters() {
   const browser = typeof window !== "undefined";
   return {
-    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new WorkspaceDocumentAttachmentAdapter()]),
+    attachments: new CompositeAttachmentAdapter([new PhotoAttachmentAdapter(), new WorkspaceDocumentAttachmentAdapter()]),
     ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
     ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
   };

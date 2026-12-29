@@ -198,15 +198,3 @@ it("sends a Sandbox Square tool's preview authentication to OpenAI and accepts t
   native.agent.tools.find((t:any)=>t.server_label==="square").transport.headers={"x-vercel-protection-bypass":"other"};
   await expect(agents.ensureSessionModel(native.id,{header:"x-test",value:"signed-new",external:{...vaults,tools:[square]}})).rejects.toThrow("Cannot safely preserve");
 });
-
-it("offers draft requests in owner conversations and standing work only, without limits of its own on recipients, subject or message", async () => {
-  const { emailFunctions, parseEmailRequest } = await import("./email");
-  expect(emailFunctions({ kind: "work" })).toMatchObject([{ name:"send_email", async:true }]);
-  expect(emailFunctions({ kind: "peer" })).toEqual([]);
-  expect(emailFunctions({ kind: "conversation" })).toMatchObject([{ name: "send_email", async: true }]);
-  const many = Array.from({ length: 40 }, (_, i) => "guest" + i + "@example.test");
-  const long = parseEmailRequest(JSON.stringify({ to: many, cc: many, subject: "S".repeat(1000), body: "B".repeat(50_000) }));
-  expect(long?.success).toBe(true);
-  // An email still needs someone to send to, a subject and a message.
-  expect(parseEmailRequest(JSON.stringify({ to: [], subject: "Hi", body: "Hello" }))?.success).toBe(false);
-});

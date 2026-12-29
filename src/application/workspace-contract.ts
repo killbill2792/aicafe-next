@@ -41,7 +41,7 @@ export type ReviewEntry = {
   /** The revision an open question may still name: the app has since added only the measure or what stood behind it. */
   of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
-  deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
+  deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:string;state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
   /** The version of the owner's own report of whether it was done, which a new answer replaces. */
   reported?:number;
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
@@ -79,6 +79,8 @@ export type LibraryCardView = {
   id: string; group: string; title: string; line: string; gives: string; shows: string;
   start: "ready" | "sign-in" | "needs"; needs?: string; outcome: "guests" | "money" | "time" | "rules";
   steps: [string, string, string]; active: boolean; changedAt: string | null;
+  /** For a card that posts: where it does so now, and where it could once connected. */
+  posts?: { on: string[]; connect: string[] };
 };
 /** A responsibility the owner wrote for an employee ("Add your own"). */
 export type OwnResponsibility = { id: string; title: string; instructions: string; active: boolean; changedAt: string };
@@ -228,12 +230,12 @@ export type GoogleConnectionSummary = {
   services: Array<"gmail" | "drive" | "calendar" | "sheets" | "docs">;
   /** Google granted sending and AI Cafe keeps the grant, so the owner's Send on an email card sends from Gmail. */
   sends?: boolean;
-  sendBinding?: string;
   /** Native account grant confirmed; an active turn may need to finish before its tool list changes. */
   sessionsPending?: boolean;
 };
 
-export type InstagramConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
+/** Instagram and Facebook. */
+export type SocialConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
 /** Square's own MCP, read only. `sandbox` means the deployment is set to Square's test environment with fake shops. */
 export type SquareConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
   environment?: "production" | "sandbox"; sessionsPending?: boolean };
@@ -254,7 +256,8 @@ export const workspaceEndpoints = {
   adminLessons: "/api/admin?lessons=1",
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
-  instagram: "/api/workspace/instagram",
+  instagram: "/api/workspace/social/instagram",
+  facebook: "/api/workspace/social/facebook",
   square: "/api/workspace/square",
   toast: "/api/workspace/toast",
   employees: "/api/workforce",
@@ -263,7 +266,7 @@ export const workspaceEndpoints = {
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",
   publicationMetrics:"/api/workforce/publication-metrics",
-  publicationPreview:"/api/workforce/publication-preview",
+  actionPreview:"/api/workforce/action-preview",
   reviewBrief: "/api/workforce/cafe-knowledge?brief=1",
   templates: "/api/workforce/templates",
   initialize: "/api/workforce/initialize",

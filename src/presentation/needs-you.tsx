@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { onlyPlan, promptAnswer } from "../application/conversation-contract";
+import { approvalTool, onlyPlan, promptAnswer } from "../application/conversation-contract";
 import { namesPlan, planAsk, workspaceEndpoints, type EmployeeSummary, type PlanAction, type ReviewEntry } from "../application/workspace-contract";
 import { asQuestion, CardPlaceContext, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useReaction, yesNo, type OwnerResponse, type Said } from "./decision-card";
-import { ComputerRequest, EmailRequest, InstagramRequest, needPiece, OwnerApproval, planCard, QuestionCard, RoutineRequest, StaffThread } from "./rich";
+import { ActionCard, ComputerRequest, needPiece, planCard, QuestionCard, StaffThread } from "./rich";
 import { StatusIcon } from "./icons";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { openPlanAsks, pendingKey, pendingTitle, plansAskedIn, questionReminders, useWorkspace, type PendingItem } from "./workspace-data";
@@ -96,9 +96,7 @@ function PendingCard({ item }: { item: PendingItem }) {
     card = approval.id.startsWith("desktop:") ? <ComputerRequest {...props} access={{ connected: true,
         desktop: (action, callId, signal) => data.computer(conversationId, approval, action, callId, signal),
         takeOver: () => { nav.go({ name: "thread", id: conversationId }); nav.openPanel({ kind: "computer", conversationId, take: Date.now() }); } }} />
-      : approval.tool === "send_email" ? <EmailRequest {...props} /> : approval.tool === "request_instagram" ? <InstagramRequest {...props} />
-      : approval.tool === "request_routine" ? <RoutineRequest {...props} />
-      : <OwnerApproval {...props as unknown as Parameters<typeof OwnerApproval>[0]} toolName={approval.tool ?? "approval"} />;
+      : <ActionCard {...props} conversationId={conversationId} toolName={approvalTool(approval)} />;
   }
   return card;
 }

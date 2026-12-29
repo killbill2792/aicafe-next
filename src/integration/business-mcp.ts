@@ -78,6 +78,8 @@ export type EmployeeTools = {
   coworkers: () => Promise<unknown>;
   /** Only present for a verified native session binding: photos come from that conversation. */
   createImage?: (input: z.infer<typeof cafeImageInput>) => Promise<unknown>;
+  /** The photos themselves, from that conversation, kept as café pictures without a change. */
+  ownerPhotos?: () => Promise<unknown>;
   messageCoworker: (employeeId: string, requestId: string, message: string, replyTo: string | undefined, delivery: "now" | "when_idle", newInformation?: boolean) => Promise<unknown>;
 };
 
@@ -440,6 +442,11 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
     inputSchema: cafeImageInput,
     annotations: { destructiveHint: false },
   }, input => result(() => tools.createImage!(input)));
+  if (tools.ownerPhotos) server.registerTool("owner_photos", {
+    description: "Keep the photos the owner attached in this conversation, exactly as they are, so they can be posted. Returns each one's imageId, oldest first, for the photos of a request_action post.",
+    inputSchema: z.strictObject({}),
+    annotations: { destructiveHint: false, idempotentHint: true },
+  }, () => result(() => tools.ownerPhotos!()));
   // Managed Sessions retain the native tool arguments and results. The MCP
   // server never executes widget JavaScript or requests another AI model.
   const presentations = createPresentationTools();

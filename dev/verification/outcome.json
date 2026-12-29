@@ -1,105 +1,102 @@
 {
-  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again. What the owner writes on a plan shows in the chat as their own words, and what only the database itself runs is closed to everyone outside. Toast is shown as Toast with its real state, and the owner can connect and disconnect it. Every connection, person, note, conversation and code asks whether they are sure before it is taken away. Questions for which the owner would do the same thing are one card with every reason on it, and one answer reaches everyone who asked. Each responsibility card shows its $5 price as free, and the sign-in page blames the email and password only when they were refused",
-  "base": "9e1e21d2d6f615e7fc75d5770bb04d80cf47026d",
+  "goal": "Everything an employee wants to do in the owner's name takes one path: one request, one card that shows exactly what will go out, and one set of steps after the yes. An email shows who it goes to and its whole text, a post shows every photo and all its words, and an action the app has never seen shows every detail it holds. The card is the same in the chat, on Home and in Work. The next service needs its connection and its entry in the list, and nothing else",
+  "base": "74fcaf4c931a10c19c161840e65419c26170cbcc",
   "prior": "01be2595ecc373584c32e60b66c6c27da676f27d",
-  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job. The chat drew the whole message the app sends an employee about a plan, though only part of it is the owner's. Nine trigger functions and one view of the older app kept the access Supabase gives to everything new. The row for the till was made when its records were copied into the app, and kept its fixed words after the copy was retired. Two employees' questions were compared with their reasons included, so one thing to do for two reasons stayed two cards. The sign-in page had one sentence for every error.",
-  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost. An owner who wrote two words on a plan saw them inside a line of code. Supabase's security check of December 29 had one critical entry and nine functions open without signing in. The till was listed under the café's name as always connected, also while it could not be reached. On December 26 and 27 two employees each asked the owner, within a minute, to restore the same connection, on two cards. A person who could not sign in because the service was down was told that the email and password did not match.",
-  "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed. A café that has connected nothing is still told what it can connect and who does it. A plan's check keeps its rule, and what is left of a refused job is never done twice. An employee still receives the whole message about a plan. Triggers still fire, and who may read which table does not change. The live café's Toast connection works as it did, and a café on Square or without a till is never told that Toast is connected.",
-  "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card. The profile no longer offers to connect a service whose check failed. The older app's view of staged clock times is no longer open to signed-in people, since no app reads it. The row called records is gone.",
-  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none. Supabase's security check after the migration, which should have no critical entry. Cafés that connect Toast by themselves, and whether each that disconnects can connect again. Open questions asking the owner for the same action on two cards, which should be none, and orders for different products joined on one, which should be none.",
+  "reason": "Email, Instagram and routines were added one after another, each by copying the one before it with its own form, card, database kind and function after the yes. Anything else fell to a card that showed only a name.",
+  "failure": "On December 29 the owner asked why the same thing was being fixed again for a few cases instead of once for all, and why the card did not show the email's words and the photos. A new service meant changing about eight places, a post could hold one picture, and the owner's own photos could not be posted at all.",
+  "preserve": "Nothing goes out without the owner's yes, nothing goes out twice, and what was not confirmed is only looked up. The tick box and terms of a supplier order, sending from the owner's own Gmail, the time window on posts, the comparison of what was shown with what is sent, and the link to a plan. Requests that were already waiting in the old forms still show and can still be answered. Plans, questions and the café computer's requests are as they were.",
+  "retirement": "The three request tools, their three forms, the four cards, the three functions after a yes, the preview for posts alone and the route for Instagram alone are deleted. Old requests are read by one small file, which can go once none is left.",
+  "measure": "In production, requests of each kind the owner answered, and how many of them were asked for again because something was missing on the card, which should be none. Posts that went to one place and later to the other, with neither published twice. The first real Facebook connection, which shows whether Composio's own app may be used by any café.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A decision an employee only saved stays its own record and is listed as a chore. A plan marked as the employees' own work is refused. An offer the staff make still reaches the owner when an employee is named for it.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
+      "expected": "Every value in a request is on its card, for the actions the app knows and for new opening hours, a text to staff or an ad with a budget. One the app cannot carry out offers no yes.",
+      "negative": "src/application/owner-actions.test.ts::draws whatever shape a detail has: nothing is dropped, however deep, empty or long",
+      "positive": "src/presentation/rich.test.tsx::shows every detail of an action the app does not know, and offers no yes the app could not carry out",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
       ]
     },
     "knowledge": {
-      "expected": "A saved decision keeps what stood behind it and gets no goal it was not asked for.",
-      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "expected": "An action that follows an approved plan records what became of it in the shared history, once for each place, without private addresses or text.",
+      "negative": "src/application/owner-actions.test.ts::carries out only a complete request, and only while it is good",
+      "positive": "src/presentation/rich.test.tsx::shows an email whole, with Send and Decline, and says sent only on its result",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
     "connector": {
-      "expected": "propose_plan says whether it is only the employees' own work, and its form is still small enough for the model to read what its fields mean. A read from any connected service is named under the answer, and one that failed is not. A service whose check failed says so, and only one known not to be connected points to the owner. The database's own functions cannot be called from outside, and its triggers still fire. The till is named Toast, its state is what Toast answers now, and new keys replace the saved ones only once Toast accepts them.",
-      "negative": "src/application/workforce-reliability.test.ts::says a service could not be reached instead of offering to connect it, and points to the owner only for one known not to be connected",
-      "positive": "src/integration/pos/toast/client.test.ts::Toast token cache and read-only client tells a fault in AI Cafe's own database from an answer by Toast",
+      "expected": "Instagram and Facebook share one connection that asks for each service's own account and tools. A Page is never guessed between two, and no employee is given a tool that writes. The one form is small enough for the model to read.",
+      "negative": "src/integration/composio.test.ts::what each service does with an approved post posts to the one Page the owner shared, with or without photos, and never guesses between two",
+      "positive": "src/integration/business-mcp.test.ts::keeps each of the app's own forms small enough that the model still reads what its fields mean",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization closes what only the database itself runs to everyone outside, and its triggers still fire"
-      ]
-    },
-    "owner": {
-      "expected": "A plan the owner was asked about shows once with its goal. What nobody asked about has no Approve or Decline. Only the café's signed-in owner reads or changes its Toast connection. Questions are compared by what the owner has to do, another product stays apart, and the one card lists each colleague with their reason.",
-      "negative": "src/ai/managed-agents.test.ts::compares two questions by what the owner has to do, and checks and printed pieces as before",
-      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and none of their choices",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization asks the owner once when employees ask the same thing in different words, and one answer reaches each of them"
-      ]
-    },
-    "routines": {
-      "expected": "What comes back stays under Regular work and Routines. A follow-up scheduled once is a chore that opens where it can be paused or removed. An employee's own one-time job that the AI service refused runs again after its next finished work, once, and only when its run left nothing behind.",
-      "negative": "src/application/workforce-reliability.test.ts::never repeats an own job that may have done something, that somebody stopped, or that was set again",
-      "positive": "src/application/workforce-reliability.test.ts::runs an employee's own one-time job again when the AI service refused it, once, in the next day's work"
-    },
-    "existing-records": {
-      "expected": "Decisions saved before this that were never offered do not become cards. Those changed in the last week are listed as chores. An answer saved with a source card opens without its box and keeps its version when it is changed.",
-      "negative": "src/application/generative-ui.test.ts::no longer offers the source card, and still opens and changes an answer saved with one",
-      "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "staff": {
-      "expected": "Staff sign in on the same page, and read that the app can't be reached instead of that their password is wrong. A café on Square or without a till sees Toast offered and never as connected.",
-      "negative": "src/application/sign-in-words.test.ts::says it can't be reached, is limiting tries, or can't say why, at every step and without blaming what was typed",
-      "positive": "src/application/sign-in-words.test.ts::blames the email and password only when the sign-in service refused them"
-    },
-    "unmapped": {
-      "expected": "The design guide lists the source line among the parts of an answer. A quote of the owner's own still shows as before.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::names under an answer what its own turn read, and nothing under one that read nothing",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::round-trips composer quotes, images and text files through native input"
-    },
-    "conversation": {
-      "expected": "A question in a chat that names a saved idea still shows it, and the idea still gets its goal when that work ends. An answer has one line with what its own turn read, never while it is being written. What the owner wrote on a plan shows as their words over the plan they are about, also in conversations saved before.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows the owner their own words about a plan, not what the app wrote around them for the employee",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::names under an answer what its own turn read, and nothing under one that read nothing",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "verification": {
-      "expected": "The correction names the guess that stayed beside a deliberate act, and the tests keep ordinary records away from the owner. Nothing is written for a person whose access ended while an outside service was being asked.",
-      "negative": "src/integration/pos/toast/account.test.ts::writes nothing for a person whose access ended while Toast was being asked, not even a location",
-      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
-      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps native receipts and employee profiles isolated during history, revocation and cancellation"
       ]
     },
-    "recovery": {
-      "expected": "A one-time job that the AI service refused is found again after days without any finished work. One that may have acted, was stopped, was set again or is more than a week late is not repeated, also when the answer that it was set again was lost and it has run since. A Toast connection that was disconnected comes back with the keys that were kept, after Toast accepts them again.",
-      "negative": "src/application/workforce-reliability.test.ts::never runs an own job twice when the answer that it was set again was lost, however long ago that one ran",
-      "positive": "src/integration/pos/toast/account.test.ts::ends every read on a disconnect, and connects again with the kept keys after asking Toast"
-    },
-    "coworker": {
-      "expected": "One answer reaches every employee who asked for the same thing, as the question that was answered and the owner's words. No choice of their own is ticked, and one who cannot be reached is shown again. Colleague messages are sent and held as before.",
-      "negative": "src/application/conversations.test.ts::takes an answer given while the employee is still writing, once, and passes it to the others who asked the same",
-      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and none of their choices",
+    "owner": {
+      "expected": "The owner sees the account, the photos and every word before a yes counts, and answers on the same card in the chat, on Home and in Work. A post to two places says where it went when only one took it.",
+      "negative": "src/presentation/rich.test.tsx::shows every photo and all the words of a post to two places on one card, and where it went when only one took it",
+      "positive": "src/application/responsibility-library.test.ts::responsibilities library promises a post only where the café is connected, and says what to connect for the rest",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization asks the owner once when employees ask the same thing in different words, and one answer reaches each of them"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
+    "routines": {
+      "expected": "A recurring routine is asked for on the same card with its schedule and what it will do, and is made once after the yes, only in the owner's own conversation.",
+      "negative": "src/presentation/rich.test.tsx::shows a routine with its schedule and what it does",
+      "positive": "src/application/owner-actions.test.ts::offers one tool in owner conversations and standing work only, with the services this deployment can connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+      ]
+    },
+    "existing-records": {
+      "expected": "A request saved in an old form keeps its approval, its receipt and its result words, shows on the new card and can be answered there. What it already did is not done again.",
+      "negative": "src/application/owner-actions.test.ts::names the exact content in the approval, and reads a request from before there was one form as the same request",
+      "positive": "src/presentation/rich.test.tsx::still draws what was asked and answered before there was one form",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "staff": {
+      "unaffected": "Staff do not see or answer what an employee asks the owner to do. Their pages, messages and tasks are not changed."
+    },
+    "conversation": {
+      "expected": "In a chat an open request is one card whose approval names its exact content, and it stays there with what came of it. A changed request is a different approval.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::projects an open request once as a decision about its exact content, and closes it with its result",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps a request saved before there was one form open under the approval it had",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "verification": {
+      "expected": "The tests walk through every action's details and look for each on the card, so a new detail that is not shown fails. The browser journey does the same in the chat, on Home and in Work.",
+      "negative": "src/application/owner-actions.test.ts::shows what does not fit the form as well",
+      "positive": "src/application/owner-actions.test.ts::draws whatever shape a detail has: nothing is dropped, however deep, empty or long"
+    },
+    "recovery": {
+      "expected": "An answer whose confirmation was lost can be sent again and does nothing twice. When one of two places did not answer, a new yes reaches only that one. A routine that was begun is finished as the same one.",
+      "negative": "src/application/conversations.test.ts::confirms a decision sent again after its confirmation was lost, and refuses a different one",
+      "positive": "src/integration/composio.test.ts::Composio managed connections shares one connection between services: each asks for its own toolkit, account and tools",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+      ]
+    },
+    "coworker": {
+      "unaffected": "Messages between colleagues are sent, held and approved as before. An approval of one shows the same words on the shared card."
+    },
     "deadlines": {
-      "unaffected": "No due date or reminder changes. A one-time job still runs at its time, and only one that was refused then runs later."
+      "expected": "A post or reply cannot go out before its time or after it, also when the time passes while the card is open. An order whose terms have run out cannot be placed.",
+      "negative": "src/application/owner-actions.test.ts::carries out only a complete request, and only while it is good",
+      "positive": "src/presentation/rich.test.tsx::shows every photo and all the words of a post to two places on one card, and where it went when only one took it",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
     },
     "meetings": {
-      "unaffected": "A plan proposed in a meeting uses the same form and rule. Nothing else about a meeting changes."
+      "unaffected": "A meeting does not ask for or answer these requests. What is decided in it reaches the conversation as before."
     },
     "zero-staff": {
       "unaffected": "A café without staff follows the same path. Nothing here needs a staff member to exist."
