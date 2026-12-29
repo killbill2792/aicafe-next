@@ -46,7 +46,7 @@ async function answerQuestion(card, { choose, text } = {}) {
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
-  if (/^(sign-in|website-login)/.test(name)) { // SHOT temporary
+  if (/^(sign-in-(?!unreach)|website-login)/.test(name)) { // SHOT temporary
     const picture = (await page.screenshot({ type: "jpeg", quality: 72 })).toString("base64");
     for (let i = 0; i * 60000 < picture.length; i++) console.log("SHOT " + testInfo.project.name + "-" + name + " " + i + " " + picture.slice(i * 60000, (i + 1) * 60000));
   }
@@ -4329,7 +4329,10 @@ test("a website that needs the owner's login asks for it on one card that waits 
   await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
   await expect(card).toContainText("Can you sign in");
   for (const name of ["Take over", "I’m done", "Decline", "Type the login here instead"]) await expect(card.getByRole("button", { name, exact: true })).toBeVisible();
+  // What went wrong before they went to the screen is behind them.
+  await expect(card.getByRole("alert")).toHaveCount(0);
   await picture(card, "still-waiting-chat");
+  await picture(card.getByRole("button", { name: "Decline", exact: true }), "still-waiting-answers-chat");
   expect(sent.splice(0).map(action => action.type)).toEqual(["take", "release"]);
   await card.getByRole("button", { name: "Type the login here instead" }).click();
   await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
@@ -4367,6 +4370,7 @@ test("a website that needs the owner's login asks for it on one card that waits 
   await say("Order the milk for Sunday");
   const again = thread.locator(".decision", { hasText: "order the milk for Sunday" });
   await expect(again.getByRole("status").filter({ hasText: "the login you saved" })).toHaveText("Signing in with the login you saved for shop.example…", { timeout: 20_000 });
+  await expect(again.getByLabel("Password", { exact: true })).toHaveCount(0);
   await picture(again, "saved-first-chat");
   await expect(again.getByRole("alert")).toHaveText("shop.example didn’t accept the saved login. Type the one that works now.", { timeout: 15_000 });
   await expect(again.getByLabel("Email or username")).toHaveValue(login.username);

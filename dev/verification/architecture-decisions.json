@@ -40585,7 +40585,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "101b24bb9b3c20c2ed71e8f876ca0956cc706f1582d9c207f6334ff0614283ae",
+          "after": "10717dc4f87b9d3a0a43d02bfa4061e51d7d7725eed4d950a2e541b0bc6c5c40",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -40745,7 +40745,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "a5131c0935fad84c8b568f84e8ce33658865f622f5ad0a2852c417b13fc12e08",
-          "after": "5ea48c1d408ea6e42febfed19ea02e7b772d753c5ad0e06ef11743b9d4eb71c6",
+          "after": "7119c534b8828e0bdeee88e8d9cc043ef6a304fa1655018d233ee93843178cc2",
           "locations": [
             "src/presentation/design/system.css"
           ]
@@ -40785,7 +40785,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "bcae4bd5d79795e99532f9dc226571188452c35fec1ed7a3daca75ff15b3598f",
-          "after": "7a7486bc2cbf9a2079a472966d52c0111d578f3fddc7f8c46cbe3f1220593785",
+          "after": "f248c70d386b256a44a3f152d6118efde73e8dc27041067b5d02a54fb3b0b9aa",
           "locations": [
             "src/presentation/rich.tsx"
           ]
@@ -41264,7 +41264,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "a291b0bca46297c2911913ac89138c0e175e2ee0642b0c246d4fe6ab3fb54dc1",
-          "after": "640788aab218cfb6024f76763fece0cb097e7d02e2ed2f9890ae0b22eed92f2e",
+          "after": "5ee4c36b0d041c79e99a5bcabc9a531ab06751dfce3b7a6fc3e7c294b0787128",
           "locations": [
             "src/presentation/design/system.css"
           ]

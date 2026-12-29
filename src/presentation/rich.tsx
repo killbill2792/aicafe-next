@@ -424,12 +424,12 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
   if (typing) return <DecisionCard ask="needs you to sign in" question={reason ?? "Can you sign in to " + page.host + "?"} settled={settled} said={said}
     links={saved.username && !saved.trying && !tried && saved.outcome !== "refused" && <button type="button" onClick={() => void signIn({ saved: true })}>Use the login you saved</button>}
     controls={<>
-      <button type="button" className="btn sign-in-screen" onClick={() => { setOnScreen(true); access.takeOver?.(); }}><Monitor size={18} aria-hidden /> Open the screen</button>
+      <button type="button" className="btn sign-in-screen" onClick={() => { setTried(undefined); setOnScreen(true); access.takeOver?.(); }}><Monitor size={18} aria-hidden /> Open the screen</button>
       <DecisionControls approval={{ ...yesNo(approval!.id, ""), options: [{ id: "no", kind: "reject-once", label: "Decline" }] } as never} placeholder={"Tell " + helper + " something"} respond={words} />
     </>}>
     {saved.trying ? <p role="status">Signing in with the login you saved for {asks}…</p> : told && <p role="alert" className="sign-in-told">{told}</p>}
-    <SignInForm site={site!} username={saved.username} keep action={site === page.origin ? "Sign in" : "Sign in at " + asks} note={helper + " never sees it."}
-      onSubmit={login => signIn({ ...login, ...(site === page.origin ? {} : { site }) })} />
+    {!saved.trying && <SignInForm site={site!} username={saved.username} keep action={site === page.origin ? "Sign in" : "Sign in at " + asks} note={helper + " never sees it."}
+      onSubmit={login => signIn({ ...login, ...(site === page.origin ? {} : { site }) })} />}
   </DecisionCard>;
   return <DecisionCard ask="needs your help on the computer" question={reason ?? "I need your help on the café computer"} settled={settled} said={said}
     links={page && ready && !inControl && <button type="button" onClick={() => setOnScreen(false)}>Type the login here instead</button>}
