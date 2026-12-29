@@ -39527,7 +39527,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "c67e1365d400b50a507e1cf84bb2617254cd5fd77e74cdbf8b3f31c304386eeb",
-          "after": "a9c9601e5094cdeeb9f11481d80a8b3e245a300df9fe998cbf6e0cd3c1a4f46b",
+          "after": "37952b6a7bc44c74067db5400503f43baf719d836cf0527a5f76c6b85274c341",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -39719,7 +39719,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "7ad1a8827fa7e37a0627412b88e828b4297d6614107cb17430cb6e0fc007998d",
-          "after": "a97718c1803b3a2da31ad840dc3e2ba9dad735016588ab8d1810414511fc55b2",
+          "after": "0faf0cc69eedf9405db4c8a4a57ec5c060449c525ddc23f3bf2ae8164ef63818",
           "locations": [
             "src/business/business-records.test.ts"
           ]
