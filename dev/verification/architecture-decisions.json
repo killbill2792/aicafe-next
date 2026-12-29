@@ -40672,7 +40672,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "0a8561a4c2f6e10b9f183b6b5a3497e5806f5fbe7087e66f598dc7e0a48e937e",
-          "after": "58ae08a17cc51d633cfe4d28a871fe8d791cab17b803a7da69b6e6197b5b3d4e",
+          "after": "5e3a93a7d4831517affad94988fa46719c422fedfe487c9da2b7ffc03efd91bc",
           "locations": [
             "src/integration/business-mcp.test.ts"
           ]
