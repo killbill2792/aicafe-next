@@ -40568,7 +40568,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "b2addd1af3df15167b97e40027eb309b075bf64f6cb938f09fa3c2900017dde7",
-          "after": "150f0270c6a99ec021044f2e7fde3fbb2c9c2acd1fdc929bb37ba188f9656f47",
+          "after": "1f2314472a4b60d0ffbfa1cdda494bc046614a83e153e3157e2fdd5866321122",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -40680,7 +40680,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "0f2118ed97aa96cc1fcc33e6a452d4c1f6ebb584ad697ce4da8eaf7218baed14",
-          "after": "cb365728ef28d4880f24df11601882cbec72a0486b089318eb9bc5a19fd3ce93",
+          "after": "7b1889ebb16442a36a8a47792743717c615e9c1eecbb6be4bc1d9144cb7fc24f",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -40688,7 +40688,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "96bdd13398779d59af32488ab76503f845139cbb083703ed8a863b2411a7b8cb",
-          "after": "a3802ec0d8fe411c36358350042cac20e60535e4a1e39d95276e9b0e5ad87a8c",
+          "after": "31d9a6605da445afaa02bdb73a9390c213af8a340cdc14bcde15c6b724b4fa75",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -40696,7 +40696,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "2dcd4556b41a6aca0d74dfada9af7840db1fc01e7d8b91a9d2af2bba95aceb1f",
-          "after": "a6bf32ab84f5eef1117f345a3474c3dac7446a0a55f02d2814aa13061a03be22",
+          "after": "6d71b073438e218c4a27a2edce708164e2a2cfaabe815fa72e859b0e8077a7bf",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -40997,7 +40997,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "60104290d6780ea0cfd50fda6c2f3e34f358d170171837b6108ddd36ab7f807b",
-          "after": "42f79a9740eae5604c867cb28fa15f9880328f05e3a2d4ea38df1d636cf32dfd",
+          "after": "ea54b9abd192f20a17e9af6e71335497b2c363dc8650db9385549265b1f164a5",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -41013,7 +41013,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b571d12691fbe5cd4114af186d2f6e57982f544675556e821aca89d78818a511",
-          "after": "c36508a69ba9fcd5bfbcbbc5197b59a1a41d22d73ec40d5bedf2f26c5278f458",
+          "after": "72dddf96fd6911a94825a199b10d8f9fdcfd985b106937b2272ec37603d6222d",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -41053,7 +41053,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "500e8b3d06a5476b6b6bf6811b7277b048f354f6c9e8086d4f5ed457a7bd7ede",
-          "after": "84060a271fe4feb0aedaf200496b61368629977fbd17b77469936cd2e2321180",
+          "after": "02234920a6ce91cd705147fbfee40ced28b265fa5cc14541b9f1e29c6d052e10",
           "locations": [
             "src/business/workforce-store.ts"
           ]
