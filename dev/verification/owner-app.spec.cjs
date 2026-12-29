@@ -1145,6 +1145,8 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   const lessonRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
   try {
     await page.getByRole("button", { name: "Forget" }).first().click();
+    await capture(page, "forget-are-you-sure", testInfo);
+    await page.getByRole("alertdialog").getByRole("button", { name: "Forget", exact: true }).click();
     await lessonHold.started;
     await capture(page, "learned-note-forgotten-before-catalog", testInfo);
     await expect(page.locator(".g-row.static")).toHaveCount(1, { timeout: 750 });
@@ -1378,6 +1380,34 @@ test("Toast is shown as Toast with its real state, asks before it is disconnecte
   await page.reload();
   await expect(available.getByRole("button", { name: "Connect Toast", exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("region", { name: "Connected", exact: true }).getByRole("button", { name: /Toast/ })).toHaveCount(0);
+});
+
+test("removing someone from the staff asks first, and says so when it didn't work", async ({ page }, testInfo) => {
+  await signIn(page);
+  let staff = [{ id: "00000000-0000-4000-8000-0000000000c1", name: "Sam Rivera", email: "sam@example.test" }], fail = true, asked = 0;
+  await page.route("**/api/workforce/staff", route => route.fulfill({ json: { staff } }));
+  await page.route("**/api/workforce/staff/*", route => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    asked++;
+    if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: "Sam wasn't removed. Try again." } }); }
+    staff = [];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(url() + "/#team");
+  const section = page.locator(".staff-section"), sure = page.getByRole("alertdialog", { name: "Remove Sam Rivera?" });
+  const remove = section.getByRole("button", { name: "Remove", exact: true });
+  await remove.click();
+  await capture(page, "staff-are-you-sure", testInfo);
+  await sure.getByRole("button", { name: "Cancel" }).click();
+  expect(asked).toBe(0);
+  await remove.click();
+  await sure.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(section.getByRole("alert")).toContainText("Sam wasn't removed");
+  await expect(section).toContainText("Sam Rivera");
+  await remove.click();
+  await sure.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(section).not.toContainText("Sam Rivera");
+  await expect(section.getByRole("alert")).toHaveCount(0);
 });
 
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {

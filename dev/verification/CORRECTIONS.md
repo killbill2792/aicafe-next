@@ -307,3 +307,13 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** When what a label stands for is retired, the label goes with it. A state on a page comes from the thing it names, at the moment it is shown.
 
 **The repair.** The row is Toast, beside Square and in the same shape, with what Toast answers now. The owner can connect and disconnect it, and every connection asks before it is taken away. The label never reached employees, so it did not cause what they said about the outage.
+
+### 2026-12-29 · The same question for everything that is taken away
+
+**What went wrong.** Disconnecting Google, Instagram or Square, removing a staff member, making an employee forget a note and turning off a code each happened at one touch. Removing an employee, deleting a routine or a conversation, and ending a meeting asked first. A staff member who could not be removed simply stayed on the list, with no word about it.
+
+**Why.** Each question was written where it was needed, so a new button had none until someone thought of it.
+
+**The rule.** A button that takes something away uses the one shared question. When one case is reported, look for the others of its kind before repairing it.
+
+**The repair.** `AreYouSure` in `src/presentation/ui.tsx` asks for all of them, the conversation's own question included. Those that already asked in their own way work as before.

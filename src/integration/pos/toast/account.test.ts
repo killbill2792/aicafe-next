@@ -22,16 +22,17 @@ function fixture({connected=true,places=[{id:place,name:"Main Street"}]}={}) {
   };
   const state={down:false,toast:"up" as "up"|"down",accepts:{"old-id":"old-secret","new-id":"new-secret"} as Record<string,string>,history:false};
   const from=(table:string)=>{
-    const tests:((row:Row)=>boolean)[]=[]; let change:Row|undefined, added:Row|undefined;
+    const tests:((row:Row)=>boolean)[]=[]; let change:Row|undefined, added:Row|undefined, columns:string[]|undefined;
+    const chosen=(row:Row)=>columns?Object.fromEntries(columns.map(column=>[column,row[column]])):{...row};
     const run=()=>{
       if(state.down)return {data:null,error:{message:"connection refused"}};
-      if(added){ const row={id:"00000000-0000-4000-8000-0000000000b1",...added}; tables[table].push(row); return {data:[row],error:null}; }
+      if(added){ const row={id:"00000000-0000-4000-8000-0000000000b1",...added}; tables[table].push(row); return {data:[chosen(row)],error:null}; }
       const rows=tables[table].filter(row=>tests.every(test=>test(row)));
       if(change)for(const row of rows)Object.assign(row,change);
-      return {data:rows.map(row=>({...row})),error:null};
+      return {data:rows.map(chosen),error:null};
     };
     const one=async()=>{ const {data,error}=run(); return {data:data?.[0]??null,error}; };
-    const query={select:()=>query,order:()=>query,update:(value:Row)=>{change=value;return query;},insert:(value:Row)=>{added=value;return query;},
+    const query={select:(list:string)=>{columns=list.split(",");return query;},order:()=>query,update:(value:Row)=>{change=value;return query;},insert:(value:Row)=>{added=value;return query;},
       eq:(column:string,value:unknown)=>{tests.push(row=>row[column]===value);return query;},neq:(column:string,value:unknown)=>{tests.push(row=>row[column]!==value);return query;},
       maybeSingle:one,single:one,then:(ok:(value:unknown)=>unknown)=>Promise.resolve(run()).then(ok)};
     return query;

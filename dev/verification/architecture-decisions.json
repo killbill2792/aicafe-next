@@ -38068,7 +38068,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "a85813698b9902b8bbe8f2947ff54bedf0e3d606b07d37d1058c8d52c5a1308b",
-          "after": "c2e130270b9e6395d5e91ddfc2c4f43fc25ad53e73a898dc10889896f8876133",
+          "after": "45009f4c096e3c017ab02a0daecd218cd0a919c85a232f300c14fa8439b26808",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -38084,7 +38084,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "d20a2aa667aa6c36fd9a3f01b5098af28828c2043b3d243d06abf95e7fe9170a",
+          "after": "2d2b9a0d944074964d28b08c6238c28edf2b8429bb99987e6785990047bf6fb0",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38092,7 +38092,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "654344adb617dfd776b6c34b71dd22a3efe836003559d1602b70ada6b0a8d60d",
-          "after": "bc8bbad9b2a1a5e0a7f01a399bd01085575302c9bd4a75fe820cf58b88b706df",
+          "after": "92173fefde9000f2977ca747a97d8097f4e419a439be0592ecff25e7c3122995",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -38228,7 +38228,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "3f6121ad360dd217248617edaafbd56e2bce9360005f6a8a547497276adfadb4",
-          "after": "218b5b39da400d87fe50dfcd0ce8d501581ef09bc346b31b5bce4e80150f17bc",
+          "after": "9146fc05adaf702bee5d790c272690c7973b817b6c29c4ecfcc1e7160a7bfabc",
           "locations": [
             "src/presentation/team.tsx"
           ]
@@ -38481,6 +38481,28 @@
             "src/integration/pos/toast/live-read.test.ts",
             "src/integration/square-mcp.test.ts",
             "src/integration/square-sandbox-bridge.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "36641ca1e8f784be2dab8e1481caa8a57ad0bbddfcd3f3746d61681139d0bad8",
+          "after": "9f15143880c6de0a68f7a1bf1a994769782398de400aedca86862d7f8030653f",
+          "locations": [
+            "src/presentation/assistant-ui/elements/collapsible-root.tsx",
+            "src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+            "src/presentation/assistant-ui/ui/avatar.tsx",
+            "src/presentation/assistant-ui/ui/badge.tsx",
+            "src/presentation/assistant-ui/ui/button.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/assistant-ui/ui/popover.tsx",
+            "src/presentation/assistant-ui/ui/tooltip.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/meeting.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/workspace.tsx"
           ]
         },
         {
@@ -38947,7 +38969,7 @@
           "result": "Not used. Employees read Toast through the app's own server, which already keeps the keys encrypted, so there is no session to attach or detach."
         }
       ],
-      "ownership": "Integration asks Toast and changes the rows every read already uses (toastAccount over createToastClient). The database's existing toast_save_configuration stays the one writer of keys and locations. Application allows it to the café's owner, one change at a time. Presentation shows Toast like Square.",
+      "ownership": "Integration asks Toast and changes the rows every read already uses (toastAccount over createToastClient). The database's existing toast_save_configuration stays the one writer of keys and locations. Application allows it to the café's owner, one change at a time. Presentation shows Toast like Square. One question (AreYouSure, over the Radix AlertDialog already in use) stands before every connection, staff member, learned note, conversation and code that is taken away.",
       "capabilities": [
         "business-mcp",
         "business-auth-data-storage-sync"
@@ -38965,7 +38987,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "In the running app on desktop and phone sizes: real state, the question before Google, Instagram and Toast are disconnected, connecting again, and Toast's own refusal."
+          "observation": "In the running app on desktop and phone sizes: real state, the question before Google, Instagram and Toast are disconnected and before a staff member or a note is removed, connecting again, and Toast's own refusal."
         }
       ],
       "changes": [
@@ -39012,15 +39034,39 @@
         {
           "id": "artifact:src/integration/pos/toast/account.test.ts",
           "before": null,
-          "after": "56dfb9d5884e7fb5820fe9c33a0f990c1cf53b8d945ef74b9389410dadc9af26",
+          "after": "629134e5480dd1a95c12519f405d9edbda4c4369dbd0fad19f0a79fe90bf3a94",
           "locations": [
             "src/integration/pos/toast/account.test.ts"
           ]
         },
         {
+          "id": "artifact:src/presentation/admin.tsx",
+          "before": "ce9a777f4285d22fc988c601ed3b919f40dc8edf8c433ff4a23f86a926d5aec8",
+          "after": "383782ceefdab95b6b4c986ab4cda2296a1b614d4704e3c2c10aa65f9a85db9b",
+          "locations": [
+            "src/presentation/admin.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "70500662b09b0409e1381a28ae0c22750b127f65df852812c38a55bf9f53aa31",
+          "after": "9f8b48d8c57919970f9f5b892676244a27a4f8cc913f87008148206286db2f89",
+          "locations": [
+            "src/presentation/staff.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "00b7074c4da586e589a9c3ed789cc501f12db10b5fb46a9999490b4ec76da7a2",
+          "after": "6c53c2bc813d91e6d376816688fcdb8340c27d4ccb284861563c33beee780846",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ]
+        },
+        {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "8c9d8fb1042193d3ae8dda08c2c7a3f9a4839e559531a92878aeb7f135a87c96",
-          "after": "1038cecd19a509751071b7182bc2c4dbc6df8ca48225483577bece58fdc92f4f",
+          "after": "8c0cc275c0d7f5dbf30fe25e8c73b7e3e147bd54e4feb570c67fdfb5f763f176",
           "locations": [
             "src/presentation/workspace.tsx"
           ]
@@ -39060,7 +39106,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "47f86f0dfb1e9f36fce8991700a312fe03f7869991cd3b87f386683410c176e1",
-          "after": "cc282b70b07e00c387c9a9810d567023337ae219bd63e8cbf85fd996eec5658a",
+          "after": "8f405abf7a49cd50ac09f1f0924b517809cc727edb89ce93b3e7c75233ce2542",
           "locations": [
             "src/presentation/workspace.tsx"
           ]

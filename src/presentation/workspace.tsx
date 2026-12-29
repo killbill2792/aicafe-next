@@ -6,7 +6,7 @@ import { CafeDetails, dayOf, dollars, OpenCafe, StartCafe, useCafeDetails } from
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
-import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
+import { Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { DraftPanel, Markdown } from "./rich";
@@ -23,7 +23,7 @@ import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary, type SquareConnectionSummary, type ToastConnectionInput, type ToastConnectionSummary } from "../application/workspace-contract";
-import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
+import { Ambient, AreYouSure, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
 
@@ -154,16 +154,7 @@ function ConversationItem() {
       titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
       trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
       canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
-    <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="scrim"/>
-        <AlertDialog.Content className="modal small">
-          <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
-          <AlertDialog.Description>It is removed for good, for you and for {employee?.name??"the employee"}.</AlertDialog.Description>
-          <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel><AlertDialog.Action asChild><button className="btn danger" onClick={()=>aui.threadListItem.delete()}>Delete</button></AlertDialog.Action></div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AreYouSure open={deleting} onOpenChange={setDeleting} question="Delete this conversation?" action="Delete" onYes={()=>aui.threadListItem.delete()}>It is removed for good, for you and for {employee?.name??"the employee"}.</AreYouSure>
   </>;
 }
 function useConversationRefresh() {
@@ -618,20 +609,11 @@ function Connections({google,instagram,square,toast}:Record<ConnectionProvider,E
   </div></div>;
 }
 
-/** Asked before any connection is taken away from the team. */
+/** Asked for every connection alike. */
 function DisconnectButton({provider,connection}:{provider:ConnectionProvider;connection:ExternalConnection}) {
   const name=connectionNames[provider];
-  return <AlertDialog.Root>
-    <AlertDialog.Trigger asChild><button className="btn" disabled={connection.busy}>Disconnect {name}</button></AlertDialog.Trigger>
-    <AlertDialog.Portal>
-      <AlertDialog.Overlay className="scrim"/>
-      <AlertDialog.Content className="modal small">
-        <AlertDialog.Title className="h">Are you sure you want to disconnect {name}?</AlertDialog.Title>
-        <AlertDialog.Description>Your employees can’t use {name} until you connect it again.{provider==="toast"?" AI Cafe keeps your Toast keys locked away so you can connect again without new ones. To end them for good, delete them in Toast.":""}</AlertDialog.Description>
-        <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">Keep it connected</button></AlertDialog.Cancel><AlertDialog.Action asChild><button className="btn danger" onClick={()=>void connection.change(true)}>Disconnect</button></AlertDialog.Action></div>
-      </AlertDialog.Content>
-    </AlertDialog.Portal>
-  </AlertDialog.Root>;
+  return <AreYouSure question={"Are you sure you want to disconnect "+name+"?"} action="Disconnect" keep="Keep it connected" onYes={()=>void connection.change(true)}
+    button={<button className="btn" disabled={connection.busy}>Disconnect {name}</button>}>Your employees can’t use {name} until you connect it again.{provider==="toast"?" AI Cafe keeps your Toast keys locked away so you can connect again without new ones. To end them for good, delete them in Toast.":""}</AreYouSure>;
 }
 
 const toastKeysGuide="https://doc.toasttab.com/doc/devguide/devApiAccessCredentials.html";

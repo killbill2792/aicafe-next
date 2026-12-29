@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { Mark, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
@@ -115,4 +116,24 @@ export function relativeTime(seconds?: number) {
   if (group === "Yesterday") return "Yesterday";
   if (group === "Previous 7 days") return d.toLocaleDateString(undefined, { weekday: "short" });
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** The one question before something is taken away: a connection, a person, a note, a conversation. Give it the button that
+ * asks, or `open` when something else does. */
+export function AreYouSure({ question, children, action, keep = "Cancel", onYes, button, open, onOpenChange }: {
+  question: string; children: React.ReactNode; action: string; keep?: string; onYes: () => void;
+  button?: React.ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void;
+}) {
+  return <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+    {button && <AlertDialog.Trigger asChild>{button}</AlertDialog.Trigger>}
+    <AlertDialog.Portal>
+      <AlertDialog.Overlay className="scrim" />
+      <AlertDialog.Content className="modal small">
+        <AlertDialog.Title className="h">{question}</AlertDialog.Title>
+        <AlertDialog.Description>{children}</AlertDialog.Description>
+        <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">{keep}</button></AlertDialog.Cancel>
+          <AlertDialog.Action asChild><button className="btn danger" onClick={onYes}>{action}</button></AlertDialog.Action></div>
+      </AlertDialog.Content>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>;
 }

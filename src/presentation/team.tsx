@@ -7,7 +7,7 @@ import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
-import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { AreYouSure, EmployeeMark, relativeTime, useNav } from "./ui";
 import { StaffSection } from "./staff";
 import { byChore, useBrief, useWorkRows } from "./work";
 
@@ -415,7 +415,8 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.scope ? (l.scope === "cafe" ? " · shared café" : " · private employee") : ""}{l.author === "owner" ? " · your correction" : ""}</small></span>
-              <button className="btn sm ghost" disabled={busy} onClick={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(id, `${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}>Forget</button></div>
+              <AreYouSure question={`Make ${employee.name} forget this?`} action="Forget" onYes={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(id, `${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}
+                button={<button className="btn sm ghost" disabled={busy}>Forget</button>}>“{l.lesson}” {l.scope === "cafe" ? "is removed for the whole team" : `is no longer used by ${employee.name}`}.</AreYouSure></div>
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AssistantRuntimeProvider, MessageNotSentError, useExternalStoreRuntime, type AppendMessage, type ThreadMessageLike } from "@assistant-ui/react";
 import { Thread } from "./assistant-ui/elements/thread.aui";
-import { NavContext, type Nav } from "./ui";
+import { AreYouSure, NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
 import { staffDone, staffNotDone } from "../application/workspace-contract";
@@ -161,7 +161,9 @@ export function StaffSection() {
     setOpen(current => current?.id === id ? { id, messages: found.messages } : current);
   }
   async function remove(id: string) {
-    await data.request("/api/workforce/staff/" + id, { method: "DELETE" }).catch(() => undefined);
+    setFailure(null);
+    try { await data.request("/api/workforce/staff/" + id, { method: "DELETE" }); }
+    catch (error) { setFailure(error instanceof Error ? error.message : "They weren't removed. Try again."); }
     await load();
   }
   return (
@@ -173,7 +175,8 @@ export function StaffSection() {
           <div className="lrow" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto" }}>
             <span className="tt"><b style={{ fontWeight: 600 }}>{member.name ?? member.email}</b><small>{member.email}</small></span>
             <button className="btn sm ghost" aria-expanded={open?.id === member.id} onClick={() => void read(member.id)}>Chat</button>
-            <button className="btn sm ghost" onClick={() => void remove(member.id)}>Remove</button>
+            <AreYouSure question={`Remove ${member.name ?? member.email ?? "this person"}?`} action="Remove" onYes={() => void remove(member.id)}
+              button={<button className="btn sm ghost">Remove</button>}>They can no longer sign in here. You can invite them again.</AreYouSure>
           </div>
           {open?.id === member.id && (open.messages === null ? <p className="staff-empty">Loading…</p>
             : !open.messages.length ? <p className="staff-empty">No messages yet.</p>
