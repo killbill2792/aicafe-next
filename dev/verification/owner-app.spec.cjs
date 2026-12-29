@@ -2806,6 +2806,166 @@ test("Instagram uses the existing shared connection row and native owner callbac
   await noHorizontalScroll(page);
 });
 
+// One message is one connection (docs/chat-delivery-147.md): the request that sends it brings the answer back. OpenAI starts
+// about three seconds after it accepts a message and sends each piece once, so whoever is not listening then misses it. The
+// app's own "changed" signal arrives while a message is sent, and again when the work starts.
+const pieces = label => "OneConnectionReply " + label + ": " + Array.from({ length: 20 }, (_, i) => "piece " + (i + 1)).join(", ") + ".";
+/** Records every connection a chat opens, and every live piece of an answer that arrives on one. */
+async function watchWire(page) {
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.wire = { opened: [], pieces: {} };
+    window.fetch = async (url, init) => {
+      const { pathname } = new URL(String(url), location.href), method = init?.method ?? "GET";
+      const listens = /^\/api\/managed-conversations\/[^/]+\/events$/.test(pathname);
+      const sends = method === "POST" && /^\/api\/(managed-conversations\/[^/]+(\/tool-results|\/approvals)?|workforce\/[^/]+\/conversations)$/.test(pathname);
+      if (!listens && !sends) return original(url, init);
+      const { wire } = window;
+      const line = { does: sends ? "send" : "listen", mode: new Headers(init?.headers).get("X-AICafe-Stream"), at: Math.round(performance.now()), open: true };
+      wire.opened.push(line);
+      const response = await original(url, init).catch(error => { line.open = false; throw error; });
+      line.status = response.status;
+      const decoder = new TextDecoder();
+      let read = "";
+      if (!response.body) line.open = false;
+      return !response.body ? response : new Response(response.body.pipeThrough(new TransformStream({
+        start(controller) { line.drop = () => { line.open = false; controller.error(new TypeError("The connection was lost")); }; },
+        transform(chunk, controller) {
+          read += decoder.decode(chunk, { stream: true });
+          for (let end; (end = read.indexOf("\n\n")) >= 0; read = read.slice(end + 2)) {
+            const data = /^data: (.*)$/m.exec(read.slice(0, end))?.[1], event = data && JSON.parse(data);
+            if (event?.type === "agent.session.turn.output_text.delta") wire.pieces[event.item_id] = (wire.pieces[event.item_id] ?? "") + event.text;
+          }
+          controller.enqueue(chunk);
+        },
+        flush() { line.open = false; },
+      })), response);
+    };
+  });
+}
+/** What went over the wire by the moment the whole answer stood on the screen. */
+const wireWhenAnswered = (page, label) => page.waitForFunction(({ answer, bubble }) =>
+  [...document.querySelectorAll(bubble)].some(element => element.textContent.includes(answer)) && JSON.stringify(window.wire),
+  { answer: pieces(label), bubble: savedMessage }, { timeout: 40_000, polling: "raf" }).then(async handle => {
+  const wire = JSON.parse(await handle.jsonValue());
+  console.log("ONE_CONNECTION " + JSON.stringify({ label, opened: wire.opened, live: Object.values(wire.pieces).map(text => text.length) }));
+  return wire;
+});
+const providerView = async (request, page) => {
+  const session = await page.evaluate(() => decodeURIComponent(location.hash.replace("#thread-", "")));
+  return (await request.get(process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/one-connection?id=" + session)).json();
+};
+async function sendMessage(page, text) {
+  await page.locator(".aui-composer-root textarea").fill(text);
+  await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
+}
+/** Opens the seeded chat and waits until it rests: no connection of its own is left open. */
+async function openAtRest(page, request, testInfo) {
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  await expect.poll(async () => (await providerView(request, page)).observers, { timeout: 15_000 }).toBe(0);
+  await watchWire(page);
+}
+/** Every "changed" the page is told, as the owner's own message and OpenAI's notices set it off. */
+function changesTold(page) {
+  const told = [];
+  page.on("websocket", socket => socket.on("framereceived", ({ payload }) => {
+    if (String(payload).includes('"changed"')) told.push(Date.now());
+  }));
+  return told;
+}
+
+test("one message is one connection, whatever the app is told while it is sent and answered", async ({ page, request }, testInfo) => {
+  const told = changesTold(page), label = "first " + testInfo.project.name;
+  await signIn(page);
+  await openAtRest(page, request, testInfo);
+  const before = await providerView(request, page), start = Date.now();
+  await sendMessage(page, "UI one connection " + label);
+  await page.waitForFunction(() => window.wire.opened.some(line => line.does === "send" && line.status >= 200 && line.status < 300));
+  // Accepted: the employee shows as working until OpenAI starts, with nothing left for the owner to wait on.
+  await page.waitForTimeout(1500);
+  await expect.soft(page.locator('[data-slot="aui_assistant-message-indicator"]')).toBeVisible();
+  await expect.soft(page.getByText("Waiting for confirmation…", { exact: true })).toHaveCount(0);
+  const wire = await wireWhenAnswered(page, label);
+  // Without these two the test would prove nothing: they are what used to cut the answer off.
+  expect(told.filter(at => at >= start).length, "changed signals during the message").toBeGreaterThanOrEqual(2);
+  expect.soft(wire.opened.map(line => line.does), "connections for one message").toEqual(["send"]);
+  expect.soft(Object.values(wire.pieces), "live pieces of the answer").toEqual([pieces(label)]);
+  // Then the chat rests again. OpenAI's notice that it finished may have it read once more, briefly.
+  await page.waitForTimeout(4000);
+  const after = JSON.parse(await page.evaluate(() => JSON.stringify(window.wire.opened)));
+  console.log("ONE_CONNECTION_AFTER " + JSON.stringify(after));
+  expect.soft(after.filter(line => line.open)).toEqual([]);
+  expect.soft(after.length - wire.opened.length, "reads after the answer").toBeLessThanOrEqual(1);
+  expect(await providerView(request, page)).toEqual({ inputs: (before.inputs ?? 0) + 1, finished: (before.finished ?? 0) + 1, observers: 0 });
+  await page.reload();
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "UI one connection " + label })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator(savedMessage, { hasText: pieces(label) })).toHaveCount(1);
+});
+
+test("a message sent while the employee works joins on the connection that is already receiving", async ({ page, request }, testInfo) => {
+  const first = "busy " + testInfo.project.name, second = "joined " + testInfo.project.name;
+  await signIn(page);
+  await openAtRest(page, request, testInfo);
+  await sendMessage(page, "UI one connection " + first);
+  await page.waitForFunction(() => Object.values(window.wire.pieces).some(text => text.includes("piece 3")), undefined, { timeout: 20_000 });
+  await sendMessage(page, "UI one connection " + second);
+  await wireWhenAnswered(page, first);
+  const wire = await wireWhenAnswered(page, second);
+  expect.soft(wire.opened.map(line => line.does), "connections for two messages").toEqual(["send", "send"]);
+  expect.soft(Object.values(wire.pieces), "live pieces of both answers").toEqual([pieces(first), pieces(second)]);
+});
+
+test("a new chat and the answer to a question each come back on the request that sent them", async ({ page, request }, testInfo) => {
+  await signIn(page);
+  await watchWire(page);
+  await sendMessage(page, "UI one connection question");
+  const card = questionCard(page, "How many liters came in today?");
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  const started = await page.evaluate(() => JSON.parse(JSON.stringify(window.wire)));
+  console.log("ONE_CONNECTION_NEW " + JSON.stringify(started));
+  expect.soft(started.opened.map(line => line.does), "connections for a new chat").toEqual(["send"]);
+  expect.soft(Object.values(started.pieces)).toEqual(["OneConnectionReply needs a number."]);
+  await expect.poll(async () => (await providerView(request, page)).observers, { timeout: 15_000 }).toBe(0);
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => { window.wire = { opened: [], pieces: {} }; });
+  await answerQuestion(card, { text: "12 liters" });
+  const answered = await wireWhenAnswered(page, "answered");
+  expect.soft(answered.opened.map(line => line.does), "connections for an answered question").toEqual(["send"]);
+  expect.soft(Object.values(answered.pieces)).toEqual([pieces("answered")]);
+});
+
+test("a lost connection or a closed app never loses the answer or sends the message twice", async ({ page, browser, request }, testInfo) => {
+  test.setTimeout(120_000);
+  const lost = "lost " + testInfo.project.name, closed = "closed " + testInfo.project.name;
+  await signIn(page);
+  await openAtRest(page, request, testInfo);
+  const before = await providerView(request, page);
+  await sendMessage(page, "UI one connection " + lost);
+  await page.waitForFunction(() => window.wire.opened.some(line => line.does === "send" && line.status >= 200));
+  // The phone changes networks after the message was accepted and before the employee starts.
+  await page.evaluate(() => window.wire.opened.filter(line => line.open).forEach(line => line.drop?.()));
+  const wire = await wireWhenAnswered(page, lost);
+  expect.soft(wire.opened.map(line => line.does), "one send, then one line to pick it up again").toEqual(["send", "listen"]);
+  expect.soft(Object.values(wire.pieces)).toEqual([pieces(lost)]);
+  await expect.poll(async () => (await providerView(request, page)).observers, { timeout: 15_000 }).toBe(0);
+  const id = await page.evaluate(() => location.hash);
+  await sendMessage(page, "UI one connection " + closed);
+  await page.waitForFunction(() => Object.values(window.wire.pieces).some(text => text.includes("piece 2")), undefined, { timeout: 20_000 });
+  await page.close();
+  const back = await browser.newPage(testInfo.project.use);
+  try {
+    await signIn(back);
+    await back.goto(url() + "/" + id);
+    await expect(back.locator(savedMessage, { hasText: pieces(closed) })).toHaveCount(1, { timeout: 30_000 });
+    await expect(back.locator(savedMessage, { hasText: pieces(lost) })).toHaveCount(1);
+    for (const label of [lost, closed]) await expect(back.locator('[data-slot="aui_user-message-root"]', { hasText: "UI one connection " + label })).toHaveCount(1);
+    await expect.poll(async () => { const { inputs, finished } = await providerView(request, back); return [inputs, finished]; }, { timeout: 15_000 })
+      .toEqual([(before.inputs ?? 0) + 2, (before.finished ?? 0) + 2]);
+  } finally { await back.close(); }
+});
+
 test("a successful send wakes a view that disconnected and parked during admission", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);

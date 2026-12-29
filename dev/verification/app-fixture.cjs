@@ -55,6 +55,11 @@ async function startPostgres() {
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
   // Use the same pinned upstream PGMQ as the disposable workforce regression.
   await db.query(pgmqSql);
+  // Supabase Realtime's database side: what the app sends to an owner's private topic reaches the stand-in below.
+  await db.query(`create schema realtime; grant usage on schema realtime to public;
+    create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+      language sql as $$ select pg_notify('fixture_realtime', json_build_object('topic', topic, 'event', event)::text) $$;
+    listen fixture_realtime`);
   // The separate workforce regression exercises the entire revocation migration chain.
   const deliveryOnly = new Set([
     "20261130095959_workforce_delivery_extensions.sql",
@@ -203,8 +208,58 @@ async function startSupabase(db) {
     }
     send(res, 404, { message: "Not found" });
   });
+  const realtime = startRealtime(server, db, (access) => valid.get(access)?.user.id);
   await new Promise((r) => server.listen(port, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${port}`, stop: () => new Promise((r) => server.close(r)), revoke: () => valid.clear() };
+  return { url: `http://127.0.0.1:${port}`, stop: () => { realtime.stop(); return new Promise((r) => server.close(r)); }, revoke: () => valid.clear() };
+}
+
+/** Supabase Realtime's private broadcast, in the wire format the app's own client speaks (protocol 2.0.0). Production tells
+ * every open page "changed" this way, so a journey without it does not see what the owner's own message sets off. */
+function startRealtime(server, db, accountOf) {
+  const sockets = new Map();
+  const frame = (opcode, data) => Buffer.concat([data.length < 126 ? Buffer.from([0x80 | opcode, data.length])
+    : Buffer.from([0x80 | opcode, 126, data.length >> 8, data.length & 255]), data]);
+  const write = (socket, message) => socket.write(frame(1, Buffer.from(JSON.stringify(message))));
+  server.on("upgrade", (req, socket) => {
+    const accept = crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+    const topics = new Set();
+    sockets.set(socket, topics);
+    const receive = ([joinRef, ref, topic, event, payload]) => {
+      const answer = (status, response = {}) => write(socket, [joinRef, ref, topic, "phx_reply", { status, response }]);
+      if (event === "phx_join") {
+        if (topic !== "realtime:workspace:" + accountOf(payload.access_token)) return answer("error", { reason: "Unauthorized" });
+        topics.add(topic);
+        return answer("ok", { postgres_changes: [] });
+      }
+      if (event === "phx_leave") topics.delete(topic);
+      if (event === "phx_leave" || event === "heartbeat") answer("ok");
+    };
+    let read = Buffer.alloc(0);
+    socket.on("data", (chunk) => {
+      read = Buffer.concat([read, chunk]);
+      while (read.length >= 6) {
+        const short = read[1] & 127, head = short === 126 ? 4 : short === 127 ? 10 : 2;
+        if (read.length < head + 4) return;
+        const size = short === 126 ? read.readUInt16BE(2) : short === 127 ? Number(read.readBigUInt64BE(2)) : short;
+        if (read.length < head + 4 + size) return;
+        const opcode = read[0] & 15, mask = read.subarray(head, head + 4);
+        const data = Buffer.from(read.subarray(head + 4, head + 4 + size)).map((byte, i) => byte ^ mask[i & 3]);
+        read = read.subarray(head + 4 + size);
+        if (opcode === 8) return socket.end(frame(8, data));
+        if (opcode === 9) socket.write(frame(10, data));
+        if (opcode === 1) receive(JSON.parse(data.toString("utf8")));
+      }
+    });
+    socket.on("error", () => socket.destroy());
+    socket.on("close", () => sockets.delete(socket));
+  });
+  db.on("notification", ({ payload }) => {
+    const { topic, event } = JSON.parse(payload);
+    for (const [socket, topics] of sockets) if (topics.has("realtime:" + topic))
+      write(socket, [null, null, "realtime:" + topic, "broadcast", { type: "broadcast", event, payload: {} }]);
+  });
+  return { stop: () => { for (const socket of sockets.keys()) socket.destroy(); } };
 }
 
 /* ---------------- OpenAI Agents API emulator ---------------- */
@@ -428,6 +483,60 @@ function emulator() {
     pendingFinishes.set(s, setTimeout(finish, delay + (preview ? 12000 : 120)));
   }
 
+  // OpenAI as the owner's own messages met it (December 2026): it accepts an input at once, starts about three seconds later
+  // and only then says so, sends each piece of the answer once, to whoever is listening, and lists what a turn said when that
+  // turn ends. Until it starts the session still reads idle. An input that arrives while a turn runs joins that turn.
+  const startMs = 3000, pieceMs = 100;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const started = (s, input = "") => s.asOpenAI || input.startsWith("UI one connection ");
+  function startAsOpenAI(s, input, messages = [], answer, result) {
+    s.asOpenAI ??= { inputs: 0, waiting: [], running: false, finished: 0 };
+    const work = s.asOpenAI;
+    work.inputs++;
+    work.waiting.push({ input, messages, answer, result });
+    if (work.running) return;
+    work.running = true;
+    void (async () => {
+      await wait(startMs);
+      const turn = id("turn"), said = [];
+      s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
+      s.status = "in_progress"; s.active = now(); s.required = [];
+      emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
+      void signDelivery(s.id, "agent.session.in_progress")();
+      while (work.waiting.length) {
+        const next = work.waiting.shift();
+        for (const user of next.messages) {
+          user.turn_id = turn;
+          s.items.push(user);
+          emit(s.id, { type: "agent.session.turn.item.added", item: user });
+        }
+        if (next.result) {
+          next.result.turn_id = turn;
+          s.items.push(next.result);
+          emit(s.id, { type: "agent.session.turn.item.added", item: next.result });
+        }
+        for (const item of reply(s, next.input, next.answer, turn).items) {
+          if (item.type === "message") {
+            emit(s.id, { type: "agent.session.turn.item.added", item: { ...item, status: "in_progress", content: [] } });
+            for (const piece of item.content[0].text.split(/(?<= )/)) {
+              emit(s.id, { type: "agent.session.turn.output_text.delta", turn_id: turn, item_id: item.id, content_index: 0, delta: piece });
+              await wait(pieceMs);
+            }
+            emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: item.content[0].text });
+          }
+          emit(s.id, { type: "agent.session.turn.item.done", item });
+          said.push(item);
+        }
+      }
+      s.items.push(...said);
+      Object.assign(s.turns.find((value) => value.id === turn), { status: "completed" });
+      s.status = "idle"; s.active = now(); work.running = false; work.finished++;
+      emit(s.id, { type: "agent.session.turn.completed", turn: { id: turn, status: "completed", subagent_id: null, error: null } });
+      emit(s.id, { type: "agent.session.idle" });
+      void signDelivery(s.id, "agent.session.idle")();
+    })();
+  }
+
   const handler = async (req, res, url) => {
     const p = url.pathname.replace(/^\/v1/, "");
     const body = req.method === "GET" || req.method === "DELETE" ? {} : await new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
@@ -439,6 +548,10 @@ function emulator() {
     }
     if (p === "/fixture/history" && req.method === "GET" && url.searchParams.has("activity")) {
       return send(200, { sessionPages, itemPages, observers: subscribers.get(url.searchParams.get("id"))?.size ?? 0 });
+    }
+    if (p === "/fixture/one-connection" && req.method === "GET") {
+      const { inputs, finished } = sessions.get(url.searchParams.get("id"))?.asOpenAI ?? {};
+      return send(200, { inputs, finished, observers: subscribers.get(url.searchParams.get("id"))?.size ?? 0 });
     }
     // A finished turn's cost in whole cents, as the provider reports it, with its signed idle event.
     if (p === "/fixture/spend" && req.method === "POST") {
@@ -569,6 +682,7 @@ function emulator() {
         ? [userInput("t0", body.input)]
         : (body.input ?? []).map(message => userInput("t0", message.content));
       const input = inputText(messages);
+      if (started(s, input)) { startAsOpenAI(s, input, messages); return send(200, sessionView(s)); }
       s.turns.push({ id: "t0", status: "completed", subagent_id: null });
       const proactive = s.metadata.kind === "work";
       if (!proactive) s.items.push(...messages);
@@ -670,6 +784,11 @@ function emulator() {
             const late = asyncCall(s, call) && !(s.turns.at(-1)?.id === event.turn_id && ["in_progress", "waiting"].includes(s.turns.at(-1)?.status));
             const output = JSON.parse(event.output);
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
+            if (started(s)) {
+              s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
+              startAsOpenAI(s, "", [], { callId: event.call_id, output }, result);
+              continue;
+            }
             s.items.push(result);
             s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
             if (s.onBrowserTurn && call.name === "request_desktop_handoff") {
@@ -696,6 +815,7 @@ function emulator() {
           const key = req.headers["idempotency-key"];
           if (key && s.keys?.has(key)) continue;
           (s.keys ??= new Set()).add(key);
+          if (started(s, input)) { startAsOpenAI(s, input, messages); continue; }
           completeTurn(s, input, { stream: true });
           for (const user of messages) {
             user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;

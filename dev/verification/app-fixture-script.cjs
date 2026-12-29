@@ -92,6 +92,12 @@ function respond({ agent, session, input, answer, text, present, generated, reas
       : generated("computer",{action:"open",url:"https://synthetic.example"},{content:[{type:"text",text:"Done. Chrome shows synthetic.example."}]}),
       text("assistant",terminal?"Terminal-only report ready.":"Browser-only task ready.")];
   }
+  // An answer long enough to watch arrive, piece by piece.
+  const pieces = label => text("assistant", "OneConnectionReply " + label + ": " + Array.from({ length: 20 }, (_, i) => "piece " + (i + 1)).join(", ") + ".");
+  if(input==="UI one connection question") return [text("assistant","OneConnectionReply needs a number."),
+    prompt({questions:[{id:"liters",prompt:"How many liters came in today?"}]})];
+  if(input.startsWith("UI one connection ")) return [pieces(input.slice("UI one connection ".length))];
+  if(answer?.output?.answers?.liters) return [pieces("answered")];
   if(input.includes("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
   if(input.includes("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
   // Identical deterministic streaming workload for the three presentation-only test variants.
