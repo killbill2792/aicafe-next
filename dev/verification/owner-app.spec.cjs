@@ -2632,17 +2632,18 @@ test("shows the café's own times on a device in another part of the world", asy
   const open = async timezoneId => {
     const context = await browser.newContext({ ...testInfo.project.use, timezoneId }), page = await context.newPage();
     await signIn(page);
-    await page.goto(url() + "/");
-    await expect(page.locator(".greet")).toBeVisible({ timeout: 30_000 });
-    return { context, page, words: async () => [await page.locator(".greet").textContent(), ...await page.locator(".when").allTextContents()] };
+    const greeting = await page.locator(".greet").textContent();
+    await page.goto(url() + "/#work");
+    return { context, page, words: async () => [greeting, ...await page.locator(".lrow .side").allTextContents()] };
   };
   const devices = await Promise.all([open("America/Los_Angeles"), open("Asia/Tokyo")]);
   try {
     expect(await devices[1].page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Asia/Tokyo");
     await expect.poll(async () => {
       const [home, away] = await Promise.all(devices.map(device => device.words()));
-      return home.length > 1 && JSON.stringify(home) === JSON.stringify(away);
-    }, { timeout: 20_000 }).toBe(true);
+      // At least one of them is a time of day, which would be another one in Tokyo.
+      return home.some(word => /\d:\d\d/.test(word)) && JSON.stringify(home) === JSON.stringify(away) ? "same" : JSON.stringify({ home, away });
+    }, { timeout: 20_000 }).toBe("same");
     await capture(devices[1].page, "cafe-time-from-tokyo", testInfo);
   } finally { await Promise.all(devices.map(device => device.context.close())); }
 });
