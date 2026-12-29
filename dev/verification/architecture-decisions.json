@@ -38057,7 +38057,7 @@
         },
         {
           "path": "src/presentation/rich.test.tsx",
-          "observation": "The one card lists each colleague who asked too, with their own question and facts, and offers only the choices of the question it answers."
+          "observation": "The one card lists each colleague who asked too, with their own question and facts, and none of the choices they had offered."
         },
         {
           "path": "dev/verification/CORRECTIONS.md",
@@ -38100,7 +38100,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3a34c9b0e7a3c473d08cc1a96bfaff272410b26ef445b18ab8a876c3771b7aff",
-          "after": "2c9a3c757814e6a1a5db1739ce3f8a9b01f8a73838c6fef8d235c1f06fcf8e7f",
+          "after": "2c7bbc1fa4619c965da52fcca7817a1d48a3ec7e5691a9d6f9d204aaade46b3c",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -38260,7 +38260,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "7115a81969202f5049f86814db5a92f6c1aed390fcfaacce47eb4dafa0722b70",
-          "after": "6bdf6ccd7046c665e2471682700f4f5cb9961b8e9fe85d3d1dc487a7c72670b4",
+          "after": "ba4b9283adf0828ffa060d2a7b7fb95288b653466ae4f538e44269142e829712",
           "locations": [
             "src/presentation/rich.test.tsx"
           ]

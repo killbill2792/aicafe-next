@@ -38,7 +38,7 @@
     "owner": {
       "expected": "A plan the owner was asked about shows once with its goal. What nobody asked about has no Approve or Decline. Only the café's signed-in owner reads or changes its Toast connection. Questions are compared by what the owner has to do, another product stays apart, and the one card lists each colleague with their reason.",
       "negative": "src/ai/managed-agents.test.ts::compares two questions by what the owner has to do, and checks and printed pieces as before",
-      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and only its own choices",
+      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and none of their choices",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization asks the owner once when employees ask the same thing in different words, and one answer reaches each of them"
       ]
@@ -87,7 +87,7 @@
     "coworker": {
       "expected": "One answer reaches every employee who asked for the same thing, as the question that was answered and the owner's words. No choice of their own is ticked, and one who cannot be reached is shown again. Colleague messages are sent and held as before.",
       "negative": "src/application/conversations.test.ts::takes an answer given while the employee is still writing, once, and passes it to the others who asked the same",
-      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and only its own choices",
+      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and none of their choices",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization asks the owner once when employees ask the same thing in different words, and one answer reaches each of them"
       ]
