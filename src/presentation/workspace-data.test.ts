@@ -38,18 +38,20 @@ it("describes native routine schedules in plain language", () => {
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * 1 * *" })).toBe("0 * 1 * *");
 });
 
-it("shows the café's day and time on a screen, whatever zone the device is in", () => {
-  // 7:28 PM on December 27 in California, when UTC, and the machine these tests run on, is on December 28.
-  const evening = "2026-12-28T03:28:00.000Z", pacific = "America/Los_Angeles";
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date(evening) });
-  onTestFinished(() => { vi.useRealTimers(); });
-  const seconds = Date.parse(evening) / 1000, night = seconds - 21 * 3600, afternoon = seconds - 4 * 3600;
-  // 3:28 PM is today in California and was already yesterday in UTC.
-  expect([timeGroup(afternoon, pacific), timeGroup(afternoon, "UTC"), timeGroup(night, pacific)]).toEqual(["Today", "Yesterday", "Yesterday"]);
-  expect(relativeTime(afternoon, pacific)).toBe("3:28 PM");
-  expect(relativeTime(seconds, pacific)).toBe("7:28 PM");
-  expect(relativeTime(night, pacific)).toBe("Yesterday");
-  expect(describeSchedule({ type: "once", run_at: seconds }, pacific)).toMatch(/Sun.*27.*7:28 PM/);
+it("shows the reader's own time beside a chat and the café's for a routine, which then names its zone", () => {
+  // 7:28 PM on Sunday, December 27 at the café in California. In Tokyo it is 12:28 PM on Monday.
+  const now = "2026-12-28T03:28:00.000Z", pacific = "America/Los_Angeles", seconds = Date.parse(now) / 1000;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+  const device = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+  onTestFinished(() => { vi.useRealTimers(); device.mockRestore(); });
+  const read = (timeZone: string) => {
+    device.mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+    return [relativeTime(seconds), relativeTime(seconds - 13 * 3600), describeSchedule({ type: "once", run_at: seconds }, pacific),
+      describeSchedule({ type: "periodic", expression: "40 6 * * *", timezone: pacific })];
+  };
+  expect(read(pacific)).toEqual(["7:28 PM", "6:28 AM", "Once, Sun, Dec 27, 7:28 PM", "Every day at 6:40 AM"]);
+  expect(read("Asia/Tokyo")).toEqual(["12:28 PM", "Yesterday", "Once, Sun, Dec 27, 7:28 PM PST", "Every day at 6:40 AM PST"]);
+  expect(timeGroup(seconds - 13 * 3600)).toBe("Yesterday");
 });
 
 it("gives every employee a stable default look and honours the owner's choice", () => {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { enoughResults, lessonRow, lessonTally, packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminLessons, type AdminOverview, type UniversalLesson } from "../application/workspace-contract";
 import { dayOf, dollars } from "./cafe-opening";
-import { clockWords } from "../application/cafe-clock";
+import { deviceWords } from "../application/cafe-clock";
 import { Icon } from "./icons";
 import { AreYouSure } from "./ui";
 import type { Account } from "./workspace-data";
@@ -66,7 +66,7 @@ function Cafe({ cafe, busy, change }: { cafe: AdminCafe; busy: boolean; change: 
   const place = [cafe.city, cafe.region].filter(Boolean).join(", ");
   return <section className="card admin-cafe" aria-label={cafe.name ?? "Café"}>
     <div className="top"><b>{cafe.name ?? "Unnamed café"}</b><span className={"state " + cafe.state}>{states[cafe.state]}</span></div>
-    <p>{[place, cafe.owner, "opened " + clockWords(cafe.openedAt, undefined, { month: "short", day: "numeric", year: "numeric" }, "en-US")].filter(Boolean).join(" · ")}</p>
+    <p>{[place, cafe.owner, "opened " + deviceWords(cafe.openedAt, { month: "short", day: "numeric", year: "numeric" })].filter(Boolean).join(" · ")}</p>
     <p>{cafe.priceCents === null ? cafe.state === "open" ? "No package, no end date" : "No package yet" : `${dollars(cafe.priceCents)} per month` + (cafe.packageCents !== cafe.priceCents ? ` (package ${dollars(cafe.packageCents!)})` : "")}
       {cafe.state === "open" && cafe.until ? `, free until ${dayOf(cafe.until)}` : ""}</p>
     <p>{`This week: ${dollars(cafe.week.spentCents)} of ${dollars(cafe.week.limitCents)} used (` + spending.map(([kind, label]) => `${label} ${dollars(cafe.week.parts[kind] ?? 0)}`).join(" · ") + ")"}</p>

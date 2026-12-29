@@ -180,11 +180,11 @@ function useConversationRefresh() {
 }
 
 function ConversationList() {
-  const aui = useAui(), { business } = useWorkspace();
+  const aui = useAui();
   const archived=useAuiState(s=>s.threads.archivedThreadIds);
   const hasMore=useAuiState(s=>s.threads.hasMore);
   const loadError=useAuiState(s=>s.threads.loadError);
-  return <ThreadList timeZone={business?.timezone} Item={ConversationItem} persistedOnly showNew={false} footer={<>
+  return <ThreadList Item={ConversationItem} persistedOnly showNew={false} footer={<>
     {archived.length>0&&<div><div className="sect">Archived</div><ThreadListPrimitive.Items archived>{()=> <ConversationItem/>}</ThreadListPrimitive.Items></div>}
     {hasMore&&<ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
     {loadError!=null&&<button className="nav-item" onClick={()=>void aui.threads.reload()}>Retry conversation list</button>}

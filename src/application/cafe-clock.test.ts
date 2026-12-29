@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { cafeDay, cafeNow, cafeTimes, clockTime, clockWords, dateTime, dayWords, inCafeTime, isZone, localClock, momentWords, noteTime, sourceBusinessDay, zoneName } from "./cafe-clock";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { cafeDay, cafeNow, cafeTimes, cafeWords, clockTime, clockWords, dateTime, dayWords, deviceWords, inCafeTime, isZone, localClock, momentWords, noteTime, sourceBusinessDay, timeWords, zoneName } from "./cafe-clock";
 import { workingContext } from "./workforce";
 
 // Maya's own evening: 7:28 PM on December 27 in California, when UTC was already December 28.
@@ -49,6 +49,23 @@ describe("the café's clock", () => {
   });
 });
 
+describe("whose time a screen shows", () => {
+  const options = { hour: "numeric", minute: "2-digit" } as const;
+  const on = (timeZone: string) => vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+  it("is the device's for what is about the reader, and the café's, with its zone, for what happens at the café", () => {
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    on("Asia/Tokyo");
+    expect(deviceWords(evening, options)).toBe("12:28 PM");
+    expect(cafeWords(evening, pacific, options)).toBe("7:28 PM PST");
+    expect(cafeWords(evening, pacific, { month: "short", day: "numeric" })).toBe("Dec 27");
+    expect(timeWords(6, 40, pacific)).toMatch(/^6:40 AM P[SD]T$/);
+    // Where both clocks show the same, there is nothing to tell apart.
+    for (const same of [pacific, "America/Vancouver"]) { on(same); expect(cafeWords(evening, pacific, options)).toBe("7:28 PM"); }
+    expect(deviceWords(evening, options)).toBe("7:28 PM");
+    expect(timeWords(6, 40, undefined)).toBe("6:40 AM");
+  });
+});
+
 describe("what an employee's session starts with", () => {
   const at = Date.parse(evening), note = { path: "learned/toast.md", content: "Read access is on", updated_at: at / 1000 - 3600 };
   const entry = { id: "1", kind: "fact", status: "proposed", role: null, subject: "Toast", lesson: "On", recorded_at: "2026-12-28T03:20:00.000Z", effective_from: "2026-12-27T00:00:00.000Z" };
@@ -73,8 +90,9 @@ it("has no other clock: every date and time in the app is worked out here", () =
     .flatMap(file => file.isDirectory() ? files(join(dir, file.name)) : /\.tsx?$/.test(file.name) && !/\.test\.tsx?$/.test(file.name) ? [join(dir, file.name)] : []);
   const own = /toLocale(?:Date|Time)String|DateTimeFormat(?!Options)|new Date\([^()]*\)\.toLocaleString|\.get(?:Hours|Minutes|Date|Day|Month|FullYear)\(/;
   const found = [...files("src"), ...files("app")].flatMap(file => readFileSync(file, "utf8").split("\n").filter(line => own.test(line)).map(line => file.split("\\").join("/") + ": " + line.trim()));
-  expect(found.filter(line => !line.startsWith("src/application/cafe-clock.ts: "))).toEqual([
-    // A new café is asked for its own zone, and the device's is only the first suggestion.
-    "src/presentation/cafe-opening.tsx: const here = Intl.DateTimeFormat().resolvedOptions().timeZone;",
-  ]);
+  // The chat list is Assistant UI's own file. It groups chats by the device's days, as it came, and words no time.
+  const chatList = "src/presentation/assistant-ui/elements/thread-list.aui.tsx: ";
+  expect(found.filter(line => !line.startsWith("src/application/cafe-clock.ts: ") && !line.startsWith(chatList))).toEqual([]);
+  // A screen says whose time it shows, the café's (cafeWords) or the reader's (deviceWords), so it never uses the plain one.
+  expect(files("src/presentation").filter(file => /\bclockWords\b/.test(readFileSync(file, "utf8")))).toEqual([]);
 });

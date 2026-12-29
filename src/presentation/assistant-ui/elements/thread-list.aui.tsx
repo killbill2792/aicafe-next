@@ -5,7 +5,6 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Skeleton } from "../ui/skeleton";
 import { cn } from "../lib/utils";
-import { addCalendarDays, clockTime, localClock } from "../../../application/cafe-clock";
 import {
   AuiIf,
   ThreadListItemMorePrimitive,
@@ -26,7 +25,6 @@ import {
 import {
   forwardRef,
   Fragment,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -37,7 +35,7 @@ import {
   type ReactNode,
 } from "react";
 
-export const ThreadList: FC<{ Item?: FC; showNew?: boolean; footer?: ReactNode; persistedOnly?: boolean; timeZone?: string | null }> = ({Item, showNew=true, footer, persistedOnly=false, timeZone}) => {
+export const ThreadList: FC<{ Item?: FC; showNew?: boolean; footer?: ReactNode; persistedOnly?: boolean }> = ({Item, showNew=true, footer, persistedOnly=false}) => {
   const [search, setSearch] = useState("");
   const hasThreads = useAuiState((s) => s.threads.threadIds.length > 0);
 
@@ -47,7 +45,7 @@ export const ThreadList: FC<{ Item?: FC; showNew?: boolean; footer?: ReactNode; 
       {hasThreads && (
         <ThreadListSearch value={search} onValueChange={setSearch} />
       )}
-      <ThreadListItems searchQuery={hasThreads ? search : ""} Item={Item} persistedOnly={persistedOnly} timeZone={timeZone} />
+      <ThreadListItems searchQuery={hasThreads ? search : ""} Item={Item} persistedOnly={persistedOnly} />
       {footer}
     </ThreadListRoot>
   );
@@ -95,8 +93,8 @@ export const ThreadListRoot: FC<
 };
 
 export const ThreadListItems: FC<
-  ComponentPropsWithoutRef<"div"> & { searchQuery?: string; Item?:FC; persistedOnly?:boolean; timeZone?:string|null }
-> = ({ className, searchQuery = "", Item, persistedOnly, timeZone, ...props }) => {
+  ComponentPropsWithoutRef<"div"> & { searchQuery?: string; Item?:FC; persistedOnly?:boolean }
+> = ({ className, searchQuery = "", Item, persistedOnly, ...props }) => {
   return (
     <div
       data-slot="aui_thread-list-items"
@@ -108,54 +106,55 @@ export const ThreadListItems: FC<
         <ThreadListSkeleton />
       </AuiIf>
       <AuiIf condition={(s) => !s.threads.isLoading || s.threads.threadIds.length > 0}>
-        <ThreadListItemGroups searchQuery={searchQuery} Item={Item} persistedOnly={persistedOnly} timeZone={timeZone} />
+        <ThreadListItemGroups searchQuery={searchQuery} Item={Item} persistedOnly={persistedOnly} />
       </AuiIf>
     </div>
   );
 };
 
-// AI Cafe groups by the café's days (cafe-clock.ts) in place of the device's.
 const dateGroupLabel = (
   date: Date | undefined,
-  today: string,
-  timeZone?: string | null,
+  startOfToday: number,
+  startOfYesterday: number,
 ): string => {
-  const day = date && localClock(date, timeZone).today;
-  if (!day || day >= today) return "Today";
-  if (day >= addCalendarDays(today, -1)) return "Yesterday";
+  if (!date || date.getTime() >= startOfToday) return "Today";
+  if (date.getTime() >= startOfYesterday) return "Yesterday";
   return "Earlier";
 };
 
-const getToday = (timeZone?: string | null) =>
-  localClock(Date.now(), timeZone).today;
+const startOfLocalDay = (date: Date) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
-// A server render and hydration see no day, so a prerender never reads
-// the clock; a client-only mount groups on its first render.
-const getServerToday = () => undefined;
-
-const useToday = (timeZone?: string | null) => {
-  const subscribe = useCallback(
-    (onDayChange: () => void) => {
-      let timeout: number;
-      const scheduleNextDay = () => {
-        const now = Date.now();
-        const tomorrow = addCalendarDays(getToday(timeZone), 1);
-        timeout = window.setTimeout(() => {
-          onDayChange();
-          scheduleNextDay();
-        }, Math.max(clockTime(tomorrow, 0, timeZone) - now, 1000));
-      };
+const subscribeToNextDay = (onDayChange: () => void) => {
+  let timeout: number;
+  const scheduleNextDay = () => {
+    const now = new Date();
+    const startOfTomorrow = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+    ).getTime();
+    timeout = window.setTimeout(() => {
+      onDayChange();
       scheduleNextDay();
-      return () => window.clearTimeout(timeout);
-    },
-    [timeZone],
-  );
-  return useSyncExternalStore<string | undefined>(
-    subscribe,
-    () => getToday(timeZone),
-    getServerToday,
-  );
+    }, startOfTomorrow - now.getTime());
+  };
+  scheduleNextDay();
+  return () => window.clearTimeout(timeout);
 };
+
+const getStartOfToday = () => startOfLocalDay(new Date());
+
+// A server render and hydration see no day start, so a prerender never reads
+// the clock; a client-only mount groups on its first render.
+const getServerStartOfToday = () => undefined;
+
+const useStartOfToday = () =>
+  useSyncExternalStore<number | undefined>(
+    subscribeToNextDay,
+    getStartOfToday,
+    getServerStartOfToday,
+  );
 
 export type ThreadListGroup = { label: string; indices: number[] };
 
@@ -165,12 +164,12 @@ export type ThreadListGroup = { label: string; indices: number[] };
  * or while the local day start is unknown during server render and hydration,
  * in which case `filteredIndices` keeps the runtime order.
  */
-export const useThreadListGroups = (searchQuery = "", persistedOnly=false, timeZone?: string | null) => {
+export const useThreadListGroups = (searchQuery = "", persistedOnly=false) => {
   const threadIds = useAuiState((s) => s.threads.threadIds);
   const threadItems = useAuiState((s) => s.threads.threadItems);
 
   const query = searchQuery.trim().toLowerCase();
-  const today = useToday(timeZone);
+  const startOfToday = useStartOfToday();
 
   return useMemo(() => {
     const itemsById = new Map(threadItems.map((item) => [item.id, item]));
@@ -184,12 +183,15 @@ export const useThreadListGroups = (searchQuery = "", persistedOnly=false, timeZ
       )
       .map(({ index }) => index);
     if (
-      today === undefined ||
+      startOfToday === undefined ||
       !filteredIndices.some((index) => dates[index])
     ) {
       return { threadIds, filteredIndices, groups: null };
     }
 
+    const yesterday = new Date(startOfToday);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const startOfYesterday = yesterday.getTime();
     const time = (index: number) =>
       dates[index]?.getTime() ?? Number.MAX_SAFE_INTEGER;
     const sorted = [...filteredIndices].sort((a, b) => time(b) - time(a));
@@ -198,8 +200,8 @@ export const useThreadListGroups = (searchQuery = "", persistedOnly=false, timeZ
     for (const index of sorted) {
       const label = dateGroupLabel(
         dates[index],
-        today,
-        timeZone,
+        startOfToday,
+        startOfYesterday,
       );
       const lastGroup = result[result.length - 1];
       if (lastGroup?.label === label) {
@@ -209,14 +211,14 @@ export const useThreadListGroups = (searchQuery = "", persistedOnly=false, timeZ
       }
     }
     return { threadIds, filteredIndices, groups: result };
-  }, [threadIds, threadItems, query, today, timeZone, persistedOnly]);
+  }, [threadIds, threadItems, query, startOfToday, persistedOnly]);
 };
 
-const ThreadListItemGroups: FC<{ searchQuery?: string; Item?:FC; persistedOnly?:boolean; timeZone?:string|null }> = ({
-  searchQuery = "", Item=ThreadListItem, persistedOnly=false, timeZone,
+const ThreadListItemGroups: FC<{ searchQuery?: string; Item?:FC; persistedOnly?:boolean }> = ({
+  searchQuery = "", Item=ThreadListItem, persistedOnly=false,
 }) => {
   const { threadIds, filteredIndices, groups } =
-    useThreadListGroups(searchQuery, persistedOnly, timeZone);
+    useThreadListGroups(searchQuery, persistedOnly);
   const query = searchQuery.trim();
 
   if (query && filteredIndices.length === 0) {

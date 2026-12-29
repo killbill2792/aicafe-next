@@ -1,6 +1,7 @@
-/** The café's clock. Every date and time a person or an employee reads, and every comparison of café days, is worked out
- * here from the café's own time zone: never from the device someone is holding, the server, or the UTC date OpenAI gives its
- * models, which is already tomorrow in a Pacific evening. What is saved stays an exact moment. */
+/** The one clock. What happens at the café, and everything an employee is told, goes by the café's own time zone (`cafeWords`),
+ * never by the server's or the UTC date OpenAI gives its models, which is already tomorrow in a Pacific evening. What is about
+ * the person reading, such as a greeting or when they last had a chat, goes by the device in their hand (`deviceWords`). Every
+ * screen picks one of the two. What is saved stays an exact moment. */
 
 export type Moment = Date | number | string;
 type Zone = string | null | undefined;
@@ -69,6 +70,22 @@ export function sourceBusinessDay(at: Moment, zone: Zone, closeoutHour: number) 
   const local = localClock(at, zone);
   return local.minutes < closeoutHour * 60 ? addCalendarDays(local.today, -1) : local.today;
 }
+
+/** The zone of the device someone is reading on. */
+export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** On a screen, a moment that is about the person reading. */
+export const deviceWords = (at: Moment, options: Intl.DateTimeFormatOptions) => clockWords(at, deviceZone(), options);
+/** " PST" when the device's own clock shows another time than the café's, so that nobody takes one for the other. */
+export function zoneApart(at: Moment, zone: Zone) {
+  const cafe = localClock(at, zone), device = localClock(at, deviceZone());
+  return cafe.today === device.today && cafe.minutes === device.minutes ? "" : " " + zoneName(at, zone, "short");
+}
+/** On a screen, a moment at the café. */
+export const cafeWords = (at: Moment, zone: Zone, options: Intl.DateTimeFormatOptions) =>
+  clockWords(at, zone, options) + ("hour" in options && !options.timeZoneName ? zoneApart(at, zone) : "");
+/** On a screen, a time of day that repeats at the café, such as "6:40 AM". */
+export const timeWords = (hour: number, minute: number, zone: Zone) =>
+  clockWords(Date.UTC(2000, 0, 1, hour, minute), "UTC", hourMinute) + (zone ? zoneApart(Date.now(), zone) : "");
 
 const saved = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(?:Z|\+00:00)$/, plainDay = /T00:00:00(?:\.0+)?(?:Z|\+00:00)$/;
 /** A saved UTC time as the same exact moment written on the café's clock: "2026-12-28T03:36:12.5Z" is

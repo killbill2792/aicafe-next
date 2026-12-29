@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { workspaceEndpoints } from "../application/workspace-contract";
 import type { EmployeeSummary, EmployeeTemplate, LessonSummary, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
-import { clockWords, dateTime, dayWords, fallbackZone, localClock } from "../application/cafe-clock";
+import { cafeWords, dateTime, dayWords, deviceWords, fallbackZone, localClock } from "../application/cafe-clock";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -270,7 +270,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     const docs = (history?.items ?? []).flatMap((i) => presentedDocuments(i).map((doc, n) => ({
       key: i.id + ":" + n, title: doc.title, detail: data.titleOf(c), open: () => nav.openPanel({ kind: "document", ...doc }),
     })));
-    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, detail: [data.titleOf(c), a.createdAt ? clockWords(a.createdAt*1000, data.business?.timezone, dateTime) : undefined, (a.size/1024).toFixed(1)+" KB", a.id.slice(-8)].filter(Boolean).join(" · "), open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
+    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, detail: [data.titleOf(c), a.createdAt ? deviceWords(a.createdAt*1000, dateTime) : undefined, (a.size/1024).toFixed(1)+" KB", a.id.slice(-8)].filter(Boolean).join(" · "), open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
     return [...docs, ...artifacts];
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
@@ -340,7 +340,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     <button className="g-row" onClick={onClick}><Icon n={ic} /><span>{label}</span><span className={"v" + (attn ? " attn" : "")}><span className="vt">{value}</span><Icon n="right" sm /></span></button>
   );
   const list = (items: typeof conversations, empty: string) => items.length
-    ? <ul className="row-list">{items.map((c) => <li key={c.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: c.id })}><Icon n="compose" sm /><span className="tt"><b>{data.titleOf(c)}</b><small>{c.kind === "work" ? "Standing work" : "Conversation"}</small></span><span className="side">{relativeTime(c.lastActiveAt, data.business?.timezone)}</span></button></li>)}</ul>
+    ? <ul className="row-list">{items.map((c) => <li key={c.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: c.id })}><Icon n="compose" sm /><span className="tt"><b>{data.titleOf(c)}</b><small>{c.kind === "work" ? "Standing work" : "Conversation"}</small></span><span className="side">{relativeTime(c.lastActiveAt)}</span></button></li>)}</ul>
     : unread ? null : <p className="foot">{empty}</p>;
   const timeZone = data.business?.timezone ?? fallbackZone;
   const dutyDays = shown && log ? responsibilityDays(log, shown.id, timeZone) : [];
@@ -409,7 +409,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
         : brief && (!employee.autonomous || routineCertainty === "confirmed") ? <p className="foot">{employee.name} has nothing planned right now.</p> : null)}
       {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
       {sub === "learned" && !lessonsFailed && missed.map((m) => (
-        <p className="foot" role="status" key={m.sessionId}>Not everything {employee.name} learned from work on {clockWords(m.at, timeZone, { month: "short", day: "numeric" })} could be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
+        <p className="foot" role="status" key={m.sessionId}>Not everything {employee.name} learned from work on {cafeWords(m.at, timeZone, { month: "short", day: "numeric" })} could be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
       ))}
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (

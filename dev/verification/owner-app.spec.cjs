@@ -2627,24 +2627,30 @@ test("shipped composer glow rotates only while running and honors reduced motion
   await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
-test("shows the café's own times on a device in another part of the world", async ({ browser }, testInfo) => {
-  // The café is in California. The same moment is already the next day in Tokyo.
+test("on a device in another part of the world, shows its own time beside chats and the café's time for the café", async ({ browser }, testInfo) => {
+  // The café is in California. Tokyo is on the next day for most of it, and its clock never shows the same time.
   const open = async timezoneId => {
     const context = await browser.newContext({ ...testInfo.project.use, timezoneId }), page = await context.newPage();
     await signIn(page);
-    const greeting = await page.locator(".greet").textContent();
+    // The greeting is for the person holding the device.
+    const hour = await page.evaluate(() => new Date().getHours());
+    await expect(page.locator(".greet")).toContainText(hour < 5 ? /evening/i : hour < 12 ? /morning/i : hour < 18 ? /afternoon/i : /evening/i);
     await page.goto(url() + "/#work");
-    return { context, page, words: async () => [greeting, ...await page.locator(".lrow .side").allTextContents()] };
+    await expect(page.locator(".lrow small", { hasText: "Every day at 6:40 AM" }).first()).toBeVisible({ timeout: 20_000 });
+    return { context, page, read: async () => ({ routines: await page.locator("section[aria-label='Regular work'] .lrow small").allTextContents(),
+      chats: await page.locator("section:is([aria-label='Working now'],[aria-label='Finished']) .side").allTextContents() }) };
   };
   const devices = await Promise.all([open("America/Los_Angeles"), open("Asia/Tokyo")]);
   try {
-    expect(await devices[1].page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Asia/Tokyo");
     await expect.poll(async () => {
-      const [home, away] = await Promise.all(devices.map(device => device.words()));
-      // At least one of them is a time of day, which would be another one in Tokyo.
-      return home.some(word => /\d:\d\d/.test(word)) && JSON.stringify(home) === JSON.stringify(away) ? "same" : JSON.stringify({ home, away });
-    }, { timeout: 20_000 }).toBe("same");
-    await capture(devices[1].page, "cafe-time-from-tokyo", testInfo);
+      const [home, away] = await Promise.all(devices.map(device => device.read()));
+      // A routine keeps the café's time and, away from it, says which zone that is. A chat's time is the device's own.
+      const named = home.routines.map(words => words.replace(/(\d+:\d\d [AP]M)/, "$1 ZONE"));
+      const kept = away.routines.map(words => words.replace(/ P[SD]T/, " ZONE"));
+      const times = home.chats.flatMap((words, i) => /\d:\d\d/.test(words) ? [[words, away.chats[i]]] : []);
+      return times.length && times.every(([here, there]) => here !== there) && JSON.stringify(named) === JSON.stringify(kept) ? "right" : JSON.stringify({ home, away });
+    }, { timeout: 20_000 }).toBe("right");
+    await capture(devices[1].page, "work-from-tokyo", testInfo);
   } finally { await Promise.all(devices.map(device => device.context.close())); }
 });
 

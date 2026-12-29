@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { Mark, type AvatarFamily } from "./avatar";
-import { clockWords, localClock } from "../application/cafe-clock";
+import { deviceWords, deviceZone, localClock } from "../application/cafe-clock";
 import { Icon } from "./icons";
 
 export type View =
@@ -98,9 +98,9 @@ export function Ambient() {
   return <div className="ambient" aria-hidden="true"><div className="glow g1" /><div className="glow g2" /><div className="glow g3" /><canvas ref={canvas} /></div>;
 }
 
-export function timeGroup(seconds: number | undefined, timeZone: string | null | undefined) {
+export function timeGroup(seconds?: number) {
   if (!seconds) return "Earlier";
-  const day = (at: number) => Date.parse(localClock(at, timeZone).today);
+  const day = (at: number) => Date.parse(localClock(at, deviceZone()).today);
   const diff = (day(Date.now()) - day(seconds * 1000)) / 86400000;
   if (diff <= 0) return "Today";
   if (diff === 1) return "Yesterday";
@@ -108,14 +108,14 @@ export function timeGroup(seconds: number | undefined, timeZone: string | null |
   return "Earlier";
 }
 
-/** How long ago, by the café's days: a time today, then "Yesterday", a weekday or a date. */
-export function relativeTime(seconds: number | undefined, timeZone: string | null | undefined) {
+/** How long ago for the person reading, on their own device: a time today, then "Yesterday", a weekday or a date. */
+export function relativeTime(seconds?: number) {
   if (!seconds) return "";
-  const at = seconds * 1000, group = timeGroup(seconds, timeZone);
-  if (group === "Today") return clockWords(at, timeZone, { hour: "numeric", minute: "2-digit" });
+  const at = seconds * 1000, group = timeGroup(seconds);
+  if (group === "Today") return deviceWords(at, { hour: "numeric", minute: "2-digit" });
   if (group === "Yesterday") return "Yesterday";
-  if (group === "Previous 7 days") return clockWords(at, timeZone, { weekday: "short" });
-  return clockWords(at, timeZone, { day: "numeric", month: "short" });
+  if (group === "Previous 7 days") return deviceWords(at, { weekday: "short" });
+  return deviceWords(at, { day: "numeric", month: "short" });
 }
 
 /** The one question before something is taken away: a connection, a person, a note, a conversation. Give it the button that

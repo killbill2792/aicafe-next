@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type Chore, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { CardPlaceContext } from "./decision-card";
-import { clockWords, dateTime, dayWords } from "../application/cafe-clock";
+import { cafeWords, dateTime, dayWords } from "../application/cafe-clock";
 import { NeedsYou, PlanReview, StillSending, useNeeds } from "./needs-you";
 import { PlanFacts } from "./rich";
 import { Icon, StatusIcon } from "./icons";
@@ -37,9 +37,9 @@ export function useWorkRows(noted: readonly Chore[] = []) {
     const waiting = [...actionable, ...pausedDecisions].some(p => p.conversationId === c.id);
     if (c.status === "requires_action" && waiting) continue;
     if (c.status === "in_progress" || c.status === "requires_action") {
-      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Required step pending" : "Working now", side: relativeTime(c.lastActiveAt, data.business?.timezone), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Required step pending" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !waiting) {
-      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt, data.business?.timezone), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }
   }
   for (const employee of data.employees) {
@@ -55,7 +55,7 @@ export function useWorkRows(noted: readonly Chore[] = []) {
   }
   for (const { id, employeeId, title, at } of noted) {
     const employee = data.employees.find((e) => e.id === employeeId);
-    if (employee) rows.push({ key: "n" + id, s: "chore", title, why: "Noted " + clockWords(at, data.business?.timezone, { weekday: "short", month: "short", day: "numeric" }), side: "", employeeId,
+    if (employee) rows.push({ key: "n" + id, s: "chore", title, why: "Noted " + cafeWords(at, data.business?.timezone, { weekday: "short", month: "short", day: "numeric" }), side: "", employeeId,
       chore: { from: "note", at: Date.parse(at) }, open: () => nav.go(employee.conversationId ? { name: "thread", id: employee.conversationId } : { name: "home", employee: employeeId }) });
   }
   return rows;
@@ -129,7 +129,7 @@ function StaffLink(){
         {messages.filter(m=>m.author==="manager").map(m=>{
           const response=messages.find(r=>r.author==="staff" && r.replyTo===m.id);
           return <option key={m.id} value={JSON.stringify({member,request:m.id,reply:response?.id})}>
-            {clockWords(m.at, business?.timezone, { month: "short", day: "numeric", year: "numeric" })} · {m.body} · {response?.body??"Waiting for reply"}
+            {cafeWords(m.at, business?.timezone, { month: "short", day: "numeric", year: "numeric" })} · {m.body} · {response?.body??"Waiting for reply"}
           </option>;
         })}
       </select></label>}
@@ -394,9 +394,9 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
       <div className="p-sect">Latest delivery</div>
       {delivery?.routineId === routineId && (
         <p className="foot">{delivery.value?.refused
-          ? `Didn’t run. It was due ${clockWords(delivery.value.createdAt * 1000, data.business?.timezone, dateTime)}, but the AI service couldn’t take on work then.${delivery.value.refused.again ? ` ${employee.name} gets it again after their next finished work.` : ""}`
+          ? `Didn’t run. It was due ${cafeWords(delivery.value.createdAt * 1000, data.business?.timezone, dateTime)}, but the AI service couldn’t take on work then.${delivery.value.refused.again ? ` ${employee.name} gets it again after their next finished work.` : ""}`
           : delivery.value
-          ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${clockWords(delivery.value.createdAt * 1000, data.business?.timezone, dateTime)}. Delivery does not confirm work completion.`
+          ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${cafeWords(delivery.value.createdAt * 1000, data.business?.timezone, dateTime)}. Delivery does not confirm work completion.`
           : "No delivery recorded by OpenAI."}</p>
       )}
       {delivery?.routineId === routineId && delivery.value?.sessionId && (

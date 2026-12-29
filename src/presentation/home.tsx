@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import { Icon } from "./icons";
-import { localClock } from "../application/cafe-clock";
+import { deviceZone, localClock } from "../application/cafe-clock";
 import { resolveLook } from "./avatar";
 import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.aui";
 import { decisionSummary, useWorkspace } from "./workspace-data";
@@ -14,8 +14,8 @@ import { AccessBanner } from "./cafe-opening";
 import { useBrief } from "./work";
 import { NeedsYou, StillSending, useNeeds } from "./needs-you";
 
-function greeting(timeZone: string | null | undefined) {
-  const h = Math.floor(localClock(Date.now(), timeZone).minutes / 60);
+function greeting() {
+  const h = Math.floor(localClock(Date.now(), deviceZone()).minutes / 60);
   return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
@@ -89,7 +89,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   return <Thread style={style} autoFocus={showingHome && !needs.length} components={{
     ...components,
     WelcomeContent: showingHome ? <div className="home">
-      <h1 className="greet">{greeting(data.business?.timezone)}</h1>
+      <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
       <AccessBanner />
 
@@ -118,7 +118,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
               <li key={w.id}><button className="feed-row" onClick={() => nav.go({ name: "team" })}>
                 {e ? <EmployeeMark employee={e} size={34} /> : <span />}
                 <span style={{ minWidth: 0 }}><span className="who"><b>{e?.name ?? "Your manager"}</b>is waiting on {w.name}</span><span className="what">{w.body}</span></span>
-                <span className="when">{relativeTime(Date.parse(w.since) / 1000, data.business?.timezone)}</span>
+                <span className="when">{relativeTime(Date.parse(w.since) / 1000)}</span>
               </button></li>
             );
           })}
@@ -160,7 +160,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
                   <li key={c.id}><button className="feed-row" onClick={() => nav.go({ name: "thread", id: c.id })}>
                     {e ? <EmployeeMark employee={e} size={34} /> : <span />}
                     <span style={{ minWidth: 0 }}><span className="who"><b>{c.employee.name}</b>{c.employee.role}</span><span className="what">{data.titleOf(c)}</span></span>
-                    <span className="when">{relativeTime(c.lastActiveAt, data.business?.timezone)}</span>
+                    <span className="when">{relativeTime(c.lastActiveAt)}</span>
                   </button></li>
                 );
               })}

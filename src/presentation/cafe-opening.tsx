@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AvatarDefs } from "./avatar";
-import { dayWords, localClock } from "../application/cafe-clock";
+import { dayWords, deviceZone, localClock } from "../application/cafe-clock";
 import { Ambient } from "./ui";
 import { Icon } from "./icons";
 import { Dialog } from "radix-ui";
@@ -14,7 +14,7 @@ const days = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu
 /** The café's details, as the owner enters them. Times start empty: nobody's hours are guessed. What was saved with the
  * account fills the fields this form has, whichever version of the form saved it. */
 export function useCafeDetails(saved?: Partial<CafeOpening>) {
-  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const here = deviceZone();
   const [cafe, setCafe] = useState<CafeOpening>(() => {
     const empty: CafeOpening = { name: "", address: "", suite: "", city: "", region: "", postalCode: "", timezone: here,
     openHours: Object.fromEntries(days.map(([day]) => [day, [["", ""]]])) as CafeOpening["openHours"] };
