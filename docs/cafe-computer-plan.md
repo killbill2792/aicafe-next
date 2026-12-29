@@ -102,6 +102,8 @@ The owner's request of Dec 29: a card to type the login on, a choice to save it 
 - What comes back is one word for how it went and the page without its query. A browser's own errors, which can repeat what was typed, end inside the worker.
 - It is locked together with its café, owner and website, so a row that is moved opens for nobody.
 
+- That limit is held by the network, not by reading requests: the Chrome a login is typed in has one way out, a proxy inside the worker (`openGate`). From when the password is typed it leads only to that website, and every other connection, also one opened before, is cut (Codex, `08f145d`). The request routes hold the same limit and see what was tried, so the card can say so.
+
 **Limits**: a code, a passkey, single sign-on and a check for people are done on the screen. Google keeps its connection. A website whose own server passes the login on is outside what the browser can see. A website whose page sends the sign-in to a second address of its own, goes on to one by itself, or needs a check of another company for the sign-in is stopped there, and the owner finishes on the screen.
 
 ### 5. Sends: the employee asks; Chrome's hold is a safety net (revised after Codex reviews; owner decision Dec 20)

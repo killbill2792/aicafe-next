@@ -40553,7 +40553,7 @@
         {
           "id": "architecture-proposal:docs/cafe-computer-plan.md",
           "before": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
-          "after": "04a7411e61b7a90a41179b25b8d7e7f8b3a947aed274ad20c13e3ac96d89bf79",
+          "after": "2f02f57cf46fb735c36af77c36d4ff8a90a430039b9f2ae57c8fc3691240513b",
           "locations": [
             "docs/cafe-computer-plan.md"
           ]
@@ -40585,7 +40585,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9a017308f327f05dadd53fecdf1d4445b33c9f41816c16a614636b643ad20a1c",
-          "after": "681a2bed4fa9a930696383febf6754466ea513994a3ada5a842cbfa119fe33c4",
+          "after": "f88afe1084566781641f297cfa76004cbc70e833f0f90c007b7d93f6a3df5d53",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ]
@@ -40625,7 +40625,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "3c53a4a0f5f4c5629d0d78be57b39caa172bcb1c8410b26d8ff8f2634d179e97",
-          "after": "8c919c86b4d58b8bec7997c5ac2ed03fdd263e8cde6a12ace5b93ab24a196d0d",
+          "after": "97fc6068e98a014c983c0bb133ba67d2698a51acc9147a7d9364c341bce69851",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -40641,7 +40641,7 @@
         {
           "id": "artifact:docs/cafe-computer-plan.md",
           "before": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
-          "after": "04a7411e61b7a90a41179b25b8d7e7f8b3a947aed274ad20c13e3ac96d89bf79",
+          "after": "2f02f57cf46fb735c36af77c36d4ff8a90a430039b9f2ae57c8fc3691240513b",
           "locations": [
             "docs/cafe-computer-plan.md"
           ]
@@ -40881,7 +40881,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "49d4c518af9255f1b7d4fde165d8737f3bb1c5ae67027a00aec55a6176d63ddc",
-          "after": "22e478dadc4b50dcf94e7195c710c5dd2c38f2c37ea128fff83568669259c0f5",
+          "after": "18bae749aeb9845672cbedcdec851b2aaa007cc3b2fbdfe758271ed61e985043",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]
@@ -40889,7 +40889,7 @@
         {
           "id": "artifact:src/integration/desktop/start.mjs",
           "before": "f94691a5541e3593518e5aab686a1731797f8440ede8b7bd783e3276c2af11ea",
-          "after": "ded8f7760a7bde62a88205d21daf960f9119c91805202a0ab7f3964689cdf1f3",
+          "after": "8fdd183020288a6c3aa11bcb4f0d3936f30c5c7515993afed8559bbe11b65ad0",
           "locations": [
             "src/integration/desktop/start.mjs"
           ]
@@ -40913,7 +40913,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a52b7da68cd05945d6dd4af5e40366e30819b888de48229f3549949e4b84eeba",
-          "after": "b50d99d8a07d3c5c612e86f97e2e246cd9608470a8a8adb7132c31572f1765a8",
+          "after": "988d88c333dc4bceb2c76edf4eea1562d89279a133c6693700d88f1c448ea5d5",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ]
@@ -41373,6 +41373,14 @@
           ]
         },
         {
+          "id": "external-interface:integration:node:net",
+          "before": null,
+          "after": "f9bfd08b98c2d75812b8ff9fe4a1fc629510a46b9632f7b299a24c3762abbb20",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ]
+        },
+        {
           "id": "external-interface:presentation:lucide-react",
           "before": "c264fa5d5674c5eddefae149501399bae68d5ee59f5563b4940cd29d91f96a55",
           "after": "bcf368a43285ba95fc8ddc09fcbd57a538da5e904703fff3b55a6656f400d9c7",
@@ -41512,7 +41520,7 @@
         {
           "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
           "before": "315bba95601959580ac62e11d681de7942d42d661673d904f80c8cf706de1c13",
-          "after": "dd0204391a843b95c7ad3d5e8cc857cc85033c5b9c0f4ee004aaa22e6d81c9f4",
+          "after": "303ffbe8d5b56d613303f946a6253164a5317fdf48eb907406bbc5d9b654d227",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]
@@ -41632,7 +41640,7 @@
         {
           "id": "transport:src/integration/desktop/browser.mjs",
           "before": "f519fd515c2ec0a55f9065d796f0e04ae5e7219d12a4d9c7d5d885c03947b20c",
-          "after": "256e4031cdafa37cf0730a09324985d421310752a53392795a0db2472a4bb1ce",
+          "after": "d17db645f8000d484ae1dff02fb33b900505afe1d266f4a66a5c35b5bac71e96",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ]

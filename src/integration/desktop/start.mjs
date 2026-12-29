@@ -29,8 +29,9 @@ const machine = cafeMachine({
   // The employee's Chrome, and the one a login is typed in (which downloads nothing): Playwright's control pipe, Chrome's own sandbox on,
   // service workers blocked (they would bypass the request routes).
   // Signals stay this process's own: Playwright's handling closes Chrome and leaves the process running.
-  launch: (executablePath, profile, downloadsPath) => chromium.launchPersistentContext(profile, {
-    executablePath, headless: false, viewport: null, acceptDownloads: !!downloadsPath, ...(downloadsPath ? { downloadsPath } : {}), chromiumSandbox: true, serviceWorkers: "block",
+  // A login's Chrome goes out through the gate alone (openGate).
+  launch: (executablePath, profile, downloadsPath, proxy) => chromium.launchPersistentContext(profile, {
+    executablePath, headless: false, viewport: null, acceptDownloads: !!downloadsPath, ...(downloadsPath ? { downloadsPath } : {}), ...(proxy ? { proxy: { server: proxy } } : {}), chromiumSandbox: true, serviceWorkers: "block",
     handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false,
     args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic",
       // After a Chrome that was ended before it closed, reopen quietly instead of offering to restore pages.

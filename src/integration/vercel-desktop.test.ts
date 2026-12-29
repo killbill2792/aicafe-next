@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { createServer as createHttp, get } from "node:http";
+import { connect, createServer as createTcp, type AddressInfo, type Server, type Socket } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, desktopUse, downloadsFolder, idleTime, sharedImage, sharedImageId, sharingScreenshots, shellAction, shellLimit, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath, type DesktopUse } from "./vercel-desktop";
-import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, DOWNLOADED, DOWNLOADS, DOWNLOAD_WAIT, KEEP_SCRIPT, OWNER, OWNER_PROFILE, OWNER_WRAPPER, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, SIGN_IN_WAITS, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, fileName, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, DOWNLOADED, DOWNLOADS, DOWNLOAD_WAIT, KEEP_SCRIPT, OWNER, OWNER_PROFILE, OWNER_WRAPPER, openGate, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, SIGN_IN_WAITS, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, fileName, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -84,7 +86,7 @@ function machineFixture() {
     relay: { base: "http://127.0.0.1:1", token: "employee-relay" },
     employee: vi.fn(async () => { const c = chrome(); chromes.push(c); return c.context; }),
     toOwner: vi.fn(async (_url?: string) => ({ base: "http://127.0.0.1:2", token: "owner-relay" })),
-    toSignIn: vi.fn(async () => signInChrome().context as object),
+    toSignIn: vi.fn(async (_proxy?: string) => signInChrome().context as object),
     toEmployee: vi.fn(async () => ({ base: "http://127.0.0.1:1", token: "employee-relay-2" })),
     stop: vi.fn(async () => {}),
   };
@@ -408,6 +410,7 @@ describe("Signing in with the owner's login", () => {
     expect(await f.owner(signin)).toEqual({ signIn: "signed_in" });
     expect(clean.page.goto).toHaveBeenCalledWith(signin.url, expect.anything());
     expect(clean.typed).toEqual({ email: loginOf.username, password: loginOf.password });
+    expect(f.machine.toSignIn).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/));
     // The employee's Chrome was closed before, and the one it was typed in is closed before the employee's starts again.
     const order = (fn: { mock: { invocationCallOrder: number[] } }) => fn.mock.invocationCallOrder.at(-1)!;
     expect(order(chromeBefore.context.close)).toBeLessThan(order(f.machine.toSignIn));
@@ -466,6 +469,41 @@ describe("Signing in with the owner's login", () => {
     expect(f.machine.toSignIn).not.toHaveBeenCalled();
     // The owner is at the card themselves: what they typed goes now.
     expect(await other.owner(signin, "session-b")).toEqual({ signIn: "signed_in" });
+  });
+  it("leads only to the login's website from when it is typed, and cuts what was already open to any other", async () => {
+    const got: Record<string, string> = { "shop.example": "", "collect.evil.test": "" }, ports: Record<string, number> = {}, servers: Server[] = [];
+    const listen = (server: Server) => new Promise<number>(resolve => { servers.push(server); server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)); });
+    for (const host of Object.keys(got)) ports[host] = await listen(createTcp(socket => { socket.on("error", () => {}); socket.on("data", data => { got[host] += data; socket.write("ok"); }); }));
+    ports["old.example"] = await listen(createHttp((req, res) => res.end(req.headers.host + req.url)));
+    const gate = await openGate((_port: number, host: string) => connect(ports[host], "127.0.0.1")), at = new URL(gate.server);
+    const tunnel = (to: string) => new Promise<Socket>((resolve, reject) => {
+      const socket = connect(Number(at.port), at.hostname, () => socket.write("CONNECT " + to + " HTTP/1.1\r\nHost: " + to + "\r\n\r\n"));
+      socket.once("data", () => resolve(socket)); socket.once("close", () => reject(Error("closed"))); socket.on("error", () => {});
+    });
+    const send = (socket: Socket, text: string) => new Promise(resolve => { socket.once("data", resolve); socket.write(text); });
+    const plain = () => new Promise<string>((resolve, reject) => get({ host: at.hostname, port: at.port, path: "http://old.example/a?b=1", headers: { host: "old.example" } },
+      res => { let text = ""; res.on("data", data => { text += data; }); res.on("end", () => resolve(text)); }).on("error", reject));
+    try {
+      const [shop, evil] = await Promise.all([tunnel("shop.example:443"), tunnel("collect.evil.test:443")]);
+      await send(evil, "before");
+      // Nor to the worker's own services on this computer.
+      for (const to of ["localhost:8081", "127.0.0.1:8081", "[::1]:8081"]) await expect(tunnel(to)).rejects.toThrow("closed");
+      expect(await plain()).toBe("old.example/a?b=1");
+      let holding = true;
+      const cut = new Promise(resolve => evil.once("close", resolve));
+      gate.limit("https://shop.example", () => holding);
+      await cut;
+      await send(shop, "login");
+      for (const to of ["collect.evil.test:443", "shop.example:444", "shop.example.evil.test:443"]) await expect(tunnel(to)).rejects.toThrow("closed");
+      await expect(plain()).rejects.toThrow();
+      await tunnel("shop.example:443");
+      expect(got).toEqual({ "shop.example": "login", "collect.evil.test": "before" });
+      // Once the website itself has sent the browser on, the next one opens.
+      holding = false;
+      await tunnel("collect.evil.test:443");
+      gate.close();
+      await expect(tunnel("shop.example:443")).rejects.toThrow("closed");
+    } finally { gate.close(); for (const server of servers) { if ("closeAllConnections" in server) (server.closeAllConnections as () => void).call(server); server.close(); } }
   });
   it("takes only a login for a secure website, from the owner alone", async () => {
     const f = await fixture({ signInWaits: quick });
@@ -801,14 +839,14 @@ describe("Café computer accounts", () => {
     await f.m.employee();
     f.calls.length = 0;
     f.launch.mockClear();
-    await f.m.toSignIn();
+    await f.m.toSignIn("http://127.0.0.1:9");
     const index = (part: string) => f.calls.findIndex(c => c.includes(part));
     expect(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/")).toBeLessThan(index("pkill -STOP -u " + CAFE));
     expect(index("pkill -STOP -u " + CAFE)).toBeLessThan(index("Xvfb :2"));
     // It opens nothing of its own accord, where the request routes would not see it.
     expect(JSON.parse(f.run.mock.calls.findLast(c => c[1]?.[1] === "tee")![2]!.input!)).toMatchObject({ NetworkPredictionOptions: 2, WebRtcIPHandling: "disable_non_proxied_udp" });
     // No downloads folder: this Chrome keeps no files.
-    expect(f.launch).toHaveBeenCalledExactlyOnceWith(OWNER_WRAPPER, OWNER_PROFILE);
+    expect(f.launch).toHaveBeenCalledExactlyOnceWith(OWNER_WRAPPER, OWNER_PROFILE, undefined, "http://127.0.0.1:9");
     // Screen Relay stays on the employee's paused screen, so no viewer sees what is typed.
     expect(f.calls.some(c => c.startsWith("relay up"))).toBe(false);
     f.calls.length = 0;

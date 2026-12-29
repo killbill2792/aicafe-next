@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import { connect as dialDirect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 // The café computer (docs/cafe-computer-plan.md). Two accounts:
@@ -163,16 +164,58 @@ function loginForm(fields) {
   const user = names.find(field => field.auto.includes("username")) ?? (names.length === 1 ? names[0] : undefined);
   return user && { user };
 }
+/** The one way out of the Chrome a login is typed in: a proxy on this computer that every connection of that Chrome goes
+ * through, whatever opens it, such as a page, a frame, a worker, a socket or an upload that is still running. `limit` cuts
+ * every connection to another place than `site` at once, and opens no new one for as long as `holds` says so. */
+export async function openGate(dial = (port, host) => dialDirect({ port, host })) {
+  const tunnels = new Map();
+  // Never to this computer itself, where the worker's own services answer.
+  let limited = () => true;
+  const may = place => !/^(localhost|127\.|0\.0\.0\.0|\[::)/i.test(place) && limited(place);
+  const track = (to, socket) => { tunnels.set(socket, to); socket.on("error", () => {}); socket.on("close", () => tunnels.delete(socket)); };
+  // A page without encryption, on its way to one that has it. No login is ever typed on one.
+  const server = createServer((req, res) => {
+    const to = URL.parse(req.url);
+    if (to?.protocol !== "http:" || !may(to.hostname + ":" + (to.port || 80))) return void req.socket.destroy();
+    track(to.hostname + ":" + (to.port || 80), req.socket);
+    const on = httpRequest({ createConnection: () => dial(Number(to.port || 80), to.hostname), method: req.method, path: to.pathname + to.search, headers: { ...req.headers, connection: "close" } },
+      answer => { res.writeHead(answer.statusCode, answer.headers); answer.pipe(res); });
+    on.on("error", () => req.socket.destroy());
+    req.pipe(on);
+  });
+  server.on("connect", (req, socket, head) => {
+    const to = URL.parse("https://" + req.url), port = Number(to?.port || 443), place = to?.hostname + ":" + port;
+    socket.on("error", () => {});
+    if (!to || !may(place)) return void socket.destroy();
+    const out = dial(port, to.hostname.replace(/^\[|\]$/g, ""));
+    track(place, socket);
+    out.on("error", () => socket.destroy());
+    out.on("close", () => socket.destroy());
+    socket.on("close", () => out.destroy());
+    out.once("connect", () => { if (socket.destroyed) return; socket.write("HTTP/1.1 200 Connection established\r\n\r\n"); if (head.length) out.write(head); out.pipe(socket); socket.pipe(out); });
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  return {
+    server: "http://127.0.0.1:" + server.address().port,
+    limit(site, holds) {
+      const at = new URL(site), own = at.hostname + ":" + (at.port || 443);
+      limited = place => place === own || !holds();
+      for (const [socket, place] of tunnels) if (!may(place)) socket.destroy();
+    },
+    close() { limited = () => false; for (const socket of tunnels.keys()) socket.destroy(); server.close(); },
+  };
+}
 /** Signs in at `url` with a login that belongs to `site`, and says only how it went:
  * signed_in (the website itself showed it); refused (the page asks again); more (a code, a passkey, a check for people, or
  * nothing that shows how it went); elsewhere (the login page is on
  * another site, which `page` names, and nothing was typed); blocked (the page tried to send the login to another site,
  * and could not); no_form; unreachable. */
-export async function signInto(context, { url, site, username, password }, waits = SIGN_IN_WAITS) {
+export async function signInto(context, { url, site, username, password }, waits = SIGN_IN_WAITS, gate = undefined) {
   const forms = written(password), carries = text => !!text && forms.some(form => text.includes(form));
   let astray = false, onward = false, checking = false, kept = false, pending = 0, sent = 0, answered = 0, broken = false;
   // From when the password is typed, nothing leaves its site for another one, whatever it holds: what a page has hidden in a
-  // request can't be read, and even which address it asks for can spell it. What the page already had from other sites, such as
+  // request can't be read, and even which address it asks for can spell it. `gate` holds that for every connection. The routes
+  // here hold it for each request too, and see what was tried. What the page already had from other sites, such as
   // its scripts, is answered from here instead. It ends once the site itself has sent the browser on, because the next site's
   // page never had the password.
   let typed = false;
@@ -193,7 +236,8 @@ export async function signInto(context, { url, site, username, password }, waits
     // As if the page had changed its mind: it stays where it is, and shows no error page in its place.
     return route.abort("aborted");
   });
-  await context.routeWebSocket("**/*", socket => URL.parse(socket.url())?.host === new URL(site).host || !holdsIt() ? socket.connectToServer() : socket.close());
+  // A socket stays open, so one to another site is never opened: the login could follow on it.
+  await context.routeWebSocket("**/*", socket => URL.parse(socket.url())?.host === new URL(site).host ? socket.connectToServer() : socket.close());
   // Two ways out that no route sees.
   await context.addInitScript(() => { for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) delete window[name]; });
   const page = context.pages()[0] ?? await context.newPage();
@@ -270,6 +314,7 @@ export async function signInto(context, { url, site, username, password }, waits
       if (!form) return result(atSite() && await read(async () => loginForm(await fieldsOf(page))?.user) && now()?.pathname === first ? "refused" : "more");
     }
     typed = true;
+    gate?.limit(site, holdsIt);
     await type(form.password, password);
     answered = Date.now();
   } catch { return result("no_form"); }
@@ -531,9 +576,9 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
     },
     // The same clean screen for a login typed on the card or saved: the worker types it, so this Chrome has a control pipe.
     // Only the worker holds that pipe, and the relay keeps showing the employee's paused screen, never this one.
-    async toSignIn() {
+    async toSignIn(proxy) {
       await cleanScreen(signInPolicy);
-      return launch(OWNER_WRAPPER, OWNER_PROFILE);
+      return launch(OWNER_WRAPPER, OWNER_PROFILE, undefined, proxy);
     },
     // Back to the employee: every step is repeatable, and the employee stays paused until all have succeeded.
     async toEmployee() {
@@ -815,13 +860,15 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     seen = now();
     phase = "broken";
     signingIn = true;
-    let done = { outcome: "unreachable" };
+    let done = { outcome: "unreachable" }, gate;
     try {
       await closeEmployee();
-      const clean = await machine.toSignIn();
-      try { done = await signInto(clean, { url: url.href, site: site.origin, username: action.username, password: action.password }, signInWaits); }
+      gate = await openGate();
+      const clean = await machine.toSignIn(gate.server);
+      try { done = await signInto(clean, { url: url.href, site: site.origin, username: action.username, password: action.password }, signInWaits, gate); }
       catch {} finally { await clean.close().catch(() => {}); }
     } catch {}
+    gate?.close();
     seen = now();
     // The employee goes on where the sign-in ended, or is still at the page it was on.
     try { await giveBack(session, ["signed_in", "more"].includes(done.outcome) && done.page || handback); }

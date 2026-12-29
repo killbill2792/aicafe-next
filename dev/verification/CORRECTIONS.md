@@ -404,9 +404,9 @@ The same plan was set aside while it ran. One question, "has what this rested on
 
 **Why.** Each new way of writing it had been added as one more case, and the tests tried the ways that were in the list. The saved outcome was written as a fixed word in the statement that saves, not taken from what had happened.
 
-**The rule.** A limit on where something may go is checked against where it goes. If a check has to understand the content to be right, somebody can write content that it does not understand. A record says what was seen, passed in by the code that saw it, and success is something that was seen, never that nothing went wrong.
+**The rule.** A limit on where something may go is checked against where it goes. If a check has to understand the content to be right, somebody can write content that it does not understand. And it is checked in the one place that everything passes: the next review found a connection opened before the password was typed, which a check on each new request never sees. A record says what was seen, passed in by the code that saw it, and success is something that was seen, never that nothing went wrong.
 
-**The repair.** From when the password is typed, nothing leaves the website for another address until the website itself has sent the browser on. The tests hide the password in ways no list has. A saved login keeps how its sign-in went. Signed in needs the website to offer to sign out, or its sign-in page to stop asking; without either the owner looks.
+**The repair.** From when the password is typed, nothing leaves the website for another address until the website itself has sent the browser on. That Chrome has one way out, `openGate`, which cuts every connection to anywhere else. The tests hide the password in ways no list has. A saved login keeps how its sign-in went. Signed in needs the website to offer to sign out, or its sign-in page to stop asking; without either the owner looks.
 
 ### 2026-12-29 · One sign-in is one card, whoever asks
 
