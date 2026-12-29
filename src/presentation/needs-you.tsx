@@ -151,7 +151,7 @@ export function useNeeds(brief: Brief | null | undefined) {
     const also = item.kind === "prompt" ? (item.also ?? []).flatMap(other => data.employees.find(e => e.id === other.employeeId)?.name ?? []) : [];
     const copies = item.kind === "prompt" ? item.copies ?? 1 : 1;
     return { key: pendingKey(item), employeeId: item.employeeId, title: pendingTitle(item), conversationId: item.conversationId, item,
-      note: [item.kind === "prompt" && questionReminders(item.askedAt) > 0 && "Reminder", at && "since " + relativeTime(at),
+      note: [item.kind === "prompt" && questionReminders(item.askedAt) > 0 && "Reminder", at && "since " + relativeTime(at, data.business?.timezone),
         also.length ? also.join(" and ") + " asked too" : copies > 1 && `asked ${copies} times`].filter(Boolean).join(" · ") };
   }), ...plans.map((plan): Need => ({ key: planKey(plan), employeeId: plan.employeeId, plan,
     ...(!plan.ask && chatAbout(plan) ? { conversationId: chatAbout(plan)?.id, note: "You wrote to " + (data.employees.find(e => e.id === plan.employeeId)?.name ?? "your team") + " about this" } : { note: "" }),

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sameVersion, type CafeKnowledge, type CafeKnowledgeInput, type KnowledgeEvidence, type KnowledgeVersion, type ReviewPeriod } from "../business/workforce-store";
 import { cut } from "./learning";
-import { addCalendarDays, clockTime } from "../integration/business-mcp";
+import { addCalendarDays, clockTime, localClock, noteTime } from "./cafe-clock";
 import { foundWords, goalWords, replyAnswer } from "./plan-words";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
@@ -94,7 +94,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
   // The employee read this figure for the check. It is shown whether or not it settles the goal.
   const read=check && check.amount!==null && check.reads.length ? check.amount : undefined;
   if(check && read!==undefined)evidence.measurement={metric:review.metric,amount:read,unit:review.unit,method:check.how,grain:"total",
-    period:period ? period.from+" through "+period.through : "until "+new Date(review.due*1000).toISOString(),coverage:check.coverage,limitations:employeeMeasured};
+    period:period ? period.from+" through "+period.through : "until "+noteTime(review.due*1000,zone),coverage:check.coverage,limitations:employeeMeasured};
   if(assessed && review.direction){ evidence.measurement=assessed.evidence!.measurement!; basis.push(version(assessed)); }
   const amount=evidence.measurement?.amount;
   const found=amount===undefined ? check ? "The figure couldn't be read." : "There is no figure for this yet." : foundWords(review,amount);
@@ -163,7 +163,7 @@ const entryShown=200;
 
 /** One employee's own record: what it suggested, what came of it, and what the owner said about its replies. Newest first. */
 export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
-  ratings:readonly {rating:"positive"|"negative";comment:string;at:Date}[],limit:number) {
+  ratings:readonly {rating:"positive"|"negative";comment:string;at:Date}[],limit:number,zone:string) {
   const lines=[
     ...withResults(records.filter(r=>r.kind==="decision" && r.contributor_id===employeeId && !r.retired && r.evidence?.choice),records).flatMap(r=>{
       const accepted=r.evidence!.choice!.accepted;
@@ -174,7 +174,7 @@ export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
   if(!lines.length)return;
   let note="What came of my suggestions\nFor: deciding what to suggest next";
   for(const {at,text} of lines){
-    const line="\n- "+at.toISOString().slice(0,10)+" · "+text.replace(/\s+/g," ").trim();
+    const line="\n- "+localClock(at,zone).today+" · "+text.replace(/\s+/g," ").trim();
     if(note.length+line.length>limit)break;
     note+=line;
   }
@@ -185,7 +185,8 @@ const ended=(text:string)=>/[.!?…]$/.test(text.trim()) ? text.trim() : text.tr
 
 // Preserve the period the source actually measured. Never add income,
 // changes in sales and owner estimates into one alleged savings figure.
-export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeFormat){
+export function dailySummary(rows:CafeKnowledge[],day:string,zone:string){
+  const dayOf=(at:number|string)=>localClock(at,zone).today;
   const basis=new Map<string,KnowledgeVersion>();
   const current=rows.filter(r=>!r.role && !r.retired && !r.basis_changed && r.status!=="contradicted" &&
     !r.evidence?.daily);
@@ -195,9 +196,9 @@ export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeF
   for(const row of current){
     const e=row.evidence;
     if(!e)continue;
-    const today=date.format(new Date(e.outcome && e.invocation ? row.effective_from : row.recorded_at))===day;
+    const today=dayOf(e.outcome && e.invocation ? row.effective_from : row.recorded_at)===day;
     if(e.choice?.accepted && e.review && !conclusions.has(row.id)){
-      lines.push("In progress: "+ended(doing(row))+" Checked "+date.format(new Date(e.review.due*1000))+".");
+      lines.push("In progress: "+ended(doing(row))+" Checked "+dayOf(e.review.due*1000)+".");
     }else if(today && e.implementation && conclusions.has(e.implementation.decision.id)){
       // The result says it already.
     }else if(today && (e.outcome || e.report || e.implementation || e.mail || e.delivery)){

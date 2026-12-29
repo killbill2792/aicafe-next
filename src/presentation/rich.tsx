@@ -4,6 +4,7 @@ import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, unst
 import { cloneElement, Component, isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
+import { clockWords, dateTime, isZone, zoneName } from "../application/cafe-clock";
 import { BrowserControl, ComputerPart, type ComputerAccess, type View } from "./live-browser";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { asQuestion, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useAsker, useReaction, yesNo, type OwnerResponse, type Said, type Settled } from "./decision-card";
@@ -292,13 +293,8 @@ const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent 
 
 /** A schedule in words, with its time zone, such as "Mondays at 8:00 AM PST". */
 function routineSchedule({ expression, timezone }: { expression: string; timezone: string }) {
-  const when = expression ? describeSchedule({ type: "periodic", expression }) : "";
-  let zone = "";
-  try {
-    zone = timezone ? new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "short" }).formatToParts(new Date())
-      .find(part => part.type === "timeZoneName")?.value ?? timezone : "";
-  } catch { zone = timezone ?? ""; }
-  return [when, zone].filter(Boolean).join(" ");
+  const when = expression ? describeSchedule({ type: "periodic", expression }, timezone) : "";
+  return [when, timezone && (isZone(timezone) ? zoneName(Date.now(), timezone, "short") : timezone)].filter(Boolean).join(" ");
 }
 
 type RequestProps = Pick<ToolPart, "args" | "result" | "approval"> & { respondToApproval: Respond };
@@ -514,7 +510,7 @@ export function ActionCard({ toolName, conversationId, args, result, approval, r
     {incomplete ? <p role="status">{incomplete}</p> : waiting && known && <>
       {places.filter(place => place.state).map(place => <p key={place.service} role="status">{serviceNames([place.service])}: {place.state === "done" ? "already " + words.done + (over ? ". Say yes once more to finish." : ". A yes only does the rest.") : "not confirmed. Check it there before asking for another one."}</p>)}
       {blocked.map(place => <p key={place.service} role="status">{place.problem}{" "}{services[place.service].connection && <button type="button" className="chip-btn" onClick={() => nav.go({ name: "connections" })}>Open Connections</button>}</p>)}
-      {over ? null : problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {moment(known.expiresAt, business?.timezone)}</p>}
+      {over ? null : problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {clockWords(known.expiresAt, business?.timezone, { ...dateTime, timeZoneName: "short" })}</p>}
       {failed && <button type="button" className="btn" onClick={reload}>Try again</button>}
       {words.confirm && !problem && !blocked.length && !!open.length && <label className="mail-authorization">
         <input type="checkbox" checked={confirmed === checked} onChange={event => confirm(event.target.checked ? checked : undefined)}/>{words.confirm}</label>}
@@ -537,8 +533,6 @@ function ActionContent({ view, original, reply, from, onShown }: { view: ActionV
   </>;
 }
 const shownAnyway = () => {};
-/** A time as it is at the café, like the routines, wherever the owner reads it. */
-const moment = (value?: string, timeZone?: string | null) => new Date(value!).toLocaleString(undefined, { ...(timeZone ? { timeZone } : {}), month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 
 /** Where a waiting request goes: the account behind each place, the words a reply answers, and what stands in the way. */
 function useActionPlaces(active: boolean, session: string | undefined, id: string, tool: string, body: string) {

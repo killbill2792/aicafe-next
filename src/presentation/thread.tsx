@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
+import { clockWords, dateTime } from "../application/cafe-clock";
 import { ConnectionState } from "./assistant-ui/elements/connection-state";
 import { DropdownMenu } from "radix-ui";
 import { Monitor } from "lucide-react";
@@ -121,7 +122,7 @@ function MessageBrowserApprovals() {
   return <BrowserApprovalHistory history={view.history} turnId={runId}/>;
 }
 function MessageArtifacts() {
-  const nav = useNav();
+  const nav = useNav(), { business } = useWorkspace();
   const files = useAuiState(s => s.message.metadata.custom.artifacts) as ConversationHistory["artifacts"] | undefined;
   if (nav.view.name !== "thread" || !files?.length) return null;
   const conversationId = nav.view.id;
@@ -129,7 +130,7 @@ function MessageArtifacts() {
     {files.map(file => <button key={file.id} type="button" className="aui-kit"
       onClick={() => nav.openPanel({kind:"file", conversationId, artifactId:file.id, name:file.name})}
       aria-label={"Open or download " + file.name}>
-      <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB" + (file.createdAt ? " · "+new Date(file.createdAt*1000).toLocaleString() : "") + (files.filter(other=>other.name===file.name).length>1?" · "+file.id.slice(-8):"")} />
+      <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB" + (file.createdAt ? " · "+clockWords(file.createdAt*1000, business?.timezone, dateTime) : "") + (files.filter(other=>other.name===file.name).length>1?" · "+file.id.slice(-8):"")} />
     </button>)}
   </div>;
 }

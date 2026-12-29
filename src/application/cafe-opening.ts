@@ -2,14 +2,13 @@ import { z } from "zod";
 import { bearer, json } from "./http";
 import { adminAuth } from "./staff-http";
 import { AccessError, configuredWorkforce } from "./workforce";
+import { isZone } from "./cafe-clock";
 import type { CafeOpening } from "./workspace-contract";
 
 const label = z.string().trim().min(1).max(80);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const hours = z.array(z.tuple([clock, clock]).refine(([from, until]) => from !== until)).max(4);
-const zone = z.string().max(64).refine(value => {
-  try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; }
-});
+const zone = z.string().max(64).refine(isZone);
 const zip = z.string().trim().regex(/^\d{5}(-\d{4})?$/);
 /** What an owner says about the café on the sign-up page. A day without hours is a closed day. */
 const details = z.object({

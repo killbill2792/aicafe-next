@@ -1,5 +1,6 @@
 import type { ReviewPeriod } from "../business/workforce-store";
 import { staffDone, staffNotDone } from "./workspace-contract";
+import { cafeDay, dayWords, momentWords } from "./cafe-clock";
 
 // A plan in the words a café owner uses. Every place a plan is shown or sent reads from here (the chat card, Home, Work,
 // the daily brief, a message to staff, its result), so it says the same thing everywhere. How a figure was read, its
@@ -50,13 +51,7 @@ const named = ({ metric }: Pick<PlanMeasure, "metric">) => metric.charAt(0).toUp
 const boundOf = (measure: PlanMeasure, target = measure.target, direction = measure.direction) =>
   (direction === "at_least" ? "at least " : direction === "at_most" ? "at most " : "") + amountOf(measure, target);
 
-const day = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
-/** A moment on the café's clock, such as "5:29 PM on Wed, Dec 23". */
-export function momentWords(at: number | string, timeZone: string) {
-  const date = new Date(at);
-  return date.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ") + " on "
-    + date.toLocaleDateString("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" });
-}
+const day = (date: string) => cafeDay(date + "T12:00:00Z", "UTC");
 
 /** When the figure counts, such as "from Thu, Dec 24 to Mon, Dec 28" or "by 5:29 PM on Wed, Dec 23". */
 export function whenWords({ period, due }: Pick<PlanMeasure, "period" | "due">, timeZone: string) {
@@ -66,7 +61,7 @@ export function whenWords({ period, due }: Pick<PlanMeasure, "period" | "due">, 
 
 /** The ways to write the plan's own days, each with or without what is the same in both. */
 const longDay = (date: string) => {
-  const said = (options: Intl.DateTimeFormatOptions) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", ...options });
+  const said = (options: Intl.DateTimeFormatOptions) => dayWords(date, options, "en-US");
   return `(?:(?:${said({ weekday: "long" })}|${said({ weekday: "short" })}),? )?(?:${said({ month: "long" })}|${said({ month: "short" })}) ${said({ day: "numeric" })}(?:st|nd|rd|th)?(?:,? ${date.slice(0, 4)})?|${date}`;
 };
 /** An employee's words without the plan's own days at their end: wherever the goal or a figure is shown, the app says the

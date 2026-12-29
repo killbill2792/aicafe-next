@@ -6,10 +6,11 @@ import { Thread } from "./assistant-ui/elements/thread.aui";
 import { AreYouSure, NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
+import { clockWords, dateTime } from "../application/cafe-clock";
 import { staffDone, staffNotDone } from "../application/workspace-contract";
 
 type ChatMessage = { id: string; picture?: boolean; awaiting?: boolean; plan?: boolean; author: "staff" | "manager"; body: string; at: string };
-type StaffChat = { name: string; messages: ChatMessage[] };
+type StaffChat = { name: string; messages: ChatMessage[]; timeZone?: string };
 
 const asThread = (message: ChatMessage & { src?: string }): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
   content: [{ type: "text", text: message.body }, ...(message.src ? [{ type: "image" as const, image: message.src }] : [])], createdAt: new Date(message.at) });
@@ -107,7 +108,7 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
               {open.length > 0 && <label>Reply to
                 <select style={{ width: "100%", minHeight: 44 }} value={replyTo} onChange={event => setReplyTo(event.target.value)}>
                   <option value="">New message</option>
-                  {open.map(m => <option key={m.id} value={m.id}>{new Date(m.at).toLocaleString()} · {m.body}</option>)}
+                  {open.map(m => <option key={m.id} value={m.id}>{clockWords(m.at, initial.timeZone, dateTime)} · {m.body}</option>)}
                 </select>
               </label>}
             </> : undefined,

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { Mark, type AvatarFamily } from "./avatar";
+import { clockWords, localClock } from "../application/cafe-clock";
 import { Icon } from "./icons";
 
 export type View =
@@ -97,25 +98,24 @@ export function Ambient() {
   return <div className="ambient" aria-hidden="true"><div className="glow g1" /><div className="glow g2" /><div className="glow g3" /><canvas ref={canvas} /></div>;
 }
 
-export function timeGroup(seconds?: number) {
+export function timeGroup(seconds: number | undefined, timeZone: string | null | undefined) {
   if (!seconds) return "Earlier";
-  const d = new Date(seconds * 1000), now = new Date();
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = (day(now) - day(d)) / 86400000;
+  const day = (at: number) => Date.parse(localClock(at, timeZone).today);
+  const diff = (day(Date.now()) - day(seconds * 1000)) / 86400000;
   if (diff <= 0) return "Today";
   if (diff === 1) return "Yesterday";
   if (diff < 7) return "Previous 7 days";
   return "Earlier";
 }
 
-export function relativeTime(seconds?: number) {
+/** How long ago, by the café's days: a time today, then "Yesterday", a weekday or a date. */
+export function relativeTime(seconds: number | undefined, timeZone: string | null | undefined) {
   if (!seconds) return "";
-  const d = new Date(seconds * 1000);
-  const group = timeGroup(seconds);
-  if (group === "Today") return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const at = seconds * 1000, group = timeGroup(seconds, timeZone);
+  if (group === "Today") return clockWords(at, timeZone, { hour: "numeric", minute: "2-digit" });
   if (group === "Yesterday") return "Yesterday";
-  if (group === "Previous 7 days") return d.toLocaleDateString(undefined, { weekday: "short" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (group === "Previous 7 days") return clockWords(at, timeZone, { weekday: "short" });
+  return clockWords(at, timeZone, { day: "numeric", month: "short" });
 }
 
 /** The one question before something is taken away: a connection, a person, a note, a conversation. Give it the button that

@@ -9,6 +9,7 @@ import {
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
 import { answersComputer, conversationEndpoint, endedRequest, keepSending, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
+import { clockWords } from "../application/cafe-clock";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -1229,15 +1230,15 @@ export function useAccount() {
 }
 
 /** Human description of a native routine schedule. */
-export function describeSchedule(routine: Pick<RoutineSummary, "type" | "expression" | "run_at">) {
+export function describeSchedule(routine: Pick<RoutineSummary, "type" | "expression" | "run_at">, timeZone?: string | null) {
   if (routine.type === "once") {
-    return routine.run_at ? "Once, " + new Date(routine.run_at * 1000).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "Once";
+    return routine.run_at ? "Once, " + clockWords(routine.run_at * 1000, timeZone, { weekday: "short", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "Once";
   }
   const parts = (routine.expression ?? "").trim().split(/\s+/);
   if (parts.length !== 5) return routine.expression ?? "Recurring";
   const [minute, hour, dom, month, dow] = parts;
   const time = /^\d+$/.test(hour) && /^\d+$/.test(minute)
-    ? new Date(2000, 0, 1, Number(hour), Number(minute)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    ? clockWords(Date.UTC(2000, 0, 1, Number(hour), Number(minute)), "UTC", { hour: "numeric", minute: "2-digit" })
     : null;
   const days = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
   const dayText = dow === "*" ? null : dow === "1-5" ? "Weekdays" : dow.split(",").every((d) => /^[0-6]$/.test(d))

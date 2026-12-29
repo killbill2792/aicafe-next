@@ -8,6 +8,7 @@ import {
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 import { endedRequest } from "./managed-conversation-adapter";
+import { relativeTime, timeGroup } from "./ui";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
 // Catalog times are recent: an owner question older than 12 hours is scrapped (docs/owner-requests.md).
@@ -35,6 +36,19 @@ it("describes native routine schedules in plain language", () => {
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * *" })).toBe("Every hour");
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * 1-5" })).toBe("Every hour, weekdays");
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 * 1 * *" })).toBe("0 * 1 * *");
+});
+
+it("shows the café's day and time on a screen, whatever zone the device is in", () => {
+  // 7:28 PM on December 27 in California, when UTC, and the machine these tests run on, is on December 28.
+  const evening = "2026-12-28T03:28:00.000Z", pacific = "America/Los_Angeles";
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(evening) });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const seconds = Date.parse(evening) / 1000, night = seconds - 21 * 3600;
+  // 10:28 PM the evening before is yesterday in California and earlier the same day in UTC.
+  expect([timeGroup(seconds, pacific), timeGroup(night, pacific), timeGroup(night, "UTC")]).toEqual(["Today", "Yesterday", "Today"]);
+  expect(relativeTime(seconds, pacific)).toMatch(/^7:28 PM$/);
+  expect(relativeTime(night, pacific)).toBe("Yesterday");
+  expect(describeSchedule({ type: "once", run_at: seconds }, pacific)).toMatch(/Sun.*27.*7:28 PM/);
 });
 
 it("gives every employee a stable default look and honours the owner's choice", () => {
