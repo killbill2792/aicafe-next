@@ -101,12 +101,17 @@ export class RetiredSessionError extends Error {
   }
 }
 
+const particular = { differs: "What the two name differently, in a few words, or nothing",
+  another: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" };
 const repeatRules = {
-  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words. Compare each open question with the new one, the facts and choices under them included.",
-    same: "Whether the owner, having answered the new one, would feel asked the same thing again" },
-  check: { compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
+  // The owner acts once however many reasons there are for it, so questions are compared by what the owner has to do.
+  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words and for their own reason. For each, work out what the owner has to do or decide to settle it. Compare each open question with the new one on that alone. Why they ask, what it holds up, what they found and which choices they offer are not part of it.",
+    differs: "What the owner would have to do or decide differently for the two, in a few words, or nothing",
+    another: "Whether that is another action, or the same one for another product, amount, price, day, person, event or other particular thing, and not just another reason or other words for the same one",
+    same: "Whether the owner, doing or deciding one thing once, would settle both" },
+  check: { ...particular, compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
     same: "Whether doing both would do the same work twice" },
-  piece: { compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
+  piece: { ...particular, compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
     same: "Whether the café can use the one it has as it is instead of the new one" },
 };
 
@@ -554,10 +559,10 @@ export class ManagedAgents {
    * "almond milk", so the model reads them. Other words for one thing and the same words about two things are opposite
    * mistakes, so it answers both, and anything it is unsure of stays apart. */
   async repeats(kind: keyof typeof repeatRules, text: string, existing: readonly string[]) {
-    const ids = existing.map((_, i) => String(i + 1)), { compare, same } = repeatRules[kind];
+    const ids = existing.map((_, i) => String(i + 1)), { compare, differs, another, same } = repeatRules[kind];
     const pair = { type: "object", additionalProperties: false, required: ["differs", "another", "same"], properties: {
-      differs: { type: "string", description: "What the two name differently, in a few words, or nothing" },
-      another: { type: "boolean", description: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" },
+      differs: { type: "string", description: differs },
+      another: { type: "boolean", description: another },
       same: { type: "boolean", description: same } } };
     const response = await this.client.responses.create({ model: this.model, store: false, reasoning: { effort: "medium" }, instructions: compare,
       input: JSON.stringify({ new: text, existing: existing.map((other, i) => ({ id: ids[i], text: other })) }),

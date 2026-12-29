@@ -317,3 +317,23 @@ The same plan was set aside while it ran. One question, "has what this rested on
 **The rule.** A button that takes something away uses the one shared question. When one case is reported, look for the others of its kind before repairing it.
 
 **The repair.** `AreYouSure` in `src/presentation/ui.tsx` asks for all of them, the conversation's own question included. Those that already asked in their own way work as before.
+
+### 2026-12-29 · One thing to do is one card, however many reasons there are
+
+**What went wrong.** On December 26 and again on December 27 two employees asked the owner to restore the same connection, within a minute of each other. The app compared the two questions and kept them as two cards. The second time the owner's answers on the two cards disagreed.
+
+**Why.** The comparison was told to weigh the facts and choices under each question, and asked whether the owner would feel asked the same thing again. That was written to keep apart two orders that sound alike. Each employee's reason, such as which of their jobs was blocked, was therefore part of what was compared, and in these questions it stood in the title itself.
+
+**The rule.** Questions are compared by what the owner has to do or decide. A reason belongs on the card, not in the comparison.
+
+**The repair.** Only the wording for questions in `repeatRules` changed; scheduled checks and printed pieces are judged as before. The one card lists every colleague with what they asked and why. Not proven: whether the model now joins such a pair. That needs a real call, which waits until OpenAI can be used again.
+
+### 2026-12-29 · "Didn't match" is said only when the sign-in service said so
+
+**What went wrong.** Whatever kept a person from signing in, the page said that the email and password didn't match. During an outage that sends them to reset a password that is right. Sign-up, the reset link and a new password blamed what was typed in the same way.
+
+**Why.** Each step had one sentence for any error. The test fixture hid it: it named its refusal in a field where Supabase does not put it, so nothing could tell a refusal from a fault, and no test had a service that was down.
+
+**The rule.** Words that blame what a person entered need the service's own code for that. A fixture gives a refusal in the shape of the real service, and a fault beside it.
+
+**The repair.** `signInStep` in `src/presentation/sign-in-words.ts` runs every one of these steps for owners and staff. Not reached, too many tries and an unknown reason each have their own words. Its test uses Supabase's own client over a fixture network.

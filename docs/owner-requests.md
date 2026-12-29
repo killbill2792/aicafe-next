@@ -44,8 +44,10 @@ Records of questions no longer open are kept two days for the views and removed 
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question
 in other words, from another employee or another chat, is compared once by a small model call (`repeats` in
-`src/ai/managed-agents.ts`) with the questions still open. Those that ask the same become one question and one reminder,
-with everyone who asked named on it, and one answer reaches each of them. It is shown from an employee who can be answered, so pausing one never hides a colleague's question. A yes to a plan is
+`src/ai/managed-agents.ts`) with the questions still open. They are compared by what the owner has to do or decide, not by why each employee asks: reconnecting one service for two reasons
+is one question, ordering oat milk and ordering almond milk are two. Those become one question and one reminder. The card shows
+the newest one with its choices, and under it each colleague who asked too with their own question and facts, so every reason is there. One answer reaches each of them,
+as the question that was answered and what the owner said, because a colleague may have offered other choices; none of those is ticked for the owner. It is shown from an employee who can be answered, so pausing one never hides a colleague's question. A yes to a plan is
 never passed on, and sending anything still needs its own approval. When the comparison fails, each question is shown. Past the café's weekly limit nothing is compared or paid for; it is compared once there is room again. Shared waits use the same
 per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
 

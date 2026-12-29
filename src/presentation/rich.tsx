@@ -257,8 +257,9 @@ export function OwnerApproval(props: ToolPart & { children?: ReactNode }) {
 }
 
 /** An employee's question, in a conversation, on Home and in Work: the question, the facts to decide it, and Assistant UI's
- * own answer controls (`promptControls`). A yes or no to one saved plan is that plan's card. */
-export function QuestionCard({ args, id, settled, respond }: { args: unknown; id: string; settled?: Settled | undefined; respond: Respond }) {
+ * own answer controls (`promptControls`). A yes or no to one saved plan is that plan's card. Colleagues who need the same
+ * thing from the owner are listed with what each asked and why, since the one answer goes to them too. */
+export function QuestionCard({ args, id, settled, respond, also = [] }: { args: unknown; id: string; settled?: Settled | undefined; respond: Respond; also?: { name: string; args: unknown }[] }) {
   const asker = useAsker(), said = useReaction(settled);
   const [draft, setDraft] = useState<string>();
   const questions = promptQuestions(args), { title, details } = promptContext(args), only = questions.length === 1 ? questions[0] : undefined;
@@ -286,6 +287,10 @@ export function QuestionCard({ args, id, settled, respond }: { args: unknown; id
       {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
     </dl>}
     {!drawn && !problem && plans.map(entry => <PlanFacts key={entry.id} plan={entry} />)}
+    {also.length > 0 && <dl className="owner-details" aria-label="Also asked by">
+      {also.map((other, index) => <div key={other.name + index}><dt>{other.name} asked too</dt><dd>{promptQuestions(other.args).map(question => question.prompt).join(" ")}
+        {promptContext(other.args).details.map((row, index) => <p key={row.label + index}>{row.label}: {row.value}</p>)}</dd></div>)}
+    </dl>}
     {problem}
   </DecisionCard>;
 }

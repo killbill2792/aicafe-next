@@ -310,7 +310,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
 it("takes an answer given while the employee is still writing, once, and passes it to the others who asked the same", async () => {
   const live = { id: "live", status: "in_progress", subagent_id: null }, owner = { businessId: "biz", userId: "owner" };
   const question = { questions: [{ id: "tea", prompt: "Do you like tea?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] };
-  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?" }] } });
+  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?", options: [{ id: "fine", label: "Tea is fine" }, { id: "coffee", label: "Coffee instead" }] }] } });
   // Saved history has nothing of the running turn until it ends.
   const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [], older: [] };
   // This answer also decides a plan that another chat asked about in its earlier wording.
@@ -352,6 +352,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
   expect((await send({ asked })).status).toBe(503);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
   await vi.waitFor(() => expect(settled.size).toBe(3));
+  // A colleague who offered other choices gets the question that was answered and the owner's words, never a choice of its own ticked.
   // The chat that decided is not told again.
   expect(recordChoice.mock.calls.map(([, , session]) => session)).toEqual(["chat", "older"]);
   expect(submitToolResult.mock.calls).toHaveLength(3);

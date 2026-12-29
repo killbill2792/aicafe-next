@@ -1,12 +1,12 @@
 {
-  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again. What the owner writes on a plan shows in the chat as their own words, and what only the database itself runs is closed to everyone outside. Toast is shown as Toast with its real state, and the owner can connect and disconnect it. Every connection, person, note, conversation and code asks whether they are sure before it is taken away",
+  "goal": "What an employee plans to do on its own never shows as a card for the owner to approve, and the owner can see it under Chores beside Routines. An answer names in one small line the services its employee really read for it. A service that could not be reached is never taken for one that is not connected, and an employee's one-time job that the AI service refused runs again. What the owner writes on a plan shows in the chat as their own words, and what only the database itself runs is closed to everyone outside. Toast is shown as Toast with its real state, and the owner can connect and disconnect it. Every connection, person, note, conversation and code asks whether they are sure before it is taken away. Questions for which the owner would do the same thing are one card with every reason on it, and one answer reaches everyone who asked. Each responsibility card shows its $5 price as free, and the sign-in page blames the email and password only when they were refused",
   "base": "9e1e21d2d6f615e7fc75d5770bb04d80cf47026d",
   "prior": "01be2595ecc373584c32e60b66c6c27da676f27d",
-  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job. The chat drew the whole message the app sends an employee about a plan, though only part of it is the owner's. Nine trigger functions and one view of the older app kept the access Supabase gives to everything new. The row for the till was made when its records were copied into the app, and kept its fixed words after the copy was retired.",
-  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost. An owner who wrote two words on a plan saw them inside a line of code. Supabase's security check of December 29 had one critical entry and nine functions open without signing in. The till was listed under the café's name as always connected, also while it could not be reached.",
+  "reason": "The form that runs when work ends predates propose_plan and took every unanswered decision saved in that work for a proposal to the owner. The library's source card showed whatever link an employee typed, and nothing compared it with what was read. A connection check that failed was shown as a service to connect. Only a plan's check was repeated after a refusal, never an employee's own job. The chat drew the whole message the app sends an employee about a plan, though only part of it is the owner's. Nine trigger functions and one view of the older app kept the access Supabase gives to everything new. The row for the till was made when its records were copied into the app, and kept its fixed words after the copy was retired. Two employees' questions were compared with their reasons included, so one thing to do for two reasons stayed two cards. The sign-in page had one sentence for every error.",
+  "failure": "In the week before December 28 the owner was asked three times to approve a recheck, an open item or a review that only an employee carries out. Answers from the café's own sales ended in boxes that linked to a guide for developers. On December 27 an employee took an outage for the owner's choice to leave the till disconnected, and on December 28 another's retry was refused and lost. An owner who wrote two words on a plan saw them inside a line of code. Supabase's security check of December 29 had one critical entry and nine functions open without signing in. The till was listed under the café's name as always connected, also while it could not be reached. On December 26 and 27 two employees each asked the owner, within a minute, to restore the same connection, on two cards. A person who could not sign in because the service was down was told that the email and password did not match.",
   "preserve": "Plans an employee puts to the owner, also when the employee is named for what staff do, their goal and check, a yes given before a goal was known, and what stands behind every save. Answers saved with a source card still open and can still be changed. A café that has connected nothing is still told what it can connect and who does it. A plan's check keeps its rule, and what is left of a refused job is never done twice. An employee still receives the whole message about a plan. Triggers still fire, and who may read which table does not change. The live café's Toast connection works as it did, and a café on Square or without a till is never told that Toast is connected.",
   "retirement": "The form no longer gives a goal to a decision that was only saved, so asking the owner is the one way to a card. Employees are no longer offered the library's source card. The profile no longer offers to connect a service whose check failed. The older app's view of staged clock times is no longer open to signed-in people, since no app reads it. The row called records is gone.",
-  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none. Supabase's security check after the migration, which should have no critical entry. Cafés that connect Toast by themselves, and whether each that disconnects can connect again.",
+  "measure": "In production, plans waiting for the owner that only an employee carries out, which should be none, and how many of the employees' own jobs the owner finds under Chores. Of the answers from a connected service, how many name it. Refused one-time jobs that ran after the next finished work, and employees' records that call a service disconnected during an outage, which should be none. Supabase's security check after the migration, which should have no critical entry. Cafés that connect Toast by themselves, and whether each that disconnects can connect again. Open questions asking the owner for the same action on two cards, which should be none, and orders for different products joined on one, which should be none.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -36,11 +36,11 @@
       ]
     },
     "owner": {
-      "expected": "A plan the owner was asked about shows once with its goal. What nobody asked about has no Approve or Decline. Only the café's signed-in owner reads or changes its Toast connection.",
-      "negative": "src/application/toast-http.test.ts::reads, connects and disconnects the café's Toast for its signed-in owner only",
-      "positive": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
+      "expected": "A plan the owner was asked about shows once with its goal. What nobody asked about has no Approve or Decline. Only the café's signed-in owner reads or changes its Toast connection. Questions are compared by what the owner has to do, another product stays apart, and the one card lists each colleague with their reason.",
+      "negative": "src/ai/managed-agents.test.ts::compares two questions by what the owner has to do, and checks and printed pieces as before",
+      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and only its own choices",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization asks the owner once when employees ask the same thing in different words, and one answer reaches each of them"
       ]
     },
     "routines": {
@@ -57,9 +57,9 @@
       ]
     },
     "staff": {
-      "expected": "Nothing about staff changes. A café on Square or without a till sees Toast offered and never as connected.",
-      "negative": "src/integration/pos/toast/account.test.ts::shows a café that never connected Toast, such as one on Square, as not connected",
-      "positive": "src/integration/pos/toast/account.test.ts::says what Toast answers now: connected, refused, or not reached, which is never called disconnected"
+      "expected": "Staff sign in on the same page, and read that the app can't be reached instead of that their password is wrong. A café on Square or without a till sees Toast offered and never as connected.",
+      "negative": "src/presentation/sign-in-words.test.ts::says it can't be reached, is limiting tries, or can't say why, at every step and without blaming what was typed",
+      "positive": "src/presentation/sign-in-words.test.ts::blames the email and password only when the sign-in service refused them"
     },
     "unmapped": {
       "expected": "The design guide lists the source line among the parts of an answer. A quote of the owner's own still shows as before.",
@@ -85,7 +85,12 @@
       "positive": "src/integration/pos/toast/account.test.ts::ends every read on a disconnect, and connects again with the kept keys after asking Toast"
     },
     "coworker": {
-      "unaffected": "Colleague messages are sent, held and answered as before. No message is read to decide what is a chore."
+      "expected": "One answer reaches every employee who asked for the same thing, as the question that was answered and the owner's words. No choice of their own is ticked, and one who cannot be reached is shown again. Colleague messages are sent and held as before.",
+      "negative": "src/application/conversations.test.ts::takes an answer given while the employee is still writing, once, and passes it to the others who asked the same",
+      "positive": "src/presentation/rich.test.tsx::lists on a question every colleague who needs the same thing, with what each asked and why, and only its own choices",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization asks the owner once when employees ask the same thing in different words, and one answer reaches each of them"
+      ]
     },
     "deadlines": {
       "unaffected": "No due date or reminder changes. A one-time job still runs at its time, and only one that was refused then runs later."

@@ -92,6 +92,16 @@ it("holds a plan's answer controls until the saved plan is on screen, and not on
   for (const html of [render(ask()), render(plan, true)]) expect(html).not.toContain("Loading the saved plan…");
 });
 
+it("lists on a question every colleague who needs the same thing, with what each asked and why, and only its own choices", () => {
+  const ask = (prompt: string, why: string, ...labels: string[]) => ({ title: "Till access", details: [{ label: "Why", value: why }], questions: [{ id: "q", prompt, options: labels.map(label => ({ id: label, label })) }] });
+  const own = ask("Can you reconnect the till?", "The sandwich readout is blocked", "It is an outage"), other = ask("Can you connect the till for the stock check?", "Nobody can see what ran out", "Leave it disconnected");
+  const render = (also?: { name: string; args: object }[]) => shown(<QuestionCard args={own} id="prompt:c" respond={vi.fn()} also={also} />);
+  const html = render([{ name: "Mia", args: other }]);
+  for (const said of ["Can you reconnect the till?", "The sandwich readout is blocked", "It is an outage", "Mia asked too", "Can you connect the till for the stock check?", "Why: Nobody can see what ran out"]) expect(html).toContain(said);
+  expect(html).not.toContain("Leave it disconnected");
+  expect(render()).not.toContain("asked too");
+});
+
 it("shows a routine request as one compact card: its name, its schedule in words, yes, no, or a change", () => {
   const Card = generativeToolkit.request_routine!.render as unknown as React.ComponentType<object>;
   const args = { type: "periodic", name: "Monday oat milk check", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Count the oat milk cartons and compare to the threshold." };

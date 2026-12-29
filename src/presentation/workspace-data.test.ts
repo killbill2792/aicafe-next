@@ -595,12 +595,13 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   const grouped = records.map(r => r.callId === "d" ? r : { ...r, same: "group" });
   const shown = (...paused: string[]) => {
     const all = state(grouped), { actionable, paused: waiting } = deriveDecisions({ ...all, employees: all.employees.map(e => ({ ...e, state: paused.includes(e.id) ? "paused" : e.state })) } as typeof all, new Set(), {}, now);
-    return [actionable, waiting].map(list => list.map(p => p.kind === "prompt" && [p.conversationId, p.askedAt, p.reminded, p.also]));
+    return [actionable, waiting].map(list => list.map(p => p.kind === "prompt" && [p.conversationId, p.askedAt, p.reminded, p.also?.map(other => [other.employeeId, questionKey("", other.arguments)])]));
   };
-  const first = [now / 1000 - 7 * hour, 2] as const;
-  expect(shown()).toEqual([[["new", ...first, ["mia"]]], []]);
-  expect(shown("luna")).toEqual([[["other", ...first, ["luna"]]], []]);
-  expect(shown("luna", "mia")).toEqual([[], [["new", ...first, ["mia"]]]]);
+  // The card has what each colleague asked last, so the owner sees everyone's reason.
+  const first = [now / 1000 - 7 * hour, 2] as const, asked = (id: string, title: string) => [[id, questionKey("", ask("x", title).arguments)]];
+  expect(shown()).toEqual([[["new", ...first, asked("mia", "Second opener")]], []]);
+  expect(shown("luna")).toEqual([[["other", ...first, asked("luna", "  second OPENER! ")]], []]);
+  expect(shown("luna", "mia")).toEqual([[], [["new", ...first, asked("mia", "Second opener")]]]);
 });
 
 it("keeps different decisions apart and takes when a question was asked from the account, never from activity", () => {

@@ -88,6 +88,7 @@ function PendingCard({ item }: { item: PendingItem }) {
   const { conversationId } = item;
   let card: ReactNode;
   if (item.kind === "prompt") card = <QuestionCard args={item.call.arguments} id={"prompt:" + item.call.call_id}
+    also={item.also?.flatMap(other => { const name = data.employees.find(e => e.id === other.employeeId)?.name; return name ? [{ name, args: other.arguments }] : []; })}
     respond={response => data.respond(conversationId, item.call, promptAnswer(item.call.arguments, response as Parameters<typeof promptAnswer>[1]))} />;
   else {
     const { approval } = item, respondToApproval = (response: OwnerResponse) => data.decide(conversationId, approval, response);
@@ -149,7 +150,7 @@ export function useNeeds(brief: Brief | null | undefined) {
     // An open question holds its conversation, so the conversation's last activity is when the employee asked;
     // a question asked again by later runs keeps the time it was first asked.
     const at = item.kind === "prompt" ? item.askedAt : data.conversations.find(c => c.id === item.conversationId)?.lastActiveAt;
-    const also = item.kind === "prompt" ? (item.also ?? []).flatMap(id => data.employees.find(e => e.id === id)?.name ?? []) : [];
+    const also = item.kind === "prompt" ? (item.also ?? []).flatMap(other => data.employees.find(e => e.id === other.employeeId)?.name ?? []) : [];
     const copies = item.kind === "prompt" ? item.copies ?? 1 : 1;
     return { key: pendingKey(item), employeeId: item.employeeId, title: pendingTitle(item), conversationId: item.conversationId, item,
       note: [item.kind === "prompt" && questionReminders(item.askedAt) > 0 && "Reminder", at && "since " + relativeTime(at),

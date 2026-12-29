@@ -154,6 +154,17 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator(".form-error")).toContainText("didn't match");
   await page.fill("#password", ownerPassword);
+  // The right password while the sign-in service is down, out of reach or limiting tries: the page never blames it.
+  const failure = page.locator(".form-error"), token = "**/auth/v1/token*", open = { "Access-Control-Allow-Origin": "*" };
+  for (const [answer, words] of [[route => route.fulfill({ status: 503, headers: open, contentType: "application/json", body: JSON.stringify({ code: 503, msg: "Fixture outage" }) }), "can't be reached"],
+    [route => route.fulfill({ status: 429, headers: open, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_request_rate_limit", msg: "Fixture limit" }) }), "Too many tries"], [route => route.abort(), "can't be reached"]]) {
+    await page.route(token, answer);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(failure).toContainText(words);
+    await expect(failure).not.toContainText("didn't match");
+    await capture(page, "sign-in-unreachable", testInfo);
+    await page.unroute(token);
+  }
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator(".rail .biz b")).toHaveText("Harbor Quay Café");
   await expect(page.locator(".rail .emp-item")).toHaveCount(5);
@@ -665,6 +676,10 @@ test("what an employee plans to do once shows as a chore, never as a card to app
   const { access_token: bearer } = await login.json();
   const { employees } = await (await request.get(url() + "/api/workforce", { headers: { Authorization: "Bearer " + bearer } })).json();
   const luna = employees.find(e => e.name === "Luna"), leo = employees.find(e => e.name === "Leo");
+  // An earlier journey pauses Luna, and an employee's follow-ups stay paused after that.
+  const authorized = { Authorization: "Bearer " + bearer }, routines = url() + "/api/workforce/" + luna.id + "/routines";
+  for (const routine of (await (await request.get(routines, { headers: authorized })).json()).routines.filter(r => r.status === "paused"))
+    expect((await request.patch(routines + "/" + routine.id, { headers: authorized, data: { operation: "resume" } })).ok()).toBe(true);
   // The page's own read, with what two employees noted for themselves added. The database test covers which entries those are.
   await page.route("**/cafe-knowledge?brief=1", async route => {
     const response = await route.fetch(), brief = await response.json(), at = new Date(Date.now() - 86_400_000).toISOString();
@@ -689,7 +704,8 @@ test("what an employee plans to do once shows as a chore, never as a card to app
   await page.locator(".g-row", { hasText: "Routines" }).scrollIntoViewIfNeeded();
   await capture(page, "employee-chores-row", testInfo);
   await page.locator(".g-row", { hasText: "Routines" }).click();
-  await expect(page.locator(".lrow b")).toHaveText(["Weekly owner briefing"]);
+  await expect(page.locator(".lrow b", { hasText: "Weekly owner briefing" })).toBeVisible();
+  await expect(page.locator(".lrow b", { hasText: /Recheck Saturday|roster recheck/ })).toHaveCount(0);
   await page.goBack();
   await page.locator(".g-row", { hasText: "Chores" }).click();
   await expect(page.getByRole("heading", { name: "Chores" })).toBeVisible();
@@ -4510,8 +4526,19 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   expect(Math.abs(first.y - second.y)).toBeLessThan(2);
   const tap = await instagram.locator(".duty-tile").first().locator('[role="switch"]').boundingBox();
   expect(tap.height).toBeGreaterThanOrEqual(28);
+  // Every card of the library shows its price as a discount. What is included, and what the owner adds, has none.
+  const cards = page.locator('.duty-tile:has([role="switch"])', { hasNotText: "Your own" }), prices = page.locator(".duty-tile .duty-price");
+  await expect(prices).toHaveCount(await cards.count());
+  await expect(prices.first()).toContainText("Price $5, free now");
+  await expect(prices.first().locator("s")).toHaveText("$5");
+  await expect(prices.first().locator("s")).toHaveCSS("text-decoration-line", "line-through");
+  await expect(page.locator(".duty-tile", { hasText: "Included" }).locator(".duty-price")).toHaveCount(0);
+  await expect(page.locator(".duty-new .duty-price")).toHaveCount(0);
   await capture(page, "responsibilities", testInfo);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-full.png`), fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await capture(page, "responsibilities-dark", testInfo);
+  await page.emulateMedia({ colorScheme: "light" });
 
   // Every switch asks first; Cancel leaves it off.
   const card = page.locator('.duty-tile[data-card="AICAFE:swipe-through-post"]');
@@ -4540,6 +4567,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await expect(page.locator(".duty-steps li")).toHaveCount(3);
   await expect(page.locator(".duty-steps")).toContainText("Alex");
   await expect(page.getByRole("button", { name: "Ask Alex about it" })).toBeVisible();
+  await expect(page.locator(".g-row", { hasText: "Price" })).toContainText("Price $5, free now");
   await capture(page, "responsibility-card", testInfo);
   await page.getByRole("switch").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Switch off" }).click();

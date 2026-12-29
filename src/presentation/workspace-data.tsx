@@ -41,8 +41,8 @@ export type PendingItem = { conversationId: string; employeeId: string } & (
       copies?: number;
       /** How many reminders the owner's account has already shown for it. */
       reminded?: number;
-      /** Other employees who asked the same thing in their own words. One answer settles them all. */
-      also?: string[] }
+      /** Other employees who need the same thing from the owner, each with their own question. One answer settles them all. */
+      also?: { employeeId: string; arguments: unknown }[] }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
@@ -145,7 +145,9 @@ export function followUpQuestions(items: PendingItem[],
     const answerable = active ? copies.filter(p => active.has(p.employeeId)) : copies;
     const newest = (answerable.length ? answerable : copies).reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
     const count = Math.max(0, ...copies.map(p => reminded[pendingKey(p)] ?? 0));
-    const also = [...new Set(copies.map(p => p.employeeId))].filter(id => id !== newest.employeeId);
+    // Each colleague once, with what they asked last.
+    const also = [...new Map(copies.toSorted((a, b) => (at(a) ?? 0) - (at(b) ?? 0)).map(p => [p.employeeId, { employeeId: p.employeeId, arguments: p.call.arguments }])).values()]
+      .filter(other => other.employeeId !== newest.employeeId);
     shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count, ...(also.length ? { also } : {}) });
   }
   return items.flatMap(item => item.kind !== "prompt" ? [item] : shown.has(item) ? [shown.get(item)!] : []);
