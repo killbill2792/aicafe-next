@@ -7931,6 +7931,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await card("2027-03-08")).toMatchObject({ status: "completed", work: { result: "Posted the brass bell.", outcome: { result: "met", comparison: "Units sold of the item: 9 units in 7 days. The 4 times 7 days before: 5 units on average." } } });
       const saved = (await admin.query("select lesson,links,evidence,status from aicafe_workforce.cafe_knowledge where business_id=$1 and evidence ? 'work' and contributor_id=$2", [businessId, asker])).rows;
       expect(saved).toMatchObject([{ status: "proposed", links: [{ relation: "result for" }], evidence: { basis: [{ id: method, revision: 1 }], work: { result: "met" }, measurement: { amount: 9, coverage: "complete" }, check: { reads: [{ tool: toastReads[0] }, { tool: toastReads[0] }] } } }]);
+      expect([...played.notes.values()].map(note => note.content).join()).toContain("9 units in 7 days");
       // One good week is one observation of that way of working, and it stays a proposal.
       const rows = await store.withConnection(connection => store.transaction(connection, () => store.cafeKnowledge(businessId, {}, connection))) as CafeKnowledge[];
       expect(withResults(rows, rows).find(row => row.id === method)).toMatchObject({ status: "proposed", record: { level: "observed", met: 1, missed: 0 } });

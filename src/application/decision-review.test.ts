@@ -137,6 +137,12 @@ describe("what changed since before",()=>{
     expect([found,comparison]).toEqual([result,expect.stringMatching(words)]);
     expect(comparison).not.toMatch(/NaN|Infinity|undefined|null|%/);
   });
+  it("tells an employee only results that still stand, and which are only an outside report",()=>{
+    const finding=(id:string,more:object={},read:object={tool:"t"})=>({id,revision:1,kind:"fact",status:"proposed",contributor_id:"e",recorded_at:"2027-03-1"+id,retired:false,...jobFinding(job(),{...check(12,32),reads:[{call:"c",...read} as never]},"shop"),lesson:"Result "+id,...more}) as never as CafeKnowledge;
+    const note=resultsNote("e",[finding("1"),finding("2",{status:"contradicted"}),finding("3",{basis_changed:true}),finding("4",{retired:true}),finding("5",{},{tool:"computer"}),finding("6",{contributor_id:"other"})],[],1500,"UTC")!;
+    expect(note.split("\n").slice(2)).toEqual(["- 2027-03-15 · Result 5 · only an outside report","- 2027-03-11 · Result 1"]);
+    expect(resultsNote("e",[finding("2",{status:"contradicted"})],[],1500,"UTC")).toBeUndefined();
+  });
   it("counts no figure that was only reported as a success or a failure of a way of working",()=>{
     const how={id:"how",revision:1,kind:"playbook",subject:"Window",lesson:"x",status:"proposed"} as never as CafeKnowledge;
     const finding=(id:string,amount:number,read:object)=>({id,revision:1,kind:"fact",status:"proposed",evidence:jobFinding(job(),{...check(amount,32),reads:[{call:"c",...read} as never]},"shop").evidence}) as never as CafeKnowledge;

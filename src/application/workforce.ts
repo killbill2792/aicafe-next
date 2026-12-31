@@ -3677,10 +3677,10 @@ export class Workforce {
         await this.keepProof(owner, employee, source.id, settled, followed.jobOf, true);
       }
       if (answer) await this.keepWaiting(owner, employee, form, answer);
-      if (answer) await this.keepResults(owner, employee);
       const kept = answer && await this.keepJobs(owner, employee, source.id, form, answer, work, (form.jobs ?? []).filter(job => job.measure)
         .map((job, i) => [job.id, checkedResult(answer, checks.length + i, usable[checks.length + i], reads, source.id)]));
       if (answer && !kept) return false;
+      if (answer) await this.keepResults(owner, employee);
       if (answer && kept && await this.keepLearned(owner, employee, source.id, state, answer, work, new Set([...followed.held, ...kept.open]), kept.joined)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
       if (!session && !form.session && Date.now() - form.at < 60_000) return false;
