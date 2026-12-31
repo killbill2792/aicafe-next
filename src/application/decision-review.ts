@@ -161,12 +161,14 @@ export const resultWords:Record<NonNullable<KnowledgeEvidence["outcome"]>["resul
 
 /** Whether the figure behind a result is only what a page, a program or another assistant reported. It informs, and proves no way of working. */
 const reported=(finding:CafeKnowledge)=>!!finding.evidence?.check && onlyOutside(finding.evidence.check.reads);
+/** Whether a result still counts, for a way of working and for how an employee's work turns out: nobody took it back or put it right, what it rests on is unchanged, and its figure was read at the source. */
+export const stillCounts=(finding:CafeKnowledge)=>!finding.retired && !finding.basis_changed && finding.status!=="contradicted" && !reported(finding);
 /** Saved entries with what came of them: a decision with its finding, a playbook with how often plans and ordinary jobs that
  * followed it as it is worded now did what they were for. Counted from the findings each time, so there is no tally to keep in step. */
 export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly CafeKnowledge[]):(K & {result?:string;record?:{level:ReturnType<typeof methodLevel>;met:number;missed:number}})[] {
   const findings=new Map(records.flatMap(r=>r.evidence?.outcome && !r.retired && !r.basis_changed && r.status!=="contradicted"
     ? [[r.evidence.outcome.decision.id,{...r.evidence.outcome,reported:reported(r)}] as const] : []));
-  const jobs=records.filter(r=>r.evidence?.work && !reported(r) && !r.retired && !r.basis_changed && r.status!=="contradicted");
+  const jobs=records.filter(r=>r.evidence?.work && stillCounts(r));
   if(!findings.size && !jobs.length)return rows;
   // A finding belongs to the exact revision it measured, not to an earlier proposal or a later change.
   const measured=(decision:CafeKnowledge)=>{

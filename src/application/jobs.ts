@@ -300,8 +300,8 @@ const onScreen = ({ proof }: JobWork) => !!proof?.did?.length && proof.did.every
 /** How a job ended, in words with its reason. */
 const endWords = (work: JobWork, status: JobStatus, why?: string) => [statusWords[status], why ?? (status === "completed" && onScreen(work) ? "Seen only on the computer" : undefined)].filter(Boolean);
 /** What came of a job, as it stands today. When what it found was put right since, that is what counts: its old answer isn't repeated, and only something it did stays told. */
-const cameOf = ({ work: { result, outcome, proof }, changed }: Job) => [...(changed && !changed.holds && !proof?.did?.length ? [] : [result, outcome?.comparison]),
-  changed && (changed.subject ? `What it found has changed since: see "${changed.subject}".` : "What it found was taken back since.")].filter(Boolean).join(" ");
+const cameOf = ({ work: { result, outcome, proof }, changed }: Job) => [changed && !changed.holds && !proof?.did?.length ? undefined : result, changed?.counted ? "Its counted result no longer holds." : outcome?.comparison,
+  changed?.subject ? `What it found has changed since: see "${changed.subject}".` : changed && !(changed.holds && changed.counted) && "What it found was taken back since."].filter(Boolean).join(" ");
 /** How a finished job ended, beside what was learned from it, for whoever reads that. Its title can be someone's own words, so only
  * its own employee sees those. */
 export function jobEnding(job: Job, zone: string, reader: string) {
@@ -322,8 +322,8 @@ function ownEnd({ status, work }: Job) {
 export const shownJob = ({ work }: Job) => !work.nothing && !(work.into && !work.occurrence);
 /** A job as the owner reads it. */
 export function jobEntry(job: Job, zone: string): JobEntry {
-  const { title, wait, result, outcome, into, occurrence, attempts, turns } = job.work, { status, why } = ownEnd(job), never = ["refused", "not_started", "failed"].includes(status);
-  const came = [result, outcome?.comparison].filter(Boolean).join(" ");
+  const { title, wait, into, occurrence, attempts, turns } = job.work, { status, why } = ownEnd(job), never = ["refused", "not_started", "failed"].includes(status);
+  const came = cameOf(job);
   return { id: job.id, employeeId: job.employeeId, title, state: !settledJob(job.status) ? "open" : never && !into ? "missed" : "over",
     words: job.status === "waiting" && wait ? "Waiting for " + waitWords(wait, zone) : endWords(job.work, status, why).join(" · "), ...(came ? { result: came } : {}),
     at: new Date(job.settledAt ?? job.at).toISOString(), day: localClock(job.at, zone).today, sessions: distinct(turns.map(turn => turn.session), attempts.flatMap(attempt => attempt.session ?? [])),

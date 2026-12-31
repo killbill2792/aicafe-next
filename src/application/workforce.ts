@@ -3989,7 +3989,7 @@ export class Workforce {
     const ids = [...new Set(rows.flatMap(row => source(row) ?? []))], ways = rows.flatMap(row => row.kind === "playbook" ? [row.id] : []);
     if (!ids.length && !ways.length) return rows;
     const jobs = new Map((ids.length ? await this.asItStands(owner, await this.store.jobs(owner, connection, { ids }), connection) : []).map(job => [job.id, job]));
-    const followed = Map.groupBy((ways.length ? await this.store.jobs(owner, connection, { methods: ways }) : []).filter(job => settledJob(job.status) && !job.work.into), job => job.work.method!.id);
+    const followed = Map.groupBy((ways.length ? await this.asItStands(owner, await this.store.jobs(owner, connection, { methods: ways }), connection) : []).filter(job => settledJob(job.status) && !job.work.into), job => job.work.method!.id);
     const zone = await this.cafeZone(owner.businessId, connection);
     return rows.map(row => {
       const job = jobs.get(source(row) ?? ""), used = followed.get(row.id);
@@ -3998,7 +3998,7 @@ export class Workforce {
   }
 
   /** Finished jobs with what has become of what they found, so that nobody is told an answer that was put right since. */
-  private async asItStands(owner: Owner, jobs: Job[], connection: WorkforceConnection) {
+  async asItStands(owner: Owner, jobs: Job[], connection: WorkforceConnection) {
     const changed = await this.store.changedSince(owner.businessId, jobs.flatMap(job => settledJob(job.status) && job.work.result ? [job.id] : []), connection);
     return changed.size ? jobs.map(job => changed.has(job.id) ? { ...job, changed: changed.get(job.id) } : job) : jobs;
   }

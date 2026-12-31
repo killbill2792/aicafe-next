@@ -7116,7 +7116,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
 
     it("gives the corrected version only from the moment the owner corrects it, the new fact in place of the old, and never what was withdrawn", async () => {
-      const { played, asker, helper, work, opening, known, corrects, saved, change, business, lesson, owner } = await shop("loop-correct");
+      const { principal, workforce, played, asker, helper, work, opening, known, corrects, saved, change, business, lesson, owner } = await shop("loop-correct");
       await work(asker, "What does a tube cost us?", [played.call("orders_read", {}, "Tube 4 EUR")], { owner_messages: owner, jobs: { "job-1": { asked_for: "figures", from: ["read-1"], result: "4 EUR." } }, team: [lesson("Tube cost", "A tube costs us 4 EUR.")] });
       const old = (await saved()).find(row => row.subject === "Tube cost")!;
       await change(c => store.rememberCafeKnowledge(business, { kind: "employee", id: asker }, randomUUID(), { subject: "Tube price", topic: "What we know", lesson: "Sell a tube for 9 EUR, it leaves us 5.", source: "Ines", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "fact", status: "proposed", evidence: { basis: [{ id: old.id, revision: old.revision }] } }, c));
@@ -7129,6 +7129,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const own = async () => (await opening(asker, "What does a tube cost?")).split("\n").filter(line => line.startsWith("- your job")).join();
       expect(await own()).toContain('already done: What it found has changed since: see "Tube cost".');
       expect(await own()).not.toContain("4 EUR");
+      // Nor is the owner, who put it right.
+      vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
+      const page = await (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"), ["cafe-knowledge"])).json();
+      expect(page.jobs).toMatchObject([{ title: "What does a tube cost us?", words: "Done", result: 'What it found has changed since: see "Tube cost".' }]);
       await corrects("Tube cost");
       expect(await own()).toContain("already done: What it found was taken back since.");
       expect(await own()).not.toMatch(/[46] EUR/);
@@ -7939,6 +7943,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         { day: "2027-03-08", state: "over", words: "Done", result: expect.stringMatching(/^Posted the brass bell\. Units sold of the item: 9 units/), sessions: [session] }, { day: "2027-03-01", state: "over", words: expect.stringMatching(/^Failed · It said nothing was new without looking/) }]);
       expect(page.measures.find((row: { employeeId: string }) => row.employeeId === asker)).toMatchObject({ ran: [5, 5], finished: [6, 7], worked: [1, 1] });
       expect(page.methods.find((row: { id: string }) => row.id === method)).toEqual({ id: method, employeeId: asker, title: "One item, one photo", level: "observed", met: 1, missed: 0 });
+      // Once the count behind it is put right, it stands nowhere: not on the job, not for the employee and not for the way of working. What was done stays done.
+      const finding = (await admin.query("select id, revision, subject, topic from aicafe_workforce.cafe_knowledge where business_id=$1 and evidence ? 'work' and contributor_id=$2", [businessId, asker])).rows[0];
+      await store.withConnection(connection => store.transaction(connection, () => store.reviseCafeKnowledge(businessId, { kind: "owner", id: principal.userId }, finding.id, finding.revision,
+        { subject: finding.subject, topic: finding.topic, lesson: "The till was down that week.", source: "The owner", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "fact", status: "contradicted" }, connection)));
+      const after = await (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"), ["cafe-knowledge"])).json();
+      expect(after.jobs.find((job: { day: string; responsibility?: string }) => job.responsibility === key && job.day === "2027-03-08")).toMatchObject({ words: "Done", result: "Posted the brass bell. Its counted result no longer holds." });
+      expect(after.measures.find((row: { employeeId: string }) => row.employeeId === asker)).toMatchObject({ finished: [6, 7], worked: [0, 0] });
+      expect(after.methods.find((row: { id: string }) => row.id === method)).toMatchObject({ level: "untested", met: 0, missed: 0 });
     } finally {
       clock.mockRestore();
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2", [businessId, asker]);

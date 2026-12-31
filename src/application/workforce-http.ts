@@ -1,4 +1,4 @@
-import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs, withResults } from "./decision-review";
+import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs, withResults, stillCounts } from "./decision-review";
 import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
 import { localClock } from "./cafe-clock";
 import { interruptedCalls } from "./mcp-calls";
@@ -305,13 +305,13 @@ export async function workforceRequest(request: Request, path: string[]) {
           });
           const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
           const chores: Chore[] = (await workforce.store.chores(owner.businessId,connection)).map(({at,...chore})=>({...chore,at:new Date(at).toISOString()}));
-          const since = Date.now()-28*86_400_000, work = await workforce.store.jobs(owner,connection,{since}), current = employees.filter(e=>e.authorized_by===owner.userId);
+          const since = Date.now()-28*86_400_000, work = await workforce.asItStands(owner,await workforce.store.jobs(owner,connection,{since}),connection), current = employees.filter(e=>e.authorized_by===owner.userId);
           // A plan is listed as a plan, and what the owner has to answer is asked already.
           const jobs: JobEntry[] = work.filter(job=>shownJob(job) && !job.work.plan && job.status!=="scheduled" && job.status!=="in_progress" && !(job.status==="waiting" && job.work.wait?.on==="owner")).map(job=>jobEntry(job,timeZone));
           const measures: WorkMeasures[] = current.map(e=>({employeeId:e.id,...workMeasures(work.filter(job=>job.employeeId===e.id),
-            records.flatMap(({contributor_id,retired,basis_changed,recorded_at,evidence})=>{
-              const result = evidence?.work?.result ?? evidence?.outcome?.result;
-              return result && contributor_id===e.id && !retired && !basis_changed && new Date(recorded_at).getTime()>=since ? [result] : [];
+            records.flatMap(row=>{
+              const result = row.evidence?.work?.result ?? row.evidence?.outcome?.result;
+              return result && row.contributor_id===e.id && stillCounts(row) && new Date(row.recorded_at).getTime()>=since ? [result] : [];
             }))}));
           const saved = await workforce.store.cafeKnowledge(owner.businessId,{asOf:new Date().toISOString()},connection), all = Array.isArray(saved) ? saved : saved.knowledge;
           const methods: MethodEntry[] = withResults(all.filter(row=>row.kind==="playbook" && row.status!=="contradicted"),all).map(row=>
