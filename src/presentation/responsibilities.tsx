@@ -206,7 +206,8 @@ export function CardDetail({ card, name, days, jobs = [], onSwitch, onAsk, askin
       <div className="g-row static"><span className="tt"><b>{card.active ? "On" : "Off"}</b>
         <small>{card.active ? `${name} does this while it's on.` : "Switch it on when you want it."}</small></span>
         <button ref={toggle} className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`} disabled={busy} onClick={() => setConfirming(!card.active)} /></div>
-      {library && <div className="g-row static"><span className="tt"><b>Price</b></span><CardPrice /></div>}
+      {library ? <div className="g-row static"><span className="tt"><b>Price</b></span><CardPrice /></div>
+        : <div className="g-row static"><span className="tt"><b>How often</b><small>{measureWords(card)}</small></span></div>}
     </div>
     {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} returnTo={toggle} onNo={() => setConfirming(null)}
       onYes={() => { setBusy(true); void onSwitch(card, confirming).finally(() => { setBusy(false); setConfirming(null); }); }} />}

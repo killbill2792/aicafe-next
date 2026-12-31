@@ -41970,7 +41970,7 @@
         {
           "id": "artifact:src/presentation/responsibilities.tsx",
           "before": "86e3ee1c5e5826afb5215f3ad906e8bc001d8af0a275cb9935fbfc9d17cf3de7",
-          "after": "35f7de0959e39f62e9c9edec36b881b37fe9b8c669fdd0c0c7471a745757e090",
+          "after": "8b31425a70e23639a52589fceb1d8b4e42db154fbc8782d0cbd8077f8a97d7ef",
           "locations": [
             "src/presentation/responsibilities.tsx"
           ]
