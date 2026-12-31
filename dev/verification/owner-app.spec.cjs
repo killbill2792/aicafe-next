@@ -5206,7 +5206,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
     await expect(page.locator(".duty-tile").first()).toBeVisible();
     await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
     // Every card, included or from the library, shows its own example picture; only the owner's own use the plain one.
-    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]');
+    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]:not([data-card^="AICAFE:own-"])');
     // What is included is there at once; the library follows when it is read.
     await expect(tiles.nth(5)).toBeVisible();
     expect(await tiles.locator(".duty-pic").count()).toBe(await tiles.count());

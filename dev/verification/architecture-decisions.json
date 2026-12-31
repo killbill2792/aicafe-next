@@ -41778,7 +41778,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "97fc6068e98a014c983c0bb133ba67d2698a51acc9147a7d9364c341bce69851",
-          "after": "a146dcc167ca8f35643c6494a05d9f33aa4fdc9deb276a5fdc363c8c0373a49d",
+          "after": "996efa6d5a023f22ea37b40c03c36b67026dd6e4938b394ea63199db408075a6",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
