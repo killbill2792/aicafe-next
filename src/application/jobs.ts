@@ -287,7 +287,7 @@ export function jobLines(all: readonly Job[], employeeId: string, zone: string, 
     : "already being worked on."));
   const missed = jobs.filter(job => ["refused", "not_started", "failed"].includes(job.status) && !job.work.into)
     .map(job => line(job, "missed. " + (job.work.why ?? statusWords[job.status] + ".") + " Do what still matters of it with today's work, and leave out what is out of date."));
-  const done = jobs.filter(job => job.status === "completed" && job.work.result).slice(0, 8).map(job => line(job, "already done: " + job.work.result));
+  const done = jobs.filter(job => job.status === "completed" && job.work.result).slice(0, 8).map(job => line(job, "already done: " + cameOf(job)));
   const older = like.filter(job => job.employeeId.toLowerCase() === employeeId.toLowerCase() && !jobs.some(other => other.id === job.id))
     .map(job => { const { ended, result } = jobEnding(job, zone, employeeId); return line(job, "ended before: " + [ended, result].filter(Boolean).join(". ")); });
   return [...open, ...missed, ...done, ...older];
@@ -297,10 +297,13 @@ export function jobLines(all: readonly Job[], employeeId: string, zone: string, 
 const onScreen = ({ proof }: JobWork) => !!proof?.did?.length && proof.did.every(call => call.tool === computerTool || call.tool === shellTool);
 /** How a job ended, in words with its reason. */
 const endWords = (work: JobWork, status: JobStatus, why?: string) => [statusWords[status], why ?? (status === "completed" && onScreen(work) ? "Seen only on the computer" : undefined)].filter(Boolean);
+/** What came of a job, as it stands today. When what it found was put right since, that is what counts: its old answer isn't repeated, and only something it did stays told. */
+const cameOf = ({ work: { result, outcome, proof }, changed }: Job) => [...(changed && !changed.holds && !proof?.did?.length ? [] : [result, outcome?.comparison]),
+  changed && (changed.subject ? `What it found has changed since: see "${changed.subject}".` : "What it found was taken back since.")].filter(Boolean).join(" ");
 /** How a finished job ended, beside what was learned from it, for whoever reads that. Its title can be someone's own words, so only
  * its own employee sees those. */
 export function jobEnding(job: Job, zone: string, reader: string) {
-  const { result, outcome, method, title, because } = job.work, { status, why } = ownEnd(job), came = [result, outcome?.comparison].filter(Boolean).join(" ");
+  const { method, title, because } = job.work, { status, why } = ownEnd(job), came = cameOf(job);
   return { ...(job.employeeId.toLowerCase() === reader.toLowerCase() ? { title } : {}), day: cafeDay(job.at, zone), ended: endWords(job.work, status, why).join(": "), ...(came ? { result: came } : {}),
     ...(because ? { because } : {}), ...(method ? { followed: method } : {}) };
 }

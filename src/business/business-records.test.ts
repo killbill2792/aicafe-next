@@ -7125,9 +7125,35 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(entry(rows, "Tube cost")).toMatchObject({ lesson: "A tube costs us 6 EUR since the new supplier.", author: "owner" });
       expect(rows.filter(row => String(row.lesson).includes("costs us 4 EUR"))).toEqual([]);
       expect(entry(rows, "Tube price")).toMatchObject({ basis_changed: true });
+      // Whoever found the old answer isn't told it again either, as something they already know.
+      const own = async () => (await opening(asker, "What does a tube cost?")).split("\n").filter(line => line.startsWith("- your job")).join();
+      expect(await own()).toContain('already done: What it found has changed since: see "Tube cost".');
+      expect(await own()).not.toContain("4 EUR");
       await corrects("Tube cost");
+      expect(await own()).toContain("already done: What it found was taken back since.");
+      expect(await own()).not.toMatch(/[46] EUR/);
       expect((await known(helper, "tube cost")).filter(row => row.subject === "Tube cost" && !row.retired)).toEqual([]);
       expect(await opening(helper, "")).not.toContain("costs us 6 EUR");
+    });
+
+    it("keeps what was done when only its lesson was put right, says when later work found something else, and takes a yes for no change", async () => {
+      const { played, asker, helper, work, opening, corrects, saved, change, business, lesson, owner } = await shop("loop-changed");
+      const own = async () => (await opening(asker, "")).split("\n").filter(line => line.startsWith("- your job")).join();
+      await work(asker, "Order rims.", [played.call("order_place", {}, "Order 7")], { owner_messages: owner, jobs: { "job-1": { asked_for: "action", from: ["read-1"], result: "Ordered 12 rims, order 7." } }, team: [lesson("Rims", "Rims come within a day.")] });
+      await corrects("Rims", "Rims come within a day.");
+      expect(await own()).toContain("already done: Ordered 12 rims, order 7.");
+      expect(await own()).not.toContain("changed since");
+      await corrects("Rims", "Rims take a week.");
+      expect(await own()).toContain('already done: Ordered 12 rims, order 7. What it found has changed since: see "Rims".');
+      // Someone else finds another figure later. The first job's own stays, and points to the newer one, unless that is only for another role.
+      await work(asker, "How many spokes?", [played.call("shelf_read", {}, "40")], { owner_messages: owner, jobs: { "job-1": { asked_for: "figures", from: ["read-1"], result: "40 spokes." } }, team: [lesson("Spokes", "There are 40 spokes.")] });
+      const row = (await saved()).find(row => row.subject === "Spokes")!;
+      const later = (role?: string) => ({ subject: "Spokes", topic: row.topic, lesson: "There are 12 spokes." + (role ?? ""), source: "Tomas", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "fact" as const, status: "proposed" as const, ...(role ? { role } : {}) });
+      await change(c => store.reviseCafeKnowledge(business, { kind: "employee", id: asker }, row.id, row.revision, later(), c));
+      expect(await own()).toContain('already done: 40 spokes. What it found has changed since: see "Spokes".');
+      await change(c => store.reviseCafeKnowledge(business, { kind: "employee", id: asker }, row.id, row.revision + 1, later("Accountant"), c));
+      expect(await own()).toContain("already done: 40 spokes. What it found was taken back since.");
+      expect(await opening(helper, "")).not.toContain("40 spokes");
     });
 
     it("can be traced over four jobs, from the last one back to what the first one read", async () => {

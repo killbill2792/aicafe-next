@@ -41711,7 +41711,7 @@
         {
           "name": "Existing request receipts in work_requests",
           "reference": "https://supabase.com/docs/guides/database/tables",
-          "result": "Extended with one kind of row and five columns. Its primary key prevents a second copy, and its row security, grants and business isolation apply as they are."
+          "result": "Extended with one kind of row and five columns. When an owner's own responsibility is due goes on its existing row. Its primary key prevents a second copy, and its row security, grants and business isolation apply as they are."
         },
         {
           "name": "Status as versions of café knowledge",
@@ -41726,12 +41726,12 @@
         "business-mcp",
         "conversation-presentation"
       ],
-      "replacementImpact": "Removed: the form's list of menu items, the list of seven kinds of object in the related search, the line that told each responsibility to set up its own times, and the rule that left out turns a colleague started. New: one file of rules (jobs.ts), one additive migration, and two groups in screens that exist. No table, route, scheduler, queue, form, model run, dependency or environment variable.",
+      "replacementImpact": "Removed: the form's list of menu items, the list of seven kinds of object in the related search, the line that told each responsibility to set up its own times, and the rule that left out turns a colleague started. New: one file of rules (jobs.ts), one additive migration on two tables, and two groups in screens that exist. No table, route, scheduler, queue, form, model run, dependency or environment variable.",
       "authorization": "Owner requests in the project chat, Dec 31, 2026: start the pull request and own it until it is merged on the live café, with a clean Codex review, no duplicate path and a fix at the core for any retail business. A later message the same day says not to ask again before merging and testing it.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL with played employees: one job through a colleague and into the next day, a finished job counted a week later, mornings that were refused, never started or paused, a plan from yes to result, a shop with no menu, and another business that sees and changes nothing. The number of form runs is asserted."
+          "observation": "Real PostgreSQL with played employees: one job through a colleague and into the next day, a finished job counted a week later, mornings that were refused, never started or paused, a plan from yes to result, a shop with no menu, and another business that sees and changes nothing. Pairs of jobs in seven kinds of business show that the second starts from the first one's result, also after it was corrected. The number of form runs is asserted."
         },
         {
           "path": "src/application/jobs.test.ts",
@@ -41754,7 +41754,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "9b33a339589a5322ee4f07d6b8fadb80aa955063ef501405434aad5c89f5ab87",
-          "after": "a7a416565dca6ed1e10dde0fa802e6c9a51eca5f3b8b9a84d2a832500d86e2c3",
+          "after": "232fcddb834729dabfc617e244007618470c20194c682e884a748842e8ac62e7",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -41770,7 +41770,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "87a191d2e37cbb18f1cf2b96179787cbf3f6574d952935450f1a3963e6c80188",
-          "after": "d29fb2d742686585184d49272f71518f0aecddd4387c595ed80f4bf75ac28466",
+          "after": "cb119a24dd1bbf6ee64ba557e0df5f13232245f2eee055a8eb8cd7cd21d67d2e",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -41778,7 +41778,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "97fc6068e98a014c983c0bb133ba67d2698a51acc9147a7d9364c341bce69851",
-          "after": "e592f984f3c447fa0becfdced14bd5fbfab4a1581bb7a1be01f8bc396c6db9ea",
+          "after": "a146dcc167ca8f35643c6494a05d9f33aa4fdc9deb276a5fdc363c8c0373a49d",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -41786,7 +41786,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "9b33a339589a5322ee4f07d6b8fadb80aa955063ef501405434aad5c89f5ab87",
-          "after": "a7a416565dca6ed1e10dde0fa802e6c9a51eca5f3b8b9a84d2a832500d86e2c3",
+          "after": "232fcddb834729dabfc617e244007618470c20194c682e884a748842e8ac62e7",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -41794,7 +41794,7 @@
         {
           "id": "artifact:lib/luna/workforce/responsibility-library.ts",
           "before": "7d5bfb1cb851471ee2f5d6cb376156137ab6c48c46f504343c162f886294303b",
-          "after": "281c8bdfd682cc5e37ccfd6f0a22eeccf77ca821eaac97f362bc1eb1b9308dd7",
+          "after": "e2d80da9e71915468926816fb6679112331cdf4e6ec4dcfd88658c5ddd31f917",
           "locations": [
             "lib/luna/workforce/responsibility-library.ts"
           ]
@@ -41808,9 +41808,25 @@
           ]
         },
         {
+          "id": "artifact:src/application/cafe-clock.ts",
+          "before": "c9cb31374257e27d7d18e774d62ee3af62c4d29c932847a3d8231b91f1b6c046",
+          "after": "325add5e15558d267af16675633879195a68322f53edbf0e15a8f2801e546e60",
+          "locations": [
+            "src/application/cafe-clock.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "491f7e507f3bde48b5a3fcf229fd1e59b92053e3520b689c2de7efbc02255678",
+          "after": "d0eb2ef2c0c415820498aef13adde29270c377c0746ad5a4a8f3f125ce6637ec",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": "f5faa20c9dc83cd57a2fe6c3a76255ee3844290738d8dc3f2de03183340b322c",
-          "after": "1c067ad7e2421424882916918bcee3954383ad8cddf878bf5763bb70ebbdcee3",
+          "after": "44ae4b303326daa970903aeffa5c0e46bc097ee5dddd213896dce56c32acdca9",
           "locations": [
             "src/application/decision-review.test.ts"
           ]
@@ -41818,7 +41834,7 @@
         {
           "id": "artifact:src/application/decision-review.ts",
           "before": "d6d49b4bc12549c20edf1365c4d9317fa66db1ffe9a6e6b6ed0cd74bdd5ec2ab",
-          "after": "dc40bae4554cbc3bc230ddbbdb6fef0aa09d407a5149c6c23dcc268babf74ea2",
+          "after": "fe3a964562fc62ad407f6aa54b77390c08827fe49a9aecee2bc2fb64fb7d7a8f",
           "locations": [
             "src/application/decision-review.ts"
           ]
@@ -41826,7 +41842,7 @@
         {
           "id": "artifact:src/application/jobs.test.ts",
           "before": null,
-          "after": "fb89ba2191ca53b51dc98427de32c2c417187e3428232d2a17e806471c2d4ffa",
+          "after": "781c3ec9ed9dd97f3312cd04d6680281b46294a47e20f5d312411840d1da1c9a",
           "locations": [
             "src/application/jobs.test.ts"
           ]
@@ -41834,7 +41850,7 @@
         {
           "id": "artifact:src/application/jobs.ts",
           "before": null,
-          "after": "0b59d4b3732fc723bacb51a509cc91a2215992a088dd5c8fa8469f3144c66b3f",
+          "after": "d7ee8dda1be425d8a5d34e5ff16db54cd4b71e43061860c28e5cc39b9d38c2fa",
           "locations": [
             "src/application/jobs.ts"
           ]
@@ -41842,7 +41858,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "b5174947877d15787b802dd94aa16747a1dbad2420d7fbd37b100aa67130abdc",
-          "after": "173d18b564b2356661869947312c0df34021f95bd7c2cfca29d9eae63fe5aec3",
+          "after": "7b03767e466c5823580d3bc06f81da1740cc3d199c48cf17c01b9eef86962ac3",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -41850,7 +41866,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": "38bd86479242aa5412cedc95d33273af8417ceded6bc737de774257b926b24c5",
-          "after": "28bbfafc392f174e49471ba67d4adff8581a425c3f4327167fe59c492c96068d",
+          "after": "a096e4662bca43f25c1845fba1eca448ef3b2e42a4e1228c4dc98b15abb5b64a",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -41864,17 +41880,33 @@
           ]
         },
         {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "a3ba352bbae5dc6fdda104f2f98d683e2fcf6a835749e2a7eec14aa38b2af99c",
+          "after": "f82235ba5e9115728b9e5ac45cb0154cf8837867956d46c04ca20137e3c22f98",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/responsibility-library.test.ts",
           "before": "9897ca88d85f23a79ddf8f1a2c65286774928b8dac49d62077ecdb400f7bda65",
-          "after": "3b137cef90665a5ad776d9e88cca6568c9adea8c11696a2f1697c09299c42f95",
+          "after": "ba8e8f0db43dffc4bb21f87bd239ce543eadb7277a9571b03979a84f0c2278b3",
           "locations": [
             "src/application/responsibility-library.test.ts"
           ]
         },
         {
+          "id": "artifact:src/application/routines.ts",
+          "before": "d5fe35a9bc3ecc2d9d0c31cd5d25ac9b077a604636df4ad8080519341d85788a",
+          "after": "30cc01fd9cc64c3494999bf23fa94cf799bfcdd660fde395905b8af48694d0c9",
+          "locations": [
+            "src/application/routines.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "cc77f8557b582b4a8c27ccef7c9d11108bc6858a487e441628d4568d9a8f5683",
-          "after": "bee0baed8b0ce4f7f53183534b68417df2e6fad45bbde463afbc33806068e623",
+          "after": "7f41288db2438ed6829191a5a4168552a8e82fab4663c93df557a328c369cdd8",
           "locations": [
             "src/application/workforce-http.ts"
           ]
@@ -41882,7 +41914,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "a92e82a1282cde522101ac4b5eb4f865e15bb6c31b4004daa88b5379bdfa48ea",
-          "after": "de11fa2fc8ec941121fb46cfeb4a57dd097321de686cf04497661d4cfc7887b9",
+          "after": "68cd46640b082544b02e6ec16527b65e13eb109dd40720b1daec6bc8312cf823",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -41890,7 +41922,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "81abe1ee5a47b0c022cbdb6732b3cb7719176c11a6159773407c7c9624189d39",
-          "after": "6e3a08e17c12854ced290bd285423dd14c6effa8ed1dec635c710e075b8664b2",
+          "after": "c415a1cc71f4e9b31d5def08405312c04d4adb2c6884d261ea3cd9b0cb947fb5",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -41898,7 +41930,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "e56746761d69b9d170a748d0740140d300cbd2dd7d7dee40378080399fb1dc60",
-          "after": "84c5aa6369bdb65c56385bee9ae868b94672824a6f03a94a04143e3b447f6149",
+          "after": "fa577af6670bf42537f14155d4ab8b1a8ee7feb651d9eb08fc1989b75602d3a2",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -41906,7 +41938,7 @@
         {
           "id": "artifact:src/business/test/played-agents.ts",
           "before": null,
-          "after": "2103c3624103a4c155b500642de7c3d524697d63cb0b3175baeaabaac0f06ef4",
+          "after": "c93c6ddbf5a5c075013542dadea2d79be4d91020185d1b1ce3682fd6d34b7a83",
           "locations": [
             "src/business/test/played-agents.ts"
           ]
@@ -41914,7 +41946,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "cf6928bf7b3aa1e99cd91d71615fe20ce3c838765fdf364d6b8db5d27f0c60a1",
-          "after": "e4e3cd03e4ddea8b1b8ee838eac1dd5d9f59c73e2e8bc1f4e6125da249bb93a3",
+          "after": "588be78fd2376567b5c54d71014cc803ef61652b6817ea338c5bedd66f2eb653",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -41930,7 +41962,7 @@
         {
           "id": "artifact:src/presentation/responsibilities.test.ts",
           "before": "5471b3eab433ff454572c3f86133116bc202c0abe6e9d0e287a68c9b16eb5d42",
-          "after": "a844150340b44db09721930c093d4d36e843886cff626d19558e4c610fa5718b",
+          "after": "d75684906706b30c93dc5cc37edd8347887d305c364b6e0a15ea6978b3b750e8",
           "locations": [
             "src/presentation/responsibilities.test.ts"
           ]
@@ -41938,7 +41970,7 @@
         {
           "id": "artifact:src/presentation/responsibilities.tsx",
           "before": "86e3ee1c5e5826afb5215f3ad906e8bc001d8af0a275cb9935fbfc9d17cf3de7",
-          "after": "2e35a469191656663d9d31da8d9b7c8e70f319f3548285a2feaa20dd684b5413",
+          "after": "35f7de0959e39f62e9c9edec36b881b37fe9b8c669fdd0c0c7471a745757e090",
           "locations": [
             "src/presentation/responsibilities.tsx"
           ]
@@ -41954,7 +41986,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "9912dc946c1e2f9b7e06f8c7ca3ca0b82295155ed030d717b44166839e313b79",
-          "after": "f7f01abed7f72fa8a2496b27a8508a3926fc2530fcd6384964b710a1232860f9",
+          "after": "4b4ae24af1f15ef9d348cb61462364789b51098e365ab88eec172e654f8d95aa",
           "locations": [
             "src/presentation/team.tsx"
           ]
@@ -41978,7 +42010,7 @@
         {
           "id": "artifact:supabase/migrations/20270105000000_jobs.sql",
           "before": null,
-          "after": "c761de7389f6065a32240e96f80b95b4e2c71c724540609d9a174acb5e7d5a6b",
+          "after": "4501a88ec5fac26b16bd9066fea074515b744a5bae27043f130e298d9d5c1e11",
           "locations": [
             "supabase/migrations/20270105000000_jobs.sql"
           ]
@@ -42008,7 +42040,7 @@
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
           "before": "680fe291535190f6b584ba50803ac9076eef42cdf04eced78cf938d0260c7ce6",
-          "after": "2689d8ee6b55618b3daa404fba8ca5fdaef1e98a7edb0a80220a16527af7474f",
+          "after": "71b3a4732592d6a3b31b34e6256d50b6235b653addc222e2234591643224e486",
           "locations": [
             "src/application/charge.ts",
             "src/application/conversation-contract.ts",
@@ -42034,11 +42066,57 @@
           ]
         },
         {
+          "id": "cross-block-use:application->src/integration/composio.ts",
+          "before": "5253fa7259f5ea3c4f67aa74540cc0cea3462ee30a98661e675f7aa3efdea77b",
+          "after": "351f4e53e77d33c92cbc8527330ac07dca6ff34b2e443665c0b4ce88cd296a85",
+          "locations": [
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/social-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "d6b6d8a40e06c13101aadef398d8c87e030b503851ffeb6513ee10bfe94a39be",
+          "after": "c6928aa30b49557b12d4a9f63e9c18ea52c6eedd269c52a692cc725f714fe974",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/social.ts",
+          "before": "0d67a5edca1d149d22eb31239868eb2ad161339e637e0e009acf6daa5e14f7ed",
+          "after": "8eb656716c9aacd947b3765072660668c4399d5d4da569c80adc10b5dd197f81",
+          "locations": [
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/square-mcp.ts",
+          "before": "c224a81eca8ff9132976ceeabb817ec6dd9194a1f678442bfe15968d4c6a8fa4",
+          "after": "f73f7e19d3a3a8b8548fa8438eb46bfd3ba2b28b0f7133afff47c8f0130b1080",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/square-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
           "before": "c8acd1d65f731816ef17eca57469b7c64318829cbc3eb5e20f1b6762c86f3178",
-          "after": "03196f43478ef02c71ac7fec7ea7b7b78e68b5727803612988b26f11df8a0e2b",
+          "after": "81d6e408a4849d0e50f936089fac8fda3430d923941b56667f721ac7174911df",
           "locations": [
             "src/application/conversations.ts",
+            "src/application/jobs.ts",
             "src/application/learning.test.ts",
             "src/application/learning.ts",
             "src/application/mcp-calls.ts",
@@ -42047,9 +42125,27 @@
           ]
         },
         {
+          "id": "cross-block-use:presentation->src/application/cafe-clock.ts",
+          "before": "15fa77d42f0ee61f26b0765e5f6c22a54919aca5103facb960a9466c460b7d85",
+          "after": "ed68c6b5faa75c712c3504ef26b1ab1de376c98c04755454781ed690e355f6b9",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": "c7fff3ec9852048967f9892c790656a6701691c461bcbdf3a59125de3d75dcf8",
-          "after": "663d7dc44af055f2262ab0892d516427f60f6efe316ed23e038f77eaec6d7cd1",
+          "after": "efc07faeee1e5706c0a7216798e948610b6cfdf17fd4d51805e59fe2b3b653ac",
           "locations": [
             "src/presentation/admin.tsx",
             "src/presentation/cafe-opening.tsx",
@@ -42144,7 +42240,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "b0dde66aae32330a9d24f1f16107eb710fd2c7164e2ead979e2680a2162f7120",
-          "after": "13960ed58e244ca3d5c9a26a1966a3f07ebb0ea39a9ce359a90d7dc0f6c79efd",
+          "after": "3c60996005d8908068af016247277e8c483312e8f66382ca2bd40c2de3e25a0d",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -42174,9 +42270,17 @@
           ]
         },
         {
+          "id": "public-interface:src/application/cafe-clock.ts",
+          "before": "c0cfe59452dfd3ff1ebbff3cb209905a4d8ce41cb1a21c142dfa47fd087d7a0c",
+          "after": "2f8c1912544f9c89aab4855cdc67ec3215c28b39599df826b92ced016a1ba92a",
+          "locations": [
+            "src/application/cafe-clock.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "a512a90d99464b15fd1644b6f1127934630638e018711b377eddea0b80c16d74",
-          "after": "023261c9a946a49b87ed3e154688de6b80efdc1febacafd2df9d507cd7fa06cd",
+          "after": "38dac2a61727e0115a491faa27459a11714f2956264e40b27eafe4688d8b2ac2",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -42184,7 +42288,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "718d23550df3cd2bfbe998a435f834e4cc9e834168fc6c465e734514f6e0e2de",
-          "after": "49f0c5386c59f64b69c67c50368cf9f800dd64af51a5184e967fb454e9856b60",
+          "after": "8e97ac4b92fccad3e6a746ce6b700a0b56105bef6af0245ee6acd4ba4bf66689",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -42216,7 +42320,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20270105000000_jobs.sql",
           "before": null,
-          "after": "c761de7389f6065a32240e96f80b95b4e2c71c724540609d9a174acb5e7d5a6b",
+          "after": "4501a88ec5fac26b16bd9066fea074515b744a5bae27043f130e298d9d5c1e11",
           "locations": [
             "supabase/migrations/20270105000000_jobs.sql"
           ]
@@ -42224,9 +42328,17 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "f257a0c49765161df4249300124694bf4d243ac4619887d3de91f290c9e6449c",
-          "after": "5fda57324a8e0b362d63157aae319480b0e46c90178d0982dd68cf3f4b01b570",
+          "after": "51a113c7d5ae12e035ee67df17cb77dcac3f65ade83ec0c30a142209dcdca09b",
           "locations": [
             "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/team.tsx",
+          "before": "ea860c1160f9a3d9212529ca671bbb6b373268bcd74561ef7915a45ef0dc217c",
+          "after": "9ea87fc8905af5361cb97568cbcd2b31c21ea008c63f43779a1e95e83d7897de",
+          "locations": [
+            "src/presentation/team.tsx"
           ]
         }
       ]

@@ -493,7 +493,9 @@ export type JobWork = {
   /** The form that is asking what became of it, and since when. */
   form?: { id: string; at: number; session: string };
 };
-export type Job = { id: string; employeeId: string; status: JobStatus; at: number; settledAt: number | null; work: JobWork };
+export type Job = { id: string; employeeId: string; status: JobStatus; at: number; settledAt: number | null; work: JobWork;
+  /** What was learned from it has been put right since (`changedSince`): where that is now, and whether its own result still holds. */
+  changed?: { subject?: string; holds: boolean } };
 /** What the app's own records show about an open job: the questions and messages nobody answered yet, and its plan. */
 export type JobFacts = {
   questions: { title: string; at: number }[]; staff: { who?: string; at: number }[]; messages: { who?: string; at: number }[];
@@ -1493,6 +1495,21 @@ export class WorkforceStore {
        select id from (select id, job_at, cardinality(shared_words) as shared, ${sharedScore} as score from worded) s where shared>1 order by score desc, job_at desc limit $6`,
       [owner.businessId, owner.userId, employeeId, words, null, limit])).rows.map(row => row.id);
     return found.length ? this.jobs(owner, connection, { ids: found }) : [];
+  }
+
+  /** Which of these finished jobs left something that was put right since: by the owner, by later work, or taken back. */
+  async changedSince(businessId: string, jobs: readonly string[], connection: WorkforceConnection) {
+    if (!jobs.length) return new Map<string, NonNullable<Job["changed"]>>();
+    await this.knowledgeScope(businessId, connection);
+    return new Map((await connection.query<{ job: string; subject: string | null; holds: boolean }>(
+      `with learned as materialized (
+         select distinct on (id, job) id, job, lesson from aicafe_workforce.cafe_knowledge cross join lateral jsonb_array_elements_text(evidence#>'{proof,jobs}') as job
+         where business_id=$1 and jsonb_typeof(evidence#>'{proof,jobs}')='array' and job=any($2::text[]) order by id, job, revision desc)
+       select distinct on (e.job) e.job, case when k.role is null and not k.retired then k.subject end as subject, not (k.retired or k.status='contradicted' or k.author='owner') as holds
+       from learned e
+       cross join lateral (select * from aicafe_workforce.cafe_knowledge where business_id=$1 and id=e.id order by revision desc limit 1) k
+       where k.retired or k.status='contradicted' or (k.lesson<>e.lesson and not coalesce(k.evidence#>'{proof,jobs}' ? e.job,false))
+       order by e.job, holds, k.recorded_at desc`, [businessId, jobs])).rows.map(({ job, subject, holds }) => [job, { ...(subject ? { subject } : {}), holds }]));
   }
 
   /** What was asked for in one job goes on in an earlier one: its requests serve that one from now on. */

@@ -942,9 +942,9 @@ export class Workforce {
       await verifyRequester(connection);
       const state = await this.store.peopleWaits(owner, Date.now(), connection);
       const roster = await this.store.employees(owner, connection);
-      return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])), jobs: await this.store.jobs(owner, connection, { employeeId: employee.id, since: Date.now() - 7 * 86_400_000 }),
+      return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])), jobs: await this.asItStands(owner, await this.store.jobs(owner, connection, { employeeId: employee.id, since: Date.now() - 7 * 86_400_000 }), connection),
         // What it did before that this work is about, however long ago.
-        like: standingInputs.includes(search) ? [] : await this.store.likeJobs(owner, employee.id, search, connection) };
+        like: standingInputs.includes(search) ? [] : await this.asItStands(owner, await this.store.likeJobs(owner, employee.id, search, connection), connection) };
     }), undefined));
     // Only the notes depend on a verified store. A rejected admission
     // must propagate, even though individual context sources are optional.
@@ -3966,13 +3966,19 @@ export class Workforce {
     const owner = { businessId: reader.business_id, userId: reader.authorized_by }, source = (row: K) => row.evidence?.work ? row.evidence.work.job : row.evidence?.proof?.jobs?.at(-1);
     const ids = [...new Set(rows.flatMap(row => source(row) ?? []))], ways = rows.flatMap(row => row.kind === "playbook" ? [row.id] : []);
     if (!ids.length && !ways.length) return rows;
-    const jobs = new Map((ids.length ? await this.store.jobs(owner, connection, { ids }) : []).map(job => [job.id, job]));
+    const jobs = new Map((ids.length ? await this.asItStands(owner, await this.store.jobs(owner, connection, { ids }), connection) : []).map(job => [job.id, job]));
     const followed = Map.groupBy((ways.length ? await this.store.jobs(owner, connection, { methods: ways }) : []).filter(job => settledJob(job.status) && !job.work.into), job => job.work.method!.id);
     const zone = await this.cafeZone(owner.businessId, connection);
     return rows.map(row => {
       const job = jobs.get(source(row) ?? ""), used = followed.get(row.id);
       return !job && !used ? row : { ...row, ...(job ? { from_job: jobEnding(job, zone, reader.id) } : {}), ...(used ? { used: used.slice(0, 3).map(job => jobEnding(job, zone, reader.id)) } : {}) };
     });
+  }
+
+  /** Finished jobs with what has become of what they found, so that nobody is told an answer that was put right since. */
+  private async asItStands(owner: Owner, jobs: Job[], connection: WorkforceConnection) {
+    const changed = await this.store.changedSince(owner.businessId, jobs.flatMap(job => settledJob(job.status) && job.work.result ? [job.id] : []), connection);
+    return changed.size ? jobs.map(job => changed.has(job.id) ? { ...job, changed: changed.get(job.id) } : job) : jobs;
   }
 
   /** The days whose work this instance has already planned, by employee. */
