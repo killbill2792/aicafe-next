@@ -9,7 +9,7 @@ import { goalOf, planText, withoutOwnDays } from "./plan-words";
 import { cafeDay, cafeNow, cafeTimes, clockTime, dueWords, fallbackZone, inCafeTime, localClock, momentWords, noteTime, sourceBusinessDay, zoneName } from "./cafe-clock";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
-import { checkedResult, checkReads, conceptNames, cut, isLog, formJobs, ownersAnswer, requestWords, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, isThing, lessonLinks, namedProof, namedThings, noteShown, onlyOutside, plainEntry, plainName, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, workThings, type Concept, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, conceptNames, cut, isLog, formJobs, ownersAnswer, requestWords, teamsWords, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, isThing, lessonLinks, namedProof, namedThings, noteShown, onlyOutside, plainEntry, plainName, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, workThings, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -5645,7 +5645,8 @@ export class Workforce {
 
   /** What the employee read and said in these turns that is not in what is being learned from now: turns a check can be
    * answered from, and those of a job that ends now, also from an earlier day's session. What was asked in them is not learned
-   * from twice: `asked` only says what the job was, and an answer of the owner's is left out. */
+   * from twice: `asked` only says what the job was, and an answer of the owner's is left out. What a colleague or staff member
+   * said stands behind the job, so that is read again with it. */
   private async workedEarlier(sessionId:string, turns:readonly JobTurn[], unread:readonly AgentSessionItem[]) {
     const read=new Set(unread.flatMap(item=>"turn_id" in item && item.turn_id ? [item.turn_id] : []));
     const items:AgentSessionItem[]=[], elsewhere=new Map<string,string>(), asked=new Map<string,string>();
@@ -5654,7 +5655,7 @@ export class Workforce {
       try{
         for await(const item of this.agents.turnItems(session,turn))
           if("status" in item && item.status==="in_progress")continue;
-          else if(item.type==="message" && item.role==="user"){ const words=requestWords(item); if(words)asked.set(turn,words); }
+          else if(item.type==="message" && item.role==="user"){ const words=requestWords(item); if(teamsWords(item))items.push(item); else if(words)asked.set(turn,words); }
           else if(!ownersAnswer(item))items.push(item);
         // A deleted chat has nothing left to learn from.
       }catch(error){ if(!(error instanceof OpenAI.NotFoundError))throw error; }

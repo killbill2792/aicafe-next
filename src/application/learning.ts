@@ -51,9 +51,9 @@ function shownCards(items: readonly AgentSessionItem[]) {
   }));
   return new Map(items.flatMap(item => { const said = unshown.has(item) ? "" : cardWords(item); return said ? [[item, said] as const] : []; }));
 }
-/** The owner's reply to a question the employee asked arrives as that call's result, not as a message. */
 /** The ID of the colleague or staff member a delivered message is from. */
 const senderOf = (text: string) => { const sent = json(text.slice(colleaguePrefix.length)) as { from?: { id?: unknown } } | undefined; return typeof sent?.from?.id === "string" ? sent.from.id.toLowerCase() : ""; };
+/** The owner's reply to a question the employee asked arrives as that call's result, not as a message. */
 function ownerAnswers(output: unknown) {
   const value = json(resultText(output));
   if (!value || typeof value !== "object" || !("answers" in value) || !value.answers || typeof value.answers !== "object") return [];
@@ -93,9 +93,11 @@ function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {
   return text.startsWith(planReply) ? "owner" : appInput(text) ? undefined : text.startsWith(colleaguePrefix) ? "team" : "owner";
 }
 
-/** What the owner, a colleague or a staff member asked in this message; nothing for one of the app's own. */
+/** Whether a colleague or staff member said this: it stands behind the job it was said for, whenever that ends. */
+export const teamsWords = (item: AgentSessionItem) => wordsFrom(item) === "team";
 /** Whether this is the owner's answer to a question. */
 export const ownersAnswer = (item: AgentSessionItem) => item.type === "function_call_output" && ownerAnswers(item.output).length > 0;
+/** What the owner, a colleague or a staff member asked in this message; nothing for one of the app's own. */
 export const requestWords = (item: Parameters<typeof wordsFrom>[0]) => wordsFrom(item) && item.type === "message" ? cut(words(item).replace(colleaguePrefix, ""), replyShown) : undefined;
 
 /** Steps that bring what a page or a program showed, not what a connected service answered. The app knows which address was opened,

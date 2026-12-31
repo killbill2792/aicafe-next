@@ -7340,9 +7340,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const form = played.form()!;
       expect(form.input).toContain("Two tins");
       expect(form.input).toContain("One tin");
+      const told = (JSON.parse(form.input.split("Record of the work that just ended:\n")[1].split("\n")[0]) as { id: string; told?: string }[]).filter(entry => entry.told);
+      expect(told.map(({ id, told }) => [id, /Two tins|One tin/.exec(told!)?.[0]])).toEqual([["told-1", "Two tins"], ["told-2", "One tin"]]);
       played.fill(form.id, { jobs: { "job-1": end(["told-1", "told-2"], "Three tins.") } });
       await workforce.learn(form.id);
       expect(await trace(id)).toMatchObject({ ended: "completed", asked: ["colleague"], by: "employee" });
+      expect(await jobs(asker)).toMatchObject([{ work: { proof: { messages: [{ from: "team" }, { from: "team" }] } } }]);
       expect(await jobs(asker)).toHaveLength(1);
       expect([...await jobs(helper), ...await jobs(third)]).toEqual([]);
       // A late word on it changes nothing about how it ended, and is not lost.

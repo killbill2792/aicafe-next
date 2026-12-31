@@ -334,7 +334,7 @@ export function jobEntry(job: Job, zone: string): JobEntry {
  * business good. Work that was turned away, never started, is waiting or blocked says nothing about the employee, and a plan
  * nobody approved nothing about anyone. */
 export function workMeasures(jobs: readonly Job[], results: readonly string[]) {
-  const expected = jobs.filter(job => job.work.occurrence?.key === daysWork && (job.status !== "scheduled" || runsOf(job.work).length)), cut = (job: Job) => ownEnd(job).why === cutOff;
+  const expected = jobs.filter(job => job.work.occurrence?.key === daysWork && ((job.status !== "scheduled" && job.status !== "no_longer_needed") || runsOf(job.work).length)), cut = (job: Job) => ownEnd(job).why === cutOff;
   const stopped = expected.filter(job => cut(job) || [job, ...runsOf(job.work)].some(({ status }) => status === "refused" || status === "not_started"));
   const acted = jobs.filter(job => !job.work.plan && !cut(job) && ["completed", "failed", "unknown"].includes(ownEnd(job).status)), won = results.filter(result => result === "met").length;
   return { ran: [expected.length - stopped.length, expected.length], finished: [acted.filter(job => job.status === "completed").length, acted.length],

@@ -231,9 +231,11 @@ describe("what a run was for", () => {
     const job = (status: JobStatus, more: Partial<Job["work"]> = {}): Job => ({ id: status, employeeId: "e", status, at: 0, settledAt: 0, work: { title: "t", occurrence: { key: "day", day: "2027-03-01" }, turns: [], attempts: [], ...more } });
     const jobs = [job("completed"), job("completed"), job("failed", { why: "It was not done." }), job("failed", { why: cutOff }), job("refused"), job("not_started"), job("waiting"), job("blocked"), job("scheduled"),
       job("no_longer_needed", { attempts: [{ at: 0, status: "refused" }] }), job("no_longer_needed", { into: "next", attempts: [{ at: 0, status: "failed", why: "It was not done." }] }), job("declined", { occurrence: undefined, plan: "p" }), job("completed", { occurrence: undefined })];
-    expect(workMeasures(jobs, ["met", "missed", "inconclusive", "met"])).toEqual({ ran: [6, 10], finished: [3, 5], worked: [2, 3] });
-    // A request turned away along the way is kept on the job, and the run it was made in still ran.
     const asked = { attempts: [{ at: 0, status: "refused" as const, request: "routine" as const }] };
+    expect(workMeasures(jobs, ["met", "missed", "inconclusive", "met"])).toEqual({ ran: [6, 10], finished: [3, 5], worked: [2, 3] });
+    // A day the owner called off, or nobody came to, was no day to run on.
+    expect(workMeasures([job("no_longer_needed"), job("no_longer_needed", asked)], [])).toEqual({ ran: [0, 0], finished: [0, 0], worked: [0, 0] });
+    // A request turned away along the way is kept on the job, and the run it was made in still ran.
     expect(workMeasures([job("completed", asked), job("scheduled", asked)], [])).toEqual({ ran: [1, 1], finished: [1, 1], worked: [0, 0] });
     expect(noted(newJob({ title: "t", ...asked }), "refused", 1).attempts).toHaveLength(2);
     expect(workMeasures([], [])).toEqual({ ran: [0, 0], finished: [0, 0], worked: [0, 0] });
