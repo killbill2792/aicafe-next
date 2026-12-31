@@ -3620,7 +3620,9 @@ export class Workforce {
       if (!ready(employee)) return true;
       if (filled && (state.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return await finish(filled.id);
       const unread: AgentSessionItem[] = [];
-      if (state.form || source.status === "idle" || source.status === "failed") {
+      const over = source.status === "idle" || source.status === "failed";
+      // A form only about jobs that did not fit in the one before it reads nothing new.
+      if (state.form ? state.form.to !== state.learned : over) {
         for await (const item of this.agents.items(source.id, undefined, "asc", state.learned ?? undefined)) {
           unread.push(item);
           if (item.id === state.form?.to) break;
@@ -3636,7 +3638,7 @@ export class Workforce {
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
       // Which jobs this work was for, what the app's own records say became of them, and which only the employee can say.
       const formId = randomUUID(), followed = state.form ? { judged: state.form.jobs ?? [], held: state.form.held ?? [], jobOf: jobsOfTurns(state.form.jobs ?? []) }
-        : await this.followJobs(owner, employee, source, unread, formId, !state.learned);
+        : over ? await this.followJobs(owner, employee, source, unread, formId, !state.learned) : { judged: [], held: [], jobOf: new Map<string, string[]>() };
       // A colleague asked, and the work they asked it for has not been read yet. This is read once that is known.
       if (!followed) return false;
       if (behind) await this.keepProof(owner, employee, source.id, behind, followed.jobOf);
@@ -3645,13 +3647,13 @@ export class Workforce {
         const earlier = await this.workedEarlier(source.id, [...checks.flatMap(check => check.turns.map(turn => ({ session: source.id, turn }))), ...jobs.flatMap(jobTurns)], unread);
         return { asked: earlier.asked, ...workRecord([...earlier.items, ...unread], new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn), ...jobs.flatMap(job => jobTurns(job).map(({ turn }) => turn))]), new Set(followed.held), earlier.elsewhere) };
       };
-      const work = await readWork(checks, plans), { record, to, reads } = work;
+      const work = await readWork(checks, plans), { record, reads } = work, to = unread.length ? work.to : state.learned;
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
         (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
       if (!state.form) {
         if (!to) return true;
         if (!record.length) {
-          await this.keepProof(owner, employee, source.id, behind!, followed.jobOf, true);
+          if (behind) await this.keepProof(owner, employee, source.id, behind, followed.jobOf, true);
           return await save({ learned: to, form: null });
         }
         const related = await this.relatedLessons(owner, employee, record);
@@ -3715,12 +3717,12 @@ export class Workforce {
    * owner's words open a job in their chat, or go on with the one open there; a scheduled run is for the day's work or for the
    * follow-up it was set for; a colleague's reply goes on with the job that asked, whichever day's session it arrives in, and
    * a request from a colleague is part of theirs. No model is asked here. `judged` are the employee's own jobs with nothing
-   * left to wait for, whose end only the form can tell, and `held` the turns of those that are not over. */
+   * left to wait for, whose end only the form can tell, at most `formJobs` at a time: the next form takes the rest. `held` are the
+   * turns of those that are not over. */
   private async followJobs(owner: Owner, employee: Employee, source: AgentSession, unread: readonly AgentSessionItem[], formId: string, first: boolean) {
     const facts = turnFacts(unread), left = new Set(facts.map(fact => fact.turn));
-    if (!left.size) return { judged: [] as NonNullable<LearningForm["jobs"]>, held: [] as string[], jobOf: new Map<string, string[]>() };
     const zone = await this.cafeZone(owner.businessId), now = Date.now(), runs = new Map<string, { at: number; failed?: "refused" | "failed" }>();
-    for await (const turn of this.agents.turns(source.id, "desc")) {
+    if (left.size) for await (const turn of this.agents.turns(source.id, "desc")) {
       if (left.delete(turn.id)) runs.set(turn.id, { at: turn.created_at * 1000, ...(turn.status === "failed" ? { failed: this.agents.turnedAway(turn) ? "refused" as const : "failed" as const } : {}) });
       if (!left.size) break;
     }
@@ -3812,7 +3814,9 @@ export class Workforce {
         }
       }
       for (const [id, requests] of links) if (requests.length) await this.store.linkRequests(owner, id, requests, connection);
-      const looked = [...jobs.values()].filter(({ next, touched }) => !settledJob(next.status) && next.status !== "scheduled" && (touched || own(next)));
+      const looked = [...jobs.values()].filter(({ next, touched }) => !settledJob(next.status) && next.status !== "scheduled" && (touched || own(next))
+        // With nothing new to read, only what did not fit in the form before is left to ask about.
+        && (!!facts.length || (next.status === "in_progress" && next.work.turns.some(turn => turn.session === source.id))));
       const recorded = await this.store.jobFacts(owner, looked.map(({ next }) => next), connection);
       const judged: Job[] = [], held = new Set<string>();
       for (const entry of looked) {

@@ -7619,6 +7619,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await shown("Glue")).toMatchObject([{ status: "blocked", settledAt: null, work: { why: "A card" } }]);
     });
 
+    it("ends every ask of a very long read, in as many forms as it takes, and then asks nothing more", async () => {
+      const { played, workforce, asker, open, jobs, saved, lesson } = await shop("batch"), chat = open("batch-chat", asker, "conversation", { title: "Ask 0" }), at = Math.floor(Date.now() / 1000), many = 43;
+      for (let i = 0; i < many; i++) played.run(chat, [played.text("user", "Ask " + i), played.call("order_place", {}, "Order " + i, false, "zorblat"), played.text("assistant", "Ok.")], { at: at + i });
+      await workforce.learn(chat);
+      const sizes: number[] = [];
+      while (played.form()) {
+        const form = played.form()!, rows = form.fields("jobs");
+        sizes.push(rows.length);
+        expect(sizes.length).toBeLessThan(6);
+        played.fill(form.id, { owner_messages: Object.fromEntries(form.fields("owner_messages").map(id => [id, { kind: "request", applies_to: "" }])), jobs: Object.fromEntries(rows.map((row, i) => [row, { asked_for: "action", from: Array.from({ length: 43 }, (_, n) => "read-" + (n + 1)), result: "Ordered " + i + "." }])),
+          team: [lesson("Batch " + sizes.length, "Order " + sizes.length + " in one go.", { job: "job-1" })] });
+        await workforce.learn(form.id);
+      }
+      expect(sizes).toEqual([20, 20, 3]);
+      expect((await jobs(asker)).map(job => job.status)).toEqual(Array(many).fill("completed"));
+      expect((await saved()).map(row => row.subject).sort()).toEqual(["Batch 1", "Batch 2", "Batch 3"]);
+      expect(await workforce.learn(chat)).toBe(true);
+      expect(played.forms.size).toBe(3);
+      // What comes after it is read as usual, and nothing before it again.
+      played.run(chat, [played.text("user", "One more"), played.call("order_place", {}, "Order x", false, "zorblat"), played.text("assistant", "Ok.")], { at: at + 100 });
+      await workforce.learn(chat);
+      expect(played.form()!.fields("jobs")).toEqual(["job-1"]);
+      expect(played.form()!.fields("owner_messages")).toEqual(["owner-1"]);
+    });
+
     it("counts what a fast colleague did, whether their work or their answer is read before the work that asked", async () => {
       const { played, workforce, asker, helper, open, jobs, sends, receives, owner, trace } = await shop("fast"), chat = open("fast-chat", asker, "conversation", { title: "Paint" }), help = open("fast-help", helper, "work");
       const request = await sends(asker, helper, chat, help);
