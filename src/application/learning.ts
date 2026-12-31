@@ -12,7 +12,7 @@ import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeEvidenc
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
 // names a role, a task or a provider.
 
-type Entry = { id: string; owner?: string; asked?: string; me?: string; tool?: string; args?: string; result?: string };
+type Entry = { id: string; owner?: string; asked?: string; told?: string; me?: string; tool?: string; args?: string; result?: string };
 export type LearningNote = { id: string; path: string; content: string; revision: number; updated_at: number };
 
 const shown = 300, replyShown = 2_000, recordBudget = 24_000, entryLimit = 150;
@@ -87,6 +87,9 @@ function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {
   return text.startsWith(planReply) ? "owner" : appInput(text) ? undefined : text.startsWith(colleaguePrefix) ? "team" : "owner";
 }
 
+/** What the owner, a colleague or a staff member asked in this message; nothing for one of the app's own. */
+export const requestWords = (item: Parameters<typeof wordsFrom>[0]) => wordsFrom(item) && item.type === "message" ? cut(words(item).replace(colleaguePrefix, ""), replyShown) : undefined;
+
 /** Whether anything at all stands behind an entry. */
 export const rests = (proof: SavedProof | undefined): proof is SavedProof => !!proof && proof.reads.length + proof.messages.length > 0;
 /** The evidence of an entry that carries nothing but its proof. */
@@ -109,11 +112,13 @@ export function withProof<K extends CafeKnowledge>(row: K) {
 /** The work in these saved items that has something to learn from: turns with the owner's words, and turns nobody
  * wrote to (a routine's delivery is not a saved message) in which a tool was used. A message between employees
  * belongs to a job, and that job's own end covers it. `to` is the last item read; an unfinished item ends the read.
- * Turns in `keep` stay whatever happened in them. `reads` are the entries that brought something from outside the app's
- * own memory and team, and `said` the owner's messages. */
-export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet<string> = new Set()) {
+ * Turns in `keep` stay whatever happened in them. Those in `held` belong to a job that is not over: only the owner's words
+ * bring one in. `reads` are the entries that brought something from outside the app's own memory and team, `said` the
+ * messages behind an entry, `worked` the entries that show something was read, done or answered, and `turnOf` the turn of
+ * each entry. `elsewhere` names the session of a turn from another one. */
+export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet<string> = new Set(), held: ReadonlySet<string> = new Set(), elsewhere: ReadonlyMap<string, string> = new Map()) {
   type Turn = { entries: Omit<Entry, "id">[]; owner: boolean; written: boolean; used: boolean };
-  const sources = new Map<Omit<Entry, "id">, SourceRead & { turn: string }>(), spoken = new Map<Omit<Entry, "id">, string>();
+  const sources = new Map<Omit<Entry, "id">, SourceRead & { turn: string }>(), spoken = new Map<Omit<Entry, "id">, SavedProof["messages"][number]>(), succeeded = new Set<Omit<Entry, "id">>(), madeIn = new Map<Omit<Entry, "id">, string>();
   const turns = new Map<string, Turn>();
   const calls = new Map<string, Omit<Entry, "id">>();
   const cards = shownCards(items);
@@ -124,25 +129,25 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     const key = ("turn_id" in item && item.turn_id) || "";
     const turn = turns.get(key) ?? { entries: [], owner: false, written: false, used: false };
     turns.set(key, turn);
+    const from = elsewhere.get(key), session = from ? { session: from } : {};
     if (item.type === "message") {
       const text = words(item);
       if (item.role === "assistant") {
         if (text && item.phase !== "commentary") turn.entries.push({ me: cut(text, replyShown) });
       } else if (item.role === "user" && !appInput(text)) {
         turn.written = true;
-        if (text && !text.startsWith(colleaguePrefix)) {
-          const entry = { owner: text };
-          turn.owner = true;
-          turn.entries.push(entry);
-          if (item.id) spoken.set(entry, item.id);
-        }
+        if (!text) continue;
+        const colleague = text.startsWith(colleaguePrefix), entry = colleague ? { told: cut(text.slice(colleaguePrefix.length), replyShown) } : { owner: text };
+        if (!colleague) turn.owner = true;
+        turn.entries.push(entry);
+        if (item.id) spoken.set(entry, { item: item.id, from: colleague ? "team" : "owner", ...session });
       }
       continue;
     }
     if (item.type === "function_call_output") {
       const answers = ownerAnswers(item.output);
       if (answers.length) { turn.owner = true; turn.entries.push(...answers); }
-      if (item.id) for (const entry of answers) spoken.set(entry, item.id);
+      if (item.id) for (const entry of answers) spoken.set(entry, { item: item.id, from: "owner", ...session });
       const call = calls.get(item.call_id);
       if (call) call.result = cut(resultText(item.output), shown);
       continue;
@@ -153,17 +158,25 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     // a question to the owner is recorded with its answer.
     if (ownMemory.test(name) || name === "cafe_knowledge" || name === promptUserName) continue;
     const card = cards.get(item);
-    if (card) { turn.used = true; turn.entries.push({ me: cut(card, replyShown) }); continue; }
+    if (card) {
+      const entry = { me: cut(card, replyShown) };
+      turn.used = true;
+      turn.entries.push(entry);
+      succeeded.add(entry);
+      continue;
+    }
     const entry = { tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
       ...("output" in item && item.output != null ? { result: cut(resultText(item.output), shown) }
         : "error" in item && item.error != null ? { result: "Failed: " + cut(JSON.stringify(item.error), shown) } : {}) };
     turn.used = true;
     turn.entries.push(entry);
     const read = sourceRead(item);
-    if (read) sources.set(entry, { ...read, turn: key });
+    if (read) sources.set(entry, { ...read, ...session, turn: key });
+    if (item.status === "completed" && !(item.type === "mcp_call" && mcpCallFailed(item))) succeeded.add(entry);
     if ("call_id" in item && typeof item.call_id === "string") calls.set(item.call_id, entry);
   }
-  const all = [...turns].filter(([key, turn]) => keep.has(key) || turn.owner || (!turn.written && turn.used)).flatMap(([, turn]) => turn.entries);
+  const all = [...turns].filter(([key, turn]) => keep.has(key) || turn.owner || (!turn.written && turn.used && !held.has(key)))
+    .flatMap(([key, turn]) => turn.entries.map(entry => (madeIn.set(entry, key), entry)));
   // Every word of the owner stays; the latest other entries fill what is left.
   const kept = new Set(all.filter(entry => entry.owner !== undefined));
   let free = recordBudget - JSON.stringify([...kept]).length;
@@ -173,23 +186,25 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     if (free < 0 || kept.size >= entryLimit) break;
     kept.add(entry);
   }
-  const count = { owner: 0, read: 0, reply: 0 };
-  const reads = new Map<string, SourceRead & { turn: string }>(), said = new Map<string, string>();
+  const count = { owner: 0, told: 0, read: 0, reply: 0 };
+  const reads = new Map<string, SourceRead & { turn: string }>(), said = new Map<string, SavedProof["messages"][number]>(), worked = new Set<string>(), turnOf = new Map<string, string>();
   const record: Entry[] = all.filter(entry => kept.has(entry)).map(entry => {
-    const kind = entry.owner !== undefined ? "owner" : entry.tool !== undefined ? "read" : "reply";
+    const kind = entry.owner !== undefined ? "owner" : entry.told !== undefined ? "told" : entry.tool !== undefined ? "read" : "reply";
     const id = kind + "-" + ++count[kind], source = sources.get(entry), message = spoken.get(entry);
     if (source) reads.set(id, source);
     if (message) said.set(id, message);
+    if (succeeded.has(entry) || kind === "told") worked.add(id);
+    turnOf.set(id, madeIn.get(entry)!);
     return { id, ...entry };
   });
-  return { record, to, reads, said };
+  return { record, to, reads, said, worked, turnOf };
 }
 
 /** What a form says something came from, as the reads and the owner's messages behind those entries of the record. */
 export function namedProof(from: readonly string[], { reads, said }: Pick<ReturnType<typeof workRecord>, "reads" | "said">, session: string): SavedProof {
   const named = [...new Set(from)];
-  return { session, reads: named.flatMap(id => { const read = reads.get(id); return read ? [{ call: read.call, tool: read.tool }] : []; }),
-    messages: [...new Set(named.flatMap(id => said.get(id) ?? []))].map(item => ({ item, from: "owner" as const })) };
+  return { session, reads: named.flatMap(id => { const read = reads.get(id); return read ? [{ call: read.call, tool: read.tool, ...(read.session ? { session: read.session } : {}) }] : []; }),
+    messages: [...new Map(named.flatMap(id => { const message = said.get(id); return message ? [[message.item, message] as const] : []; })).values()] };
 }
 
 /** Shared entries this work saved or changed, by ID: the turn it happened in, the version it made, and what that turn had read
@@ -215,12 +230,12 @@ export function savedEntries(items: readonly AgentSessionItem[]) {
 
 /** What the record is about, in words only: a quote, a number or a date would turn a search into an exact lookup. */
 export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e => e.owner), ...record.filter(e => !e.owner)]
-  .map(e => [e.asked, e.owner, e.me, e.args].filter(Boolean).join(" ")).join(" ").match(/\p{L}{2,}/gu)?.join(" ") ?? "", 6_000);
+  .map(e => [e.asked, e.owner, e.told, e.me, e.args].filter(Boolean).join(" ")).join(" ").match(/\p{L}{2,}/gu)?.join(" ") ?? "", 6_000);
 
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0, jobs = 0) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
@@ -279,6 +294,14 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       now: z.enum(["keep", "change", "drop"]).describe("keep: nothing in the result changes it. change: the owner is asked about the changed plan instead. drop: the owner is no longer asked"),
       changed: z.strictObject({ measure, ...plan }).nullable().describe("The whole plan as it is to be, for change. Null for keep and drop"),
     })]))),
+    // What became of each piece of work, where no record of the app's own says it.
+    jobs: z.strictObject(Object.fromEntries(Array.from({ length: jobs }, (_, i) => ["job-" + (i + 1), z.strictObject({
+      now: z.enum(["completed", "nothing_new", "could_not_check", "waiting", "blocked", "no_longer_needed", "not_done"]).describe("completed: all of it is done. nothing_new: everything it had to look at was looked at, and nothing needed doing. could_not_check: something it had to read was not available. "
+        + "waiting: it still needs someone's answer or a later step. blocked: an access, information or ability is missing. no_longer_needed: its chance has passed, it was called off, or nothing was asked for. not_done: nothing was done for it in this work"),
+      from: from.describe("The entries that show it. For completed: where it was done, sent, made, read or answered. For nothing_new: the reads that were looked at"),
+      result: z.string().describe("What came of it, in one plain sentence with its figure if there is one. Empty when it is not over"),
+      needs: z.string().describe("For waiting, could_not_check and blocked: who or what it needs, in a few words. Otherwise empty"),
+    })]))),
     menu: z.array(z.strictObject({
       item: z.string().describe("Its name exactly as this café sells it"),
       from: from.describe("The entries that show this café already sells it: its own menu or sales, or the owner saying so. Empty when it was only an idea, a plan or a question"),
@@ -293,13 +316,14 @@ export const learningInstructions = (employee: { name: string; role: string }) =
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
-  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }) => [
+  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }, jobs: readonly { title: string; began: string; asked?: string }[] = []) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related entries the team already shares:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
   ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
     const { metric, unit, period, method } = evidence!.review!;
     return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
   }))] : []),
+  ...(jobs.length ? ["Jobs in this work:\n" + JSON.stringify(jobs.map((job, i) => ({ id: "job-" + (i + 1), ...job })))] : []),
   ...(plans?.rows.length ? ["Proposals from this work that have no measure yet, on " + plans.today + ":\n" + JSON.stringify(plans.rows.map((row, i) => ({ id: "plan-" + (i + 1), title: row.subject, proposal: row.lesson })))] : []),
   ...(plans?.waiting.length ? ["Your plans the owner has not answered yet, on " + plans.today + ":\n" + JSON.stringify(plans.waiting.map((row, i) => {
     const { period, method, material, who } = row.evidence!.review!;

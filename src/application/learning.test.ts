@@ -162,7 +162,7 @@ describe("what stands behind a save", () => {
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, menu: [],
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, jobs: {}, menu: [],
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -326,7 +326,7 @@ describe("what a café sells, in words every café shares", () => {
 
   it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
     const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
-    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
+    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, jobs: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
     expect([given(["savory-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
     const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
     const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savory-snack"] }), rule = entry("deliveries");

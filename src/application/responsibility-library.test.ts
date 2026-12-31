@@ -65,9 +65,9 @@ describe("responsibilities library", () => {
     expect(on.endsWith("\n\n" + snapshot)).toBe(true);
   });
 
-  it("tells a switched-on employee to set up regular work with a routine request, and keeps each card's ask-first lines", () => {
+  it("tells a switched-on employee to do what is due in its existing work, and keeps each card's ask-first lines", () => {
     const on = switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:guest-photo-repost"), on_("AICAFE:todays-special-story")]));
-    expect(on).toContain("Set up any regular time one needs with a routine request");
+    expect(on).toContain("Do everything that is due in your existing working session. Ask for a separate routine only when the time one needs cannot fit there.");
     expect(on).toContain("send it only after the owner's yes");
     expect(on).toContain("prepare one Instagram Story the evening before");
     const hiring = switchedOnInstructions(switchedOnResponsibilities(starter("staffing"), [on_("AICAFE:hiring-help")]));

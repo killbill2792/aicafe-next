@@ -6,10 +6,10 @@ import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
 import { goalOf, planText, withoutOwnDays } from "./plan-words";
-import { cafeDay, cafeNow, cafeTimes, fallbackZone, inCafeTime, localClock, momentWords, noteTime, sourceBusinessDay, zoneName } from "./cafe-clock";
+import { addCalendarDays, cafeDay, cafeNow, cafeTimes, clockTime, fallbackZone, inCafeTime, localClock, momentWords, noteTime, sourceBusinessDay, zoneName } from "./cafe-clock";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
-import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, namedProof, noteShown, plainEntry, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, type Concept, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, conceptNames, cut, isLog, requestWords, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, namedProof, noteShown, plainEntry, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,11 +19,12 @@ import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { actionFunctions, actionId, actionKey, actionProblem, actionWords, approvedText, orderTerms, photoLimit, readAction, serviceNames, services, socialServices, type ActionAnswer, type ActionPlace, type EmailPurpose, type KnownAction, type ServiceId, type SocialService } from "./owner-actions";
+import { daysWork, jobEnd, jobLines, newJob, noted, periodOf, planState, runsAt, startGraceMs, turnFacts, waitsFor, withTurn, type JobState } from "./jobs";
 import { earlierReceiptKinds, earlierRequest, earlierTools } from "./earlier-requests";
 import { parseRoutineAction, routineFunctions, routineNameLimit, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, credentialVaultAttached, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, sameVersion, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, settledJob, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type ResponsibilitySwitch, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type SavedProof, type Job, type JobTurn, type JobWork, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, connectToastAccount, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastAccount, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { computerSpend, savedSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, signInResult, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
@@ -92,7 +93,7 @@ export const workingContextHeader = "Working context, loaded automatically from 
  * entries linked to the same source records; it comes first, then the café's source map and
  * playbooks, then the rest by trust and recency. Notes left out are named, so they can be opened. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
-  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = [], close: string[] = [], zone: string = fallbackZone) {
+  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = [], close: string[] = [], zone: string = fallbackZone, jobs: string[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
@@ -118,6 +119,7 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   const near = (note: ContextNote) => place.get(note.path) ?? close.length;
   const ordered = [...notes].sort((a,b) => Number(isLog(a.content)) - Number(isLog(b.content)) || near(a) - near(b) || b.updated_at - a.updated_at);
   const groups = [
+    jobs,
     asked.map(q => q.staffId
       ? q.text ? `- waiting for staff reply (${noteTime(q.at * 1000, zone)}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
         : `- the general manager is waiting for a staff reply (since ${noteTime(q.at * 1000, zone)})`
@@ -416,7 +418,7 @@ export function responsibilityLibrary(employee: Pick<Employee, "id" | "business_
 /** The responsibilities an employee carries while the owner has them on: its own library cards and the owner's own. */
 export function switchedOnResponsibilities(employee: Pick<Employee, "id" | "business_id" | "authorized_by">, switches: ResponsibilitySwitch[]) {
   const key = starterTemplate(employee)?.key;
-  return switches.filter(s => s.active).flatMap((s): Pick<LibraryCard, "id" | "title" | "instructions">[] => {
+  return switches.filter(s => s.active).flatMap((s): Pick<LibraryCard, "id" | "title" | "instructions" | "measures">[] => {
     if (s.title && s.instructions) return [{ id: s.card_id, title: s.title, instructions: s.instructions }];
     const card = key && libraryCards.find(c => c.id === s.card_id && c.employee === key);
     return card ? [card] : [];
@@ -431,7 +433,7 @@ export const meetingInstructions = (responsibility: string, switchedOn: string, 
 /** The words added to an employee's instructions for its switched-on responsibilities. Empty when none is on, so an
  * employee with nothing switched on is sent exactly what it was sent before the library existed. */
 export function switchedOnInstructions(on: Pick<LibraryCard, "id" | "title" | "instructions">[]) {
-  return on.length ? "Responsibilities the owner switched on for you. Set up any regular time one needs with a routine request, as for any new routine. Record a day's result for one as café knowledge with its ID as the only concept ID, as for AI Cafe programs.\n"
+  return on.length ? "Responsibilities the owner switched on for you. Do everything that is due in your existing working session. Ask for a separate routine only when the time one needs cannot fit there. Record a day's result for one as café knowledge with its ID as the only concept ID, as for AI Cafe programs.\n"
     + on.map(card => `- ${card.id} ${card.title}: ${card.instructions}`).join("\n") : "";
 }
 
@@ -931,7 +933,7 @@ export class Workforce {
       await verifyRequester(connection);
       const state = await this.store.peopleWaits(owner, Date.now(), connection);
       const roster = await this.store.employees(owner, connection);
-      return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])) };
+      return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])), jobs: await this.store.jobs(owner, connection, { since: Date.now() - 7 * 86_400_000 }) };
     }), undefined));
     // Only the notes depend on a verified store. A rejected admission
     // must propagate, even though individual context sources are optional.
@@ -950,8 +952,9 @@ export class Workforce {
     // A staff text's words stay with the general manager, who wrote it.
     for (const w of waits?.state.staff ?? []) asked.push({ at: w.at / 1000, staffId: w.staffUserId, text: manager ? w.body : "" });
     asked.sort((a,b) => b.at - a.at);
-    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked, close,
-      await read("café's time zone", () => this.cafeZone(employee.business_id), fallbackZone));
+    const zone = await read("café's time zone", () => this.cafeZone(employee.business_id), fallbackZone);
+    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked, close, zone,
+      jobLines(waits?.jobs ?? [], employee.id, zone, waits?.names ?? new Map()));
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
@@ -1993,7 +1996,7 @@ export class Workforce {
       }
       throw new AccessError(502, "The provider did not confirm the routine. Reuse the same request ID.");
     }
-    await this.store.recordRequest(connection, request, routine.id);
+    await this.store.recordRequest(connection, request, routine.id, replacing && schedule.type === "once" ? schedule.run_at * 1000 : undefined);
     return routine;
   }
 
@@ -3602,7 +3605,7 @@ export class Workforce {
         ({ employee, state: await this.store.learningState(owner, employee_id, source.id, connection) }));
       if (!ready(employee)) return true;
       if (filled && (state.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return await finish(filled.id);
-      const unread = [];
+      const unread: AgentSessionItem[] = [];
       if (state.form || source.status === "idle" || source.status === "failed") {
         for await (const item of this.agents.items(source.id, undefined, "asc", state.learned ?? undefined)) {
           unread.push(item);
@@ -3618,8 +3621,15 @@ export class Workforce {
       // Proposals the owner was asked about in this work that still have no measure get one in the same form.
       const asked = !state.form && unread.length ? await this.formPlans(owner, employee, unread, checks.length > 0) : undefined;
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
-      const { record, to, reads, said } = workRecord([...await this.measuredEarlier(source.id, checks, unread), ...unread],
-        new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn)]));
+      // Which jobs this work was for, what the app's own records say became of them, and which only the employee can say.
+      const formId = randomUUID(), followed = state.form ? { judged: state.form.jobs ?? [], held: state.form.held ?? [] }
+        : await this.followJobs(owner, employee, source, unread, formId);
+      const jobs = followed.judged;
+      const readWork = async (checks: LearningForm["checks"] & {}, plans: LearningForm["plans"] & {}) => {
+        const earlier = await this.workedEarlier(source.id, [...checks.flatMap(check => check.turns.map(turn => ({ session: source.id, turn }))), ...jobs.flatMap(job => job.turns)], unread);
+        return { asked: earlier.asked, ...workRecord([...earlier.items, ...unread], new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn), ...jobs.flatMap(job => job.turns.map(({ turn }) => turn))]), new Set(followed.held), earlier.elsewhere) };
+      };
+      const work = await readWork(checks, plans), { record, to, reads } = work;
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
         (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
       if (!state.form) {
@@ -3629,9 +3639,9 @@ export class Workforce {
           return await save({ learned: to, form: null });
         }
         const related = await this.relatedLessons(owner, employee, recordTopic(record));
-        const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown, checks, ...asked?.form };
+        const form: LearningForm = { id: formId, to, attempt: 1, at: Date.now(), ...related.shown, checks, ...asked?.form, ...(jobs.length ? { jobs: jobs.map(({ id, turns }) => ({ id, turns })) } : {}), ...(followed.held.length ? { held: followed.held } : {}) };
         // Only the delivery that saved this form starts it. The next one waits for its answer.
-        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related, due.map(check => check.row), checkReads(checks, reads), asked);
+        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related, due.map(check => check.row), checkReads(checks, reads), asked, work.asked);
       }
       const form = state.form;
       const session = form.session ? await this.sessionIfPresent(form.session)
@@ -3640,7 +3650,7 @@ export class Workforce {
       if (session && !form.session) return await save({ learned: state.learned, form: { ...form, session: session.id } }) && this.learn(sessionId);
       if (session?.status === "in_progress") return true;
       const usable = checkReads(checks, reads);
-      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, usable, plans.length, form.people?.length, [...menuRoles().keys()], form.waiting?.length)) : undefined;
+      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, usable, plans.length, form.people?.length, [...menuRoles().keys()], form.waiting?.length, form.jobs?.length)) : undefined;
       if (answer === "running") return true;
       const settle = (result: (at: number) => DecisionCheck) => checks.length ? this.settleReviews(owner, employee_id, source.id,
         { checks: new Map(checks.map((check, i) => [check.id + "/" + check.revision, result(i)])) }) : undefined;
@@ -3652,28 +3662,280 @@ export class Workforce {
       }
       if (answer) await this.keepWaiting(owner, employee, form, answer);
       if (answer) await this.keepResults(owner, employee);
-      if (answer && await this.keepLearned(owner, employee, source.id, state, answer, { record, reads, said })) return await finish(session!.id);
+      const open = new Set([...followed.held, ...(answer ? await this.keepJobs(owner, employee, source.id, form, answer, work) : [])]);
+      if (answer && await this.keepLearned(owner, employee, source.id, state, answer, work, open)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
       if (!session && !form.session && Date.now() - form.at < 60_000) return false;
       if (form.attempt > 1) {
         console.warn("aicafe.learning.missed", { employee: employee_id, session: source.id });
         await settle(() => ({ amount: null, coverage: "partial", how: "The check gave no answer.", session: source.id, reads: [] }));
         await this.keepProof(owner, employee, source.id, await this.savedOn(source.id, unread), true);
+        await this.keepJobs(owner, employee, source.id, form);
         if (!await save({ learned: form.to, form: null, missed: Date.now() })) return false;
         return session ? await finish(session.id) : await this.learn(source.id);
       }
       const related = await this.relatedLessons(owner, employee, recordTopic(record));
       // What the first answer settled is no longer due.
       const left = checks.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
-      const open = left.map(check => check.shown), still = await this.formPlans(owner, employee, unread, left.length > 0);
-      const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open, ...still.form };
-      const second = workRecord([...await this.measuredEarlier(source.id, open, unread), ...unread], new Set([...open.flatMap(check => check.turns), ...still.shown.map(plan => plan.turn)]));
+      const unmeasured = left.map(check => check.shown), still = await this.formPlans(owner, employee, unread, left.length > 0);
+      const again: LearningForm = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: unmeasured, ...still.form, ...(form.jobs ? { jobs: form.jobs } : {}), ...(form.held ? { held: form.held } : {}) };
+      const second = await readWork(unmeasured, still.shown);
       if (!await save({ learned: state.learned, form: again })) return false;
-      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads), still) && (!session || this.recordSessionSpend(session.id, true));
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(unmeasured, second.reads), still, second.asked) && (!session || this.recordSessionSpend(session.id, true));
     } catch (error) {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
     }
+  }
+
+  /** Which jobs the work that just ended was for, and what the app's own records say became of each. Every turn has one: the
+   * owner's words open a job in their chat, or go on with the one open there; a scheduled run is for the day's work or for the
+   * follow-up it was set for; a colleague's reply goes on with the job that asked, whichever day's session it arrives in, and
+   * a request from a colleague is part of theirs. No model is asked here. `judged` are the employee's own jobs with nothing
+   * left to wait for, whose end only the form can tell, and `held` the turns of those that are not over. */
+  private async followJobs(owner: Owner, employee: Employee, source: AgentSession, unread: readonly AgentSessionItem[], formId: string) {
+    const facts = turnFacts(unread), left = new Set(facts.map(fact => fact.turn));
+    if (!left.size) return { judged: [], held: [] };
+    const zone = await this.cafeZone(owner.businessId), now = Date.now(), runs = new Map<string, { at: number; failed?: "refused" | "failed" }>();
+    for await (const turn of this.agents.turns(source.id, "desc")) {
+      if (left.delete(turn.id)) runs.set(turn.id, { at: turn.created_at * 1000, ...(turn.status === "failed" ? { failed: this.agents.turnedAway(turn) ? "refused" as const : "failed" as const } : {}) });
+      if (!left.size) break;
+    }
+    return this.withOwnerRead(owner, async connection => {
+      const current = await this.dispatchEmployee(connection, owner, employee.id);
+      const open = await this.store.jobs(owner, connection), team = new Set((await this.store.employees(owner, connection)).map(e => e.id.toLowerCase()));
+      type Entry = { prior?: Job; next: Job; touched?: "worked" | "refused" | "failed" };
+      const jobs = new Map(open.map((job): [string, Entry] => [job.id, { prior: job, next: job }]));
+      const own = (job: Job) => job.employeeId.toLowerCase() === current.id.toLowerCase();
+      const mine = () => [...jobs.values()].map(job => job.next).filter(job => own(job) && !settledJob(job.status));
+      const make = (key: string, at: number, work: JobWork, id = uuidv5("job:" + key, current.id)): Job => {
+        const made: Job = { id, employeeId: current.id, status: "in_progress", at, settledAt: null, work };
+        jobs.set(id, { next: made });
+        return made;
+      };
+      const known = async (ids: readonly string[]) => {
+        const absent = ids.filter(id => !jobs.has(id));
+        if (absent.length) for (const job of await this.store.jobs(owner, connection, { ids: absent })) jobs.set(job.id, { prior: job, next: job });
+        return ids.flatMap(id => jobs.get(id)?.next ?? []);
+      };
+      const dayJob = async (at: number) => {
+        const day = localClock(at, zone).today, id = uuidv5("job:" + daysWork + ":" + day, current.id);
+        return (await known([id]))[0] ?? make("", at, newJob({ title: "Daily work", occurrence: { key: daysWork, day } }), id);
+      };
+      const inChat = () => mine().find(job => !job.work.occurrence && !job.work.plan && job.work.turns.some(turn => turn.session === source.id));
+      const messages = await this.store.jobsOfMessages(owner, facts.flatMap(({ from }) => from.by === "message" ? [from.id] : []), connection);
+      const proposed = await this.currentEvidence(current, connection, facts.flatMap(fact => fact.plans));
+      const links = new Map<string, string[]>();
+      for (const fact of facts) {
+        const { from, turn } = fact, run = runs.get(turn), at = run?.at ?? now;
+        const steps = fact.steps.map(step => ({ ...step, request: starterId(owner, "routine:" + source.id + ":" + turn + ":" + step.request) }));
+        let serves: Job[] = [];
+        if (from.by === "owner") serves = [inChat() ?? make("turn:" + turn, at, newJob({ title: source.metadata.kind === "conversation" && source.metadata.title || cut(from.text, 80) }))];
+        else if (from.by === "message") {
+          const job = messages.get(from.id);
+          if (job) serves = await known([job]);
+          else if (!team.has(from.sender)) serves = [make("message:" + from.id, at, newJob({ title: cut(from.text, 80) }))];
+        } else if (from.by === "plan") serves = await known([uuidv5("job:plan", from.id)]);
+        else if (from.by !== "app") {
+          const asked = [...jobs.values()].map(job => job.next).filter(job => job.work.asked?.questions?.some(q => q.session === source.id && fact.answered.includes(q.call)));
+          // A scheduled run names no turn. What it was for is what was due just before it started.
+          const due = (time: number | undefined) => time !== undefined && time <= at + 60_000 && time > at - 10 * 60_000;
+          const timed = from.by === "answers" ? [] : mine().filter(job => job.work.asked?.steps?.some(due) || (job.work.plan && due(job.work.wait?.until)));
+          serves = asked.length ? asked : timed.length ? timed : source.metadata.kind === "conversation" ? [inChat() ?? []].flat() : [await dayJob(at)];
+          // The day's own run is also for every responsibility that is due by then.
+          if (serves.some(job => job.work.occurrence?.key === daysWork)) serves = [...serves, ...mine().filter(job => job.work.occurrence && job.work.occurrence.key !== daysWork && job.at <= at + 60_000)];
+        }
+        for (const id of fact.plans) {
+          const plan = proposed.get(id), job = uuidv5("job:plan", id);
+          if (!plan || plan.kind !== "decision" || plan.contributor_id !== current.id) continue;
+          serves.push((await known([job]))[0] ?? make("", at, newJob({ title: plan.subject, plan: id }), job));
+        }
+        for (const { id } of new Map(serves.map(job => [job.id, job])).values()) {
+          const entry = jobs.get(id)!, { next } = entry;
+          // What was left of it went to a later job.
+          if (next.work.into) continue;
+          const { wait: _wait, why: _why, result: _result, nothingNew: _nothing, ...work } = next.work;
+          const did = withTurn(settledJob(next.status) || !next.work.plan ? work : next.work, source.id, next.work.plan ? { ...fact, questions: [], messages: [] } : fact, own(next), next.work.plan ? [] : steps);
+          entry.next = { ...next, status: settledJob(next.status) || next.status === "scheduled" ? "in_progress" : next.status, work: run?.failed ? noted(did, run.failed, at, source.id) : did };
+          entry.touched = run?.failed ?? "worked";
+          if (!next.work.plan) links.set(id, [...links.get(id) ?? [], ...fact.messages, ...steps.map(step => step.request)]);
+        }
+      }
+      for (const [id, requests] of links) if (requests.length) await this.store.linkRequests(owner, id, requests, connection);
+      const looked = [...jobs.values()].filter(({ next, touched }) => !settledJob(next.status) && next.status !== "scheduled" && (touched || own(next)));
+      const recorded = await this.store.jobFacts(owner, looked.map(({ next }) => next), connection);
+      const judged: Job[] = [], held = new Set<string>();
+      for (const entry of looked) {
+        const { next, touched } = entry, { work } = next, shown = recorded.get(next.id)!;
+        const settle = (state: JobState) => { entry.next = this.endJob(next, state, now, source.id); };
+        if (work.plan) settle(planState(shown.plan, now) ?? { status: "in_progress" });
+        else {
+          const wait = waitsFor(work, shown, now);
+          if (wait) settle({ status: "waiting", wait });
+          // It is the asker's to finish. The reply that ends it arrives in the asker's own work.
+          else if (!own(next)) continue;
+          // Nothing has happened to it since the employee said what it needs.
+          else if (!touched && (next.status === "blocked" || (work.wait?.on === "later" && (work.wait.until ?? 0) > now))) continue;
+          else if (touched === "refused" || touched === "failed") settle({ status: touched, why: touched === "refused" ? "The AI service turned it away." : "It was cut off before it finished." });
+          // A run that only spoke, without looking at anything, did not do its work.
+          else if (touched && work.occurrence && !facts.some(fact => fact.used && work.turns.some(turn => turn.turn === fact.turn)) && work.turns.every(turn => turn.session === source.id && facts.some(fact => fact.turn === turn.turn)))
+            settle({ status: "failed", why: "It ended without looking at anything." });
+          else if (work.form && work.form.session !== source.id && now - work.form.at < 86_400_000) continue;
+          else {
+            const { wait: _ended, ...ripe } = work;
+            entry.next = { ...next, status: "in_progress", work: { ...ripe, form: { id: formId, at: now, session: source.id } } };
+            judged.push(entry.next);
+          }
+        }
+      }
+      const ending = new Set(judged.flatMap(job => job.work.turns.map(turn => turn.turn)));
+      for (const { next } of jobs.values()) if (own(next) && !settledJob(next.status) && !judged.includes(next) && !(next.work.plan && next.work.wait?.on === "result" && next.work.wait.until! <= now))
+        for (const { session, turn } of next.work.turns) if (session === source.id && !ending.has(turn)) held.add(turn);
+      let changed = false;
+      for (const { prior, next } of jobs.values()) {
+        if (prior === next || (prior && isDeepStrictEqual(prior, next))) continue;
+        if (!await this.store.saveJob(owner, prior, next, connection)) throw conflict();
+        changed = true;
+        if (settledJob(next.status) || next.status === "blocked") await this.carryEarlier(owner, next, zone, connection);
+      }
+      if (changed) await this.store.signalActivity(connection, owner);
+      return { judged: judged.map(({ id, work }) => ({ id, turns: work.turns })), held: [...held] };
+    });
+  }
+
+  /** A job in its new state. One that is over keeps no turns to learn from and waits for nothing. */
+  private endJob(job: Job, { status, wait, why, result, nothingNew }: JobState & { nothingNew?: true }, now: number, session?: string): Job {
+    const { wait: _wait, why: _why, form: _form, ...work } = job.work, over = settledJob(status);
+    return { ...job, status, work: { ...(over || status === "blocked" ? noted(work, status, now, session, why) : work), ...(over ? { turns: [] } : {}), ...(wait ? { wait } : {}), ...(why ? { why } : {}),
+      ...(result ? { result } : {}), ...(nothingNew ? { nothingNew } : {}) } };
+  }
+
+  /** Repeating work that ran takes with it what was left of its earlier times: they never ran, or were still open. */
+  private carryEarlier(owner: Owner, job: Job, zone: string, connection: WorkforceConnection) {
+    if (!job.work.occurrence || !job.work.attempts.length || job.status === "refused" || job.status === "not_started") return;
+    return this.store.carryJobs(owner, job, "What was left went into the work of " + cafeDay(job.at, zone) + ".", connection);
+  }
+
+  /** What the form said became of its jobs, checked against what the app saw. Without an answer nobody can say. Returns the
+   * turns of those that are not over, which are learned from when they are. */
+  private async keepJobs(owner: Owner, employee: Employee, sessionId: string, form: LearningForm, answer?: LearningAnswer, work?: Pick<ReturnType<typeof workRecord>, "worked" | "reads">) {
+    const zone = await this.cafeZone(owner.businessId), now = Date.now();
+    return this.withOwnerRead(owner, async connection => {
+      const current = await this.dispatchEmployee(connection, owner, employee.id), asked = new Map((form.jobs ?? []).map((job, i) => [job.id, i]));
+      const found = await this.store.jobs(owner, connection, { ids: [...asked.keys()] });
+      // The check of a plan was settled just before, so its job may be over as well.
+      const plans = (await this.store.jobs(owner, connection, { employeeId: current.id })).filter(job => job.work.plan);
+      const facts = await this.store.jobFacts(owner, plans, connection), over = new Set<string>(), open = new Set<string>();
+      let changed = false;
+      for (const job of [...found, ...plans]) {
+        const at = asked.get(job.id);
+        let next: Job | undefined;
+        if (at === undefined) {
+          const state = planState(facts.get(job.id)!.plan, now);
+          if (state) next = this.endJob(job, state, now, sessionId);
+        // Something else has happened to it since the form asked: that decides.
+        } else if (job.work.form?.session === sessionId && !settledJob(job.status)) next = this.endJob(job, answer && work ? jobEnd(answer.jobs["job-" + (at + 1)], work, job.work, now) : { status: "unknown", why: "The work ended without saying what came of it." }, now, sessionId);
+        const ended = settledJob((next ?? job).status);
+        for (const { turn } of at === undefined ? job.work.turns : form.jobs![at].turns) (ended ? over : open).add(turn);
+        if (!next || isDeepStrictEqual(next, job)) continue;
+        if (!await this.store.saveJob(owner, job, next, connection)) throw conflict();
+        changed = true;
+        await this.carryEarlier(owner, next, zone, connection);
+      }
+      if (changed) await this.store.signalActivity(connection, owner);
+      return [...open].filter(turn => !over.has(turn));
+    });
+  }
+
+  /** The days whose work this instance has already planned, by employee. */
+  private readonly plannedDays = new Map<string, string>();
+
+  /** Compares the work that was expected with what the scheduler says happened, for every café. Each day's work is written
+   * down before its time, and a day that never ran keeps that: turned away by the AI service, or never started. Nothing is
+   * run again here. The employee's next run gets what was missed and still matters (loadWorkingContext). */
+  async reconcileJobs() {
+    if (!this.nativeLearning) return true;
+    let settled = true;
+    const attempt = async (what: string, run: () => Promise<unknown>) => {
+      try { await run(); } catch (error) {
+        if (error instanceof AccessError) return;
+        settled = false;
+        console.warn("aicafe.jobs.retry", { what, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+      }
+    };
+    for (const a of await this.store.standingAssignments()) {
+      const day = localClock(Date.now(), await this.cafeZone(a.business_id)).today;
+      if (this.plannedDays.get(a.id) !== day) await attempt("day", async () => {
+        await this.planDay({ businessId: a.business_id, userId: a.authorized_by }, a.id, day);
+        this.plannedDays.set(a.id, day);
+      });
+    }
+    for (const late of await this.store.overdueDays(daysWork, Date.now() - startGraceMs))
+      await attempt("late", () => this.missedDay({ businessId: late.business_id, userId: late.authorized_by }, late.employee_id, late.id));
+    return settled;
+  }
+
+  /** The employee's daily run, whether the owner still wants it, and whether something of the app's own holds it. */
+  private async dailyRun(owner: Owner, employeeId: string) {
+    const receipt = await this.withEmployeeRead(owner, employeeId, async (employee, connection) => employee.work_session_id
+      ? this.store.workRequest(connection, { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: starterId(owner, standingKey + employee.work_session_id) }) : undefined);
+    if (!receipt?.native_id) return;
+    const routine = await this.agents.routine(receipt.native_id).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+    if (routine?.type !== "periodic") return;
+    const { metadata } = routine, held = routine.status === "paused" && !!(metadata?.[handoverPause] || metadata?.[accessPause] || routine.pause_reason);
+    return routine.status === "active" || held ? { routine, held } : undefined;
+  }
+
+  /** Writes down the work expected of an employee on this day. A run the owner paused or removed is not expected. */
+  private async planDay(owner: Owner, employeeId: string, day: string) {
+    const id = uuidv5("job:" + daysWork + ":" + day, employeeId);
+    const { made, due } = await this.withEmployeeRead(owner, employeeId, async (employee, connection) => ({ made: (await this.store.jobs(owner, connection, { ids: [id] })).length > 0,
+      due: switchedOnResponsibilities(employee, await this.store.responsibilitySwitches(owner.businessId, employeeId, connection)) }));
+    if (made) return;
+    const run = await this.dailyRun(owner, employeeId), hour = run && runsAt(run.routine.expression, day);
+    if (!run || hour === undefined || hour === null) return;
+    const at = clockTime(day, hour, run.routine.timezone);
+    await this.withEmployeeRead(owner, employeeId, async (employee, connection) => {
+      const save = (id: string, key: string, began: string, title: string) => this.store.saveJob(owner, undefined, { id, employeeId: employee.id, status: "scheduled", at, work: newJob({ title, occurrence: { key, day: began } }) }, connection);
+      await save(id, daysWork, day, "Daily work");
+      const open = await this.store.jobs(owner, connection, { employeeId: employee.id });
+      for (const { id: card, title, measures } of due) if (measures?.every) {
+        const began = periodOf(measures.every, day);
+        // One that was not done in its own time is no longer to be done then.
+        for (const job of open) if (job.work.occurrence?.key === card && job.work.occurrence.day < began && job.status === "scheduled")
+          await this.store.saveJob(owner, job, this.endJob(job, { status: "not_started", why: "It was not done in its time." }, Date.now()), connection);
+        await save(uuidv5("job:" + card + ":" + began, employee.id), card, began, title);
+      }
+    });
+  }
+
+  /** What the scheduler shows of a day whose work has not been seen to start, or to end. */
+  private async missedDay(owner: Owner, employeeId: string, jobId: string) {
+    const run = await this.dailyRun(owner, employeeId), zone = await this.cafeZone(owner.businessId);
+    const read = (connection: WorkforceConnection) => this.store.jobs(owner, connection, { ids: [jobId] });
+    const [job] = await this.withEmployeeRead(owner, employeeId, (_employee, connection) => read(connection));
+    if (!job || settledJob(job.status)) return;
+    let state: JobState | undefined = { status: "not_started", why: "Its scheduled run never came." };
+    if (!run) state = { status: "no_longer_needed", why: "The daily run was paused or removed." };
+    else {
+      const delivery = await this.agents.latestRoutineDelivery(run.routine.id);
+      if (delivery?.scheduled_at && localClock(delivery.scheduled_at * 1000, zone).today === job.work.occurrence!.day) {
+        if (delivery.status === "queued") state = undefined;
+        else if (delivery.status === "completed" && delivery.session_id) {
+          const refused = await this.refusedOutright({ session_id: delivery.session_id, created_at: delivery.created_at });
+          const [turn] = (await this.agents.turns(delivery.session_id, "desc")).data;
+          state = refused !== undefined ? { status: "refused", why: "The AI service turned it away." } : turn?.status === "in_progress" ? { status: "in_progress" }
+            // It ran, and the end of that session tells the rest. Hours later there is nothing more to come.
+            : Date.now() - job.at > 6 * 3_600_000 ? { status: "unknown", why: "It ran, but how it ended was never recorded." } : { status: "in_progress" };
+        }
+      } else if (run.held) state = { status: "not_started", why: "The app had paused the daily run." };
+    }
+    if (!state) return;
+    const next = this.endJob(job, state, Date.now());
+    if (isDeepStrictEqual(next, job)) return;
+    await this.withEmployeeRead(owner, employeeId, async (_employee, connection) => {
+      if (await this.store.saveJob(owner, job, next, connection)) await this.store.signalActivity(connection, owner);
+    });
   }
 
   /** The entries this work saved, with what stood behind each. OpenAI lists a turn's calls only when the turn has ended, and all of
@@ -3919,14 +4181,18 @@ export class Workforce {
 
   private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
     record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][],
-    plans?: Awaited<ReturnType<Workforce["formPlans"]>>) {
-    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId), now = cafeNow(form.at, await this.cafeZone(owner.businessId));
+    plans?: Awaited<ReturnType<Workforce["formPlans"]>>, asked: ReadonlyMap<string, string> = new Map()) {
+    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId), zone = await this.cafeZone(owner.businessId), now = cafeNow(form.at, zone);
     const session = await this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
+      const jobs = form.jobs ? new Map((await this.store.jobs(owner, connection, { ids: form.jobs.map(job => job.id) })).map(job => [job.id, job])) : undefined;
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
         // A lesson that names a day names the café's.
-        input: learningInput(record, related.notes, related.shared, checks, plans), now,
-        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads, form.plans?.length, form.people?.length, [...menuRoles().keys()], form.waiting?.length)),
+        input: learningInput(record, related.notes, related.shared, checks, plans, (form.jobs ?? []).map(({ id, turns }) => {
+          const job = jobs?.get(id), words = turns.flatMap(({ turn }) => asked.get(turn) ?? []);
+          return { title: job?.work.title ?? "", began: cafeDay(job?.at ?? form.at, zone), ...(words.length ? { asked: cut(words.join("\n"), noteShown) } : {}) };
+        })), now,
+        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads, form.plans?.length, form.people?.length, [...menuRoles().keys()], form.waiting?.length, form.jobs?.length)),
         metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id },
         spendLimitCents });
     });
@@ -3941,16 +4207,19 @@ export class Workforce {
       if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
       let value: unknown;
       try { value = JSON.parse(item.content.map(part => part.type === "output_text" ? part.text : "").join("")); } catch { return undefined; }
-      // A form started before forms had results, plans, menu items or waiting plans has none in its answer.
-      return form.safeParse(value && typeof value === "object" ? { results: {}, plans: {}, waiting: {}, menu: [], ...value } : value).data;
+      // A form started before forms had results, plans, jobs, menu items or waiting plans has none in its answer.
+      return form.safeParse(value && typeof value === "object" ? { results: {}, plans: {}, waiting: {}, jobs: {}, menu: [], ...value } : value).data;
     }
   }
 
   /** Saves a form's answer. False when something it replaces changed or was withdrawn while it was filled in: the form is
    * then asked once more with things as they are now. The second time, what changed stands, the rest is saved, and the
    * owner can see that something is missing. */
-  private async keepLearned(owner: Owner, employee: Employee, sourceId: string, state: LearningState, answer: LearningAnswer,
-    work: Pick<ReturnType<typeof workRecord>, "record" | "reads" | "said">) {
+  private async keepLearned(owner: Owner, employee: Employee, sourceId: string, state: LearningState, filled: LearningAnswer,
+    work: Pick<ReturnType<typeof workRecord>, "record" | "reads" | "said" | "turnOf">, open: ReadonlySet<string>) {
+    // A lesson waits for the end of the job it comes from. What the owner said is kept at once.
+    const over = ({ from }: { from: string[] }) => !from.length || from.some(id => id.startsWith("owner-") || !open.has(work.turnOf.get(id) ?? ""));
+    const answer = open.size ? { ...filled, notebook: filled.notebook.filter(over), team: filled.team.filter(over) } : filled;
     const { record } = work, form = state.form!, last = form.attempt > 1, key = { work: sourceId + "/" + form.to, form: form.id };
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
     const write = (run: () => Promise<unknown>) => this.withOwnerRead(owner, async connection => {
@@ -5174,15 +5443,23 @@ export class Workforce {
     });
   }
 
-  /** What the employee read and said in the turns these checks can be answered from that were learned from before. What the
-   * owner said in them is not learned from twice. */
-  private async measuredEarlier(sessionId:string, checks:readonly {turns:string[]}[], unread:readonly AgentSessionItem[]) {
+  /** What the employee read and said in these turns that is not in what is being learned from now: turns a check can be
+   * answered from, and those of a job that ends now, also from an earlier day's session. What was asked in them is not learned
+   * from twice: `asked` only says what the job was. */
+  private async workedEarlier(sessionId:string, turns:readonly JobTurn[], unread:readonly AgentSessionItem[]) {
     const read=new Set(unread.flatMap(item=>"turn_id" in item && item.turn_id ? [item.turn_id] : []));
-    const earlier:AgentSessionItem[]=[];
-    for(const turn of new Set(checks.flatMap(check=>check.turns)))if(!read.has(turn))
-      for await(const item of this.agents.turnItems(sessionId,turn))
-        if(!("status" in item && item.status==="in_progress") && (item.type==="message" ? item.role==="assistant" : item.type!=="function_call_output"))earlier.push(item);
-    return earlier;
+    const items:AgentSessionItem[]=[], elsewhere=new Map<string,string>(), asked=new Map<string,string>();
+    for(const {session,turn} of new Map(turns.map(turn=>[turn.session+"/"+turn.turn,turn])).values())if(!read.has(turn)){
+      if(session!==sessionId)elsewhere.set(turn,session);
+      try{
+        for await(const item of this.agents.turnItems(session,turn))
+          if("status" in item && item.status==="in_progress")continue;
+          else if(item.type==="message" && item.role==="user"){ const words=requestWords(item); if(words)asked.set(turn,words); }
+          else if(item.type!=="function_call_output")items.push(item);
+        // A deleted chat has nothing left to learn from.
+      }catch(error){ if(!(error instanceof OpenAI.NotFoundError))throw error; }
+    }
+    return {items,elsewhere,asked};
   }
 
   // Check the occurrence snapshot outside the transaction, then recheck authority, original decision, receipt and

@@ -11,10 +11,11 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce, priorLearningReminder, starterId } from "../application/workforce";
-import { cafeDay, localClock } from "../application/cafe-clock";
-import { askedQuestion, colleaguePrefix, standingHandover } from "../application/conversation-contract";
+import { cafeDay, clockTime, localClock } from "../application/cafe-clock";
+import { askedQuestion, colleaguePrefix, planPrefix, standingHandover } from "../application/conversation-contract";
 import { actionId, requestActionName } from "../application/owner-actions";
 import * as workforceRuntime from "../application/workforce";
+import { playedAgents } from "./test/played-agents";
 import { drainSessionEvents, managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
@@ -50,6 +51,10 @@ const businessTool = { type: "mcp", server_label: "aicafe", transport: { type: "
 const isSavedAgentRead = (path: string, method?: string) =>
   method === "GET" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
 
+
+/** An answer for every job a form asks about: finished, as far as the employee says. */
+const jobsAnswered = (form: { agent: Record<string, unknown> }) => Object.fromEntries(Object.keys((form.agent.text as { format: { schema: { properties: { jobs: { properties?: object } } } } }).format.schema.properties.jobs.properties ?? {})
+  .map(job => [job, { now: "completed", from: [], result: "", needs: "" }]));
 
 function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCredential?: (employee: string, token: string) => void) {
   const original = options?.fetch;
@@ -335,6 +340,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270104000000_site_logins.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270104120000_input_first_attempt.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270105000000_jobs.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`
@@ -5283,7 +5289,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const answers = (form: Session, value: Record<string, unknown>) => {
       form.status = "idle";
-      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, ...value }))]);
+      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, jobs: jobsAnswered(form), owner_messages: {}, ...value }))]);
     };
     const lesson = (value: Record<string, unknown>) => ({ kind: "how_i_do_it", title: "Closing the walk-in", note: "Check the seal, then log it.", applies_to: "Every close", from: ["owner-1"], replaces: null, ...value });
     const current = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,author_id from aicafe_workforce.cafe_knowledge
@@ -5948,7 +5954,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const session = (id: string) => ({ id: "chat-" + id, status: "idle", agent: { id: "native-agent-" + id }, metadata: { business_id: businessId, employee_id: id, kind: "conversation", requester: principal.userId, request: request(id).id } });
     const listed = (id: string) => items.get(id.replace("chat-", "")) ?? [];
     const agents = { session: async (id: string) => session(id.replace("chat-", "")), items: async function* (id: string) { yield* listed(id); },
-      turnItems: async function* (id: string, turn: string) { yield* listed(id).filter(item => item.turn_id === turn); } } as unknown as ManagedAgents;
+      turnItems: async function* (id: string, turn: string) { yield* listed(id).filter(item => item.turn_id === turn); }, turns: async function* () {} } as unknown as ManagedAgents;
     const workforce = new Workforce(agents, store, "proof-fixture", undefined, true);
     const receipt = vi.spyOn(store, "workRequest").mockImplementation(async (_connection, { id }) => {
       const recipient = id.replace("ca372", "ca371");
@@ -6967,6 +6973,239 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(repeats).not.toHaveBeenCalled();
     repeats.mockRejectedValueOnce(new Error("offline"));
     expect(await same(businessId, "counter sign, mocha")).toBeUndefined();
+  });
+
+  /** A business with two employees, their work played by the test and everything else done by the app. */
+  const workplace = async (mark: string) => {
+    const principal = { businessId, userId: randomUUID() }, played = playedAgents(), [asker, helper] = [randomUUID(), randomUUID()];
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [businessId, principal.userId]);
+    const workforce = new Workforce(played.agents, store, "jobs-" + mark, undefined, true);
+    const inner = workforce as unknown as Record<"learningResources" | "recordSessionSpend" | "sessionAllowance", () => Promise<unknown>>;
+    vi.spyOn(inner, "learningResources").mockResolvedValue({ memory: "notes", history: "history" });
+    vi.spyOn(inner, "sessionAllowance").mockResolvedValue(100);
+    vi.spyOn(inner, "recordSessionSpend").mockImplementation((async (id: string, remove?: boolean) => { if (remove) played.sessions.delete(id); return true; }) as never);
+    for (const [id, name] of [[asker, "Ines"], [helper, "Tomas"]]) {
+      await store.lock(id, connection => store.reserve(connection, principal, id, { name, role: "Buyer", objectives: "Keep the shop supplied", autonomous: true }, "grant-" + id));
+      await admin.query("update aicafe_workforce.employees set state='active',agent_id=$2,work_session_id=$3 where id=$1", [id, played.agentOf(id), mark + "-work-" + id]);
+    }
+    const open = (id: string, employee: string, kind: "work" | "conversation", more: Record<string, string> = {}) =>
+      played.open(id, { business_id: businessId, employee_id: employee, kind, requester: principal.userId, request: randomUUID(), ...more });
+    const jobs = async (employeeId?: string) => store.withConnection(connection => store.transaction(connection, () => store.jobs(principal, connection, { employeeId, since: 1 })));
+    /** A message between employees, delivered. */
+    const sends = async (from: string, to: string, source: string, target: string, replyTo?: string) => {
+      const id = randomUUID(), request = { businessId, kind: "message" as const, requesterId: from, id };
+      await store.withConnection(connection => store.transaction(connection, async () => {
+        await store.reserveColleagueMessage(connection, { businessId, ownerId: principal.userId, senderId: from, recipientId: to, requestId: id, sourceSessionId: source, targetSessionId: target,
+          senderVersion: "1", recipientVersion: "1", ownerVersion: "1", input: "x", delivery: "now", digest: "d" }, replyTo ? 1 : 0, replyTo);
+        await store.recordColleagueMessage(connection, request, "submitted");
+        await store.recordColleagueMessage(connection, request, "delivered", "native-" + id);
+      }));
+      return id;
+    };
+    const receives = (id: string, from: string, message: string, replyTo?: string) => played.text("user", colleaguePrefix + JSON.stringify({ from: { id: from, name: "x", role: "Buyer" }, messageId: id, ...(replyTo ? { replyTo } : {}), message }));
+    const lessons = async () => (await admin.query("select distinct on (id) subject, evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=any($2::uuid[]) order by id, revision desc", [businessId, [asker, helper]])).rows;
+    return { principal, played, workforce, asker, helper, open, jobs, sends, receives, lessons };
+  };
+
+  it("follows one job through a colleague and into the next day's session, and learns from it once, when it is over", async () => {
+    const { played, workforce, asker, helper, open, jobs, sends, receives, lessons } = await workplace("follow");
+    open("ask-chat", asker, "conversation", { title: "Paper cups" });
+    open("help-work", helper, "work");
+    // The owner asks, and corrects how it is done. The employee reads, then asks a colleague.
+    const request = await sends(asker, helper, "ask-chat", "help-work");
+    played.run("ask-chat", [played.text("user", "Which supplier has cups by Friday? Always give me the price per case."), played.call("stock_read", {}, "40 cases left"),
+      played.call("message_coworker", { requestId: request, employeeId: helper, message: "Who can deliver by Friday?" }), played.text("assistant", "I asked Tomas.")]);
+    await workforce.learn("ask-chat");
+    expect(await jobs(asker)).toMatchObject([{ status: "waiting", work: { title: "Paper cups", wait: { on: "colleague", who: "Tomas" }, turns: [{ session: "ask-chat" }] } }]);
+    const [{ id }] = await jobs(asker);
+    expect((await admin.query("select job_id from aicafe_workforce.work_requests where request_id=$1", [request])).rows).toEqual([{ job_id: id }]);
+    // The owner's words are kept now. The form does not ask what became of the job, and a lesson from it waits.
+    const words = played.form()!;
+    expect(words.fields("jobs")).toEqual([]);
+    played.fill(words.id, { owner_messages: { "owner-1": { kind: "correction", applies_to: "Every price" } }, team: [{ kind: "fact", title: "Too early", lesson: "Cups run out.", from: ["read-1"], already: null, replaces: null }] });
+    await workforce.learn(words.id);
+    expect([...played.notes.values()].map(note => note.content).join()).toContain("Always give me the price per case.");
+    expect(await lessons()).toEqual([]);
+    expect(played.form()).toBeUndefined();
+
+    // The colleague works on it, and first has to ask someone else: no form, no ending, and the job is still the asker's.
+    played.run("help-work", [receives(request, asker, "Who can deliver by Friday?"), played.call("supplier_read", {}, "Bay Paper: Friday"), played.text("assistant", "Found one.")]);
+    await workforce.learn("help-work");
+    expect(played.form()).toBeUndefined();
+    expect(await jobs(helper)).toEqual([]);
+    // Midnight has passed: the reply arrives in the asker's next session, and the job settles there, once.
+    const reply = await sends(helper, asker, "help-work", "ask-next", request);
+    open("ask-next", asker, "conversation", { aicafe_predecessor: "ask-chat" });
+    played.run("ask-next", [receives(reply, helper, "Bay Paper, Friday, 38 a case.", request), played.text("assistant", "Bay Paper can deliver on Friday for $38 a case.")]);
+    await workforce.learn("ask-next");
+    const end = played.form()!;
+    expect(end.fields("jobs")).toEqual(["job-1"]);
+    expect(end.input).toContain('"title":"Paper cups"');
+    // What was read on the first day is in the record again, the owner's words are not, and the colleague's reply is.
+    expect(end.input).toContain("40 cases left");
+    expect(end.input.split("Record of the work that just ended:")[1]).not.toContain("Always give me");
+    expect(end.input).toContain('"asked":"Which supplier has cups by Friday?');
+    expect(end.input).toContain("38 a case");
+    played.fill(end.id, { jobs: { "job-1": { now: "completed", from: ["told-1"], result: "Bay Paper delivers on Friday for $38 a case.", needs: "" } },
+      team: [{ kind: "fact", title: "Cups", lesson: "Bay Paper delivers cups within a week.", from: ["read-1", "told-1"], already: null, replaces: null }] });
+    await workforce.learn(end.id);
+    expect(await jobs(asker)).toMatchObject([{ id, status: "completed", settledAt: expect.any(Number), work: { result: "Bay Paper delivers on Friday for $38 a case.", turns: [] } }]);
+    expect(await lessons()).toMatchObject([{ subject: "Cups", evidence: { proof: { session: "ask-next", reads: [{ tool: "stock_read", session: "ask-chat" }], messages: [{ from: "team" }] } } }]);
+    // Repeated deliveries of any of these ends change nothing.
+    for (const session of ["ask-chat", "help-work", "ask-next"]) await expect(workforce.learn(session)).resolves.toBe(true);
+    expect(played.form()).toBeUndefined();
+    expect(await jobs(asker)).toHaveLength(1);
+  });
+
+  it("says a job is finished only when something in the work shows it, and never takes words for a check", async () => {
+    const { played, workforce, asker, open, jobs } = await workplace("proof");
+    open("words", asker, "work");
+    const day = async (said: Record<string, unknown>[], answer?: object) => {
+      played.run("words", said);
+      await workforce.learn("words");
+      const form = played.form();
+      if (form) { played.fill(form.id, { jobs: { "job-1": { from: [], result: "", needs: "", ...answer } } }); await workforce.learn(form.id); }
+      const [job] = await jobs(asker);
+      await admin.query("delete from aicafe_workforce.work_requests where kind='job' and recipient_id=$1", [asker]);
+      return { asked: !!form, job };
+    };
+    // "Nothing new" from a run that looked at nothing is known without asking a model.
+    expect(await day([played.text("assistant", "Nothing new today.")])).toMatchObject({ asked: false, job: { status: "failed", work: { why: "It ended without looking at anything." } } });
+    const looked = played.call("orders_read", {}, "12 orders"), refused = played.call("orders_read", {}, "Sign in again", true);
+    expect(await day([looked, played.text("assistant", "Nothing new.")], { now: "nothing_new", from: ["read-1"] })).toMatchObject({ asked: true, job: { status: "completed", work: { nothingNew: true } } });
+    expect(await day([refused, played.text("assistant", "Nothing new.")], { now: "nothing_new", from: ["read-1"] })).toMatchObject({ job: { status: "failed", work: { why: "It said nothing was new without checking." } } });
+    expect(await day([refused, played.text("assistant", "I need a sign-in.")], { now: "could_not_check", needs: "A new sign-in" })).toMatchObject({ job: { status: "blocked", settledAt: null, work: { why: "A new sign-in" } } });
+    expect(await day([refused, played.text("assistant", "All ordered.")], { now: "completed", from: ["read-1", "reply-1"], result: "Ordered." })).toMatchObject({ job: { status: "unknown" } });
+    expect(await day([looked, played.text("assistant", "Ordered.")], { now: "completed", from: ["read-1"], result: "Ordered 12." })).toMatchObject({ job: { status: "completed", work: { result: "Ordered 12." } } });
+    // Work that was cut off, and work the service turned away, are recorded as that.
+    played.run("words", [looked], { status: "failed", code: "server_error" });
+    await workforce.learn("words");
+    expect(await jobs(asker)).toMatchObject([{ status: "failed", work: { why: "It was cut off before it finished.", attempts: [{ status: "failed" }] } }]);
+  });
+
+  it("records each morning that never ran, tells it from one the owner paused, and hands what still matters to the next run", async () => {
+    const { principal, played, workforce, asker, open, jobs } = await workplace("mornings");
+    const zone = await workforce.cafeZone(businessId), at = (day: string, hour: number) => clockTime(day, hour, zone), clock = vi.spyOn(Date, "now");
+    vi.spyOn(store, "standingAssignments").mockResolvedValue([{ id: asker, business_id: businessId, authorized_by: principal.userId, work_session_id: "mornings-work-" + asker, row_version: "1" }]);
+    const session = open("mornings-work-" + asker, asker, "work"), receipt = starterId(principal, "standing-routine:" + session);
+    await admin.query("insert into aicafe_workforce.work_requests (business_id,kind,requester_id,request_id,recipient_id,input_digest,dispatched,native_id) values ($1,'routine',$2,$3,$4,'standing',true,'daily-run')", [businessId, principal.userId, receipt, asker]);
+    const routine = (status: string, more: object = {}) => played.routines.set("daily-run", { id: "daily-run", type: "periodic", status, expression: "0 9 * * *", timezone: zone, metadata: {}, target: { type: "existing_session", session_id: session }, ...more });
+    const delivery = (day: string, status: string) => played.deliveries.set("daily-run", { id: "d-" + day, status, scheduled_at: at(day, 9) / 1000, created_at: at(day, 9) / 1000, session_id: session });
+    const [mon, tue, wed, thu, fri] = ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05"];
+    const of = async (day: string) => (await jobs(asker)).find(job => job.work.occurrence?.day === day);
+    try {
+      routine("active");
+      clock.mockReturnValue(at(mon, 1));
+      await workforce.reconcileJobs();
+      expect(await of(mon)).toMatchObject({ status: "scheduled", at: at(mon, 9), work: { title: "Daily work" } });
+      // Its time has come and the service turned it away: no model says so, and no one runs it again by itself.
+      delivery(mon, "completed");
+      played.run(session, [], { status: "failed", code: "usage_limit_exceeded", at: at(mon, 9) / 1000 + 2 });
+      clock.mockReturnValue(at(mon, 9) + 10 * 60_000);
+      await workforce.reconcileJobs();
+      expect(await of(mon)).toMatchObject({ status: "scheduled" });
+      clock.mockReturnValue(at(mon, 10));
+      await workforce.reconcileJobs();
+      expect(await of(mon)).toMatchObject({ status: "refused", work: { attempts: [{ status: "refused" }] } });
+      // The app itself had paused the run: that is not the owner's wish.
+      routine("paused", { metadata: { aicafe_handover_paused: session } });
+      clock.mockReturnValue(at(tue, 10));
+      await workforce.reconcileJobs();
+      await workforce.reconcileJobs();
+      expect(await of(tue)).toMatchObject({ status: "not_started", work: { why: "The app had paused the daily run." } });
+      // The schedule ran no one: what the scheduler lists last is an earlier day.
+      routine("active");
+      clock.mockReturnValue(at(wed, 10));
+      await workforce.reconcileJobs();
+      await workforce.reconcileJobs();
+      expect(await of(wed)).toMatchObject({ status: "not_started", work: { why: "Its scheduled run never came." } });
+      // The owner paused it: nothing is expected, so nothing is missing.
+      routine("paused");
+      clock.mockReturnValue(at(thu, 10));
+      await workforce.reconcileJobs();
+      expect(await of(thu)).toBeUndefined();
+      // Many ticks of the clock, on several instances at once, still make one record for the day.
+      routine("active");
+      clock.mockReturnValue(at(fri, 1));
+      await Promise.all([1, 2, 3].map(() => { (workforce as unknown as { plannedDays: Map<string, string> }).plannedDays.clear(); return workforce.reconcileJobs(); }));
+      expect((await jobs(asker)).filter(job => job.work.occurrence?.day === fri)).toHaveLength(1);
+      const context = await (workforce as unknown as { loadWorkingContext(employee: object, memory: undefined, verify: () => Promise<void>): Promise<string> })
+        .loadWorkingContext({ id: asker, business_id: businessId, authorized_by: principal.userId, role: "Buyer", objectives: "Buy" }, undefined, async () => {});
+      expect(context).toContain('- your job "Daily work" (Fri, Mar 5): due now.');
+      expect(context).toContain('- your job "Daily work" (Mon, Mar 1): missed. The AI service turned it away. Do what still matters of it with today\'s work, and leave out what is out of date.');
+      expect(context).toContain('- your job "Daily work" (Wed, Mar 3): missed. Its scheduled run never came.');
+      // The next run takes over what was left, once. What happened on each day stays.
+      delivery(fri, "completed");
+      clock.mockReturnValue(at(fri, 9) + 60_000);
+      played.run(session, [played.call("orders_read", {}, "12 orders"), played.text("assistant", "Ordered what was missed too.")], { at: at(fri, 9) / 1000 + 2 });
+      await workforce.learn(session);
+      const form = played.form()!;
+      played.fill(form.id, { jobs: { "job-1": { now: "completed", from: ["read-1"], result: "Ordered 12.", needs: "" } } });
+      await workforce.learn(form.id);
+      const today = (await of(fri))!;
+      expect(today).toMatchObject({ status: "completed", work: { result: "Ordered 12." } });
+      for (const day of [mon, tue, wed]) expect(await of(day)).toMatchObject({ status: "no_longer_needed", work: { into: today.id, why: "What was left went into the work of Fri, Mar 5." } });
+      expect((await of(mon))!.work.attempts).toMatchObject([{ status: "refused" }]);
+      // One that ran as it should is not looked for again.
+      clock.mockReturnValue(at(fri, 12));
+      await workforce.reconcileJobs();
+      expect(await of(fri)).toEqual(today);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it("keeps a job when its requests are cleared up, once however often it is made, and inside its own business", async () => {
+    const { principal, asker, helper, jobs } = await workplace("keeps");
+    const change = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => run(connection)));
+    const id = randomUUID(), job = { id, employeeId: asker, status: "in_progress" as const, at: Date.now(), work: { title: "Order cups", turns: [], attempts: [] } };
+    expect(await Promise.all([1, 2, 3, 4].map(() => change(c => store.saveJob(principal, undefined, job, c))))).toEqual(expect.arrayContaining([true, false, false, false]));
+    // A request that was turned away leaves that on its job, and only the request goes.
+    const request = { businessId, kind: "routine" as const, requesterId: principal.userId, id: randomUUID() };
+    await change(async c => { await store.reserveRequest(c, request, asker, "digest"); await store.linkRequests(principal, id, [request.id], c); });
+    await change(c => store.releaseRequest(c, request));
+    expect(await change(c => store.workRequest(c, request))).toBeUndefined();
+    const [saved] = await jobs(asker);
+    expect(saved).toMatchObject({ id, status: "in_progress", work: { attempts: [{ status: "refused", why: "A routine request was turned away." }] } });
+    await change(c => store.releaseRequest(c, { businessId, kind: "job", requesterId: principal.userId, id }));
+    expect(await jobs(asker)).toHaveLength(1);
+    // Of two changes made from the same reading, one wins. A delivered request says nothing about the job.
+    expect((await Promise.all(["Done", "Failed"].map(why => change(c => store.saveJob(principal, saved, { ...saved, work: { ...saved.work, why } }, c))))).sort()).toEqual([false, true]);
+    // Neither another owner nor another business reads it or can add to it, and the employee's requests are still only requests.
+    for (const other of [{ businessId, userId: randomUUID() }, { businessId: otherBusiness, userId: principal.userId }]) {
+      expect(await change(c => store.jobs(other, c, { since: 1 }))).toEqual([]);
+      expect(await change(c => store.saveJob(other, saved, { ...saved, status: "completed" }, c))).toBe(false);
+    }
+    expect(await store.employeeRequests(undefined, { id: asker, business_id: businessId } as never)).toEqual([]);
+    expect(await jobs(helper)).toEqual([]);
+  });
+
+  it("follows a plan from the owner's yes to its result without asking a model what became of it", async () => {
+    const { principal, played, workforce, asker, open, jobs } = await workplace("plans");
+    open("plan-work", asker, "work");
+    await admin.query("update aicafe_workforce.employees set work_session_id='plan-work' where id=$1", [asker]);
+    const change = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => run(connection)));
+    const [yes, no] = [randomUUID(), randomUUID()], due = Math.floor(Date.now() / 1000) + 86_400;
+    const value = (subject: string, evidence: object = {}) => ({ subject, topic: "Plans", lesson: subject, source: "Ines", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "decision" as const, status: "proposed" as const, evidence: { basis: [], ...evidence } });
+    const review = { metric: "cases saved", unit: "cases", employeeId: asker, due, method: "Count them.", target: 4, direction: "at_least" as const };
+    for (const [id, subject] of [[yes, "Order twice a week"], [no, "Change supplier"]]) await change(c => store.rememberCafeKnowledge(businessId, { kind: "employee", id: asker }, id, value(subject, { review }), c));
+    played.run("plan-work", [played.call("orders_read", {}, "12 orders"), ...[yes, no].map(id => ({ ...played.call("propose_plan", { id }), server_label: "aicafe" })), played.text("assistant", "Two ideas.")]);
+    await workforce.learn("plan-work");
+    // The day's own job is over without waiting for them, and only that one is asked about.
+    expect(played.form()!.fields("jobs")).toEqual(["job-1"]);
+    played.fill(played.form()!.id, { jobs: { "job-1": { now: "completed", from: ["read-1"], result: "Read the orders.", needs: "" } } });
+    await workforce.learn(played.form()!.id);
+    const plan = async (id: string) => (await jobs(asker)).find(job => job.work.plan === id)!;
+    expect(await plan(yes)).toMatchObject({ status: "waiting", work: { title: "Order twice a week", wait: { on: "owner" } } });
+    const decide = (id: string, accepted: boolean) => change(c => store.reviseCafeKnowledge(businessId, { kind: "owner", id: principal.userId }, id, 1,
+      { ...value(id === yes ? "Order twice a week" : "Change supplier", { review, choice: { proposal: { id, revision: 1 }, response: "x", accepted, receipt: "r-" + id, ...(accepted ? {} : { note: "Not now" }) } }), status: "confirmed" }, c));
+    await decide(yes, true);
+    await decide(no, false);
+    const go = async () => { played.run("plan-work", [played.text("user", planPrefix + "Order twice a week\n" + JSON.stringify({ decision: { id: yes, revision: 2 } })), played.text("assistant", "Started.")]); await workforce.learn("plan-work"); };
+    await go();
+    expect(await plan(yes)).toMatchObject({ status: "waiting", work: { wait: { on: "result", until: due * 1000 } } });
+    expect(await plan(no)).toMatchObject({ status: "declined", work: { why: "Not now" } });
+    await change(c => store.rememberCafeKnowledge(businessId, { kind: "employee", id: asker }, randomUUID(), { ...value("Order twice a week", { outcome: { decision: { id: yes, revision: 2 }, adoption: "observed", result: "met", comparison: "Cases saved: 5. The goal was at least 4." } }), kind: "fact" }, c));
+    await go();
+    expect(await plan(yes)).toMatchObject({ status: "completed", work: { result: "Cases saved: 5. The goal was at least 4." } });
   });
 
   it("delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation", async () => {

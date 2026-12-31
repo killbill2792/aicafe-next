@@ -28,6 +28,8 @@ export type LibraryCard = {
   steps: [string, string, string];
   /** It publishes posts: the owner reads where it can do that now, and what to connect for the rest. In `line`, `{places}` is where. */
   posts?: true;
+  /** How the app knows that it is due. Without it, it is part of the day's own work. */
+  measures?: { every: "day" | "week" | "month" | "quarter" };
   instructions: string;
 };
 

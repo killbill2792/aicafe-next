@@ -92,12 +92,13 @@ export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: Kn
 export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
 /** A completed call that brought something from outside the app, for any connected service, the café computer or the web. */
-export type SourceRead = { call: string; tool: string };
+/** `session` only when it is not the one the record itself names. */
+export type SourceRead = { call: string; tool: string; session?: string };
 export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
   session: string; reads: SourceRead[] };
 /** What the app itself saw an entry was saved on: the reads made and the words received in that work. The app adds it when the
  * work ends, as its own version of the entry: `of` is the version the employee saved, and `at` is when. */
-export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team" }[]; of?: number; at?: string };
+export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team"; session?: string }[]; of?: number; at?: string };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -165,7 +166,9 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   /** Proposals saved in this work without a figure to check them by, and the people the form may name, in its order. */
   plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[];
   /** The employee's proposals the owner had not answered when this work measured a plan. */
-  waiting?: KnowledgeVersion[] };
+  waiting?: KnowledgeVersion[];
+  /** The jobs it asks about, each with the turns that were done for it, and the turns of jobs that are not over yet. */
+  jobs?: { id: string; turns: JobTurn[] }[]; held?: string[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -393,7 +396,7 @@ const sharedWords = (documents: string, words: number, names: number) => `asked 
       )`;
 const sharedScore = "coalesce((select sum(worth) from rarity where word=any(shared_words)),0)::real";
 
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication" | "action"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication" | "action" | "job"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -415,6 +418,40 @@ export type ColleagueMessage = {
   businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
   sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
   input: string; delivery: "now" | "when_idle"; digest: string;
+};
+/** Where a job stands. The first four are open; every other one is how it ended. */
+export const jobStatuses = ["scheduled", "in_progress", "waiting", "blocked", "completed", "refused", "not_started", "declined", "failed", "no_longer_needed", "unknown"] as const;
+export type JobStatus = typeof jobStatuses[number];
+export const settledJob = (status: JobStatus) => jobStatuses.indexOf(status) > 3;
+export type JobTurn = { session: string; turn: string };
+/** What an open job waits for, and until when: a person's answer, a colleague, the time its result can be read, or its own next step. */
+export type JobWait = { on: "owner" | "staff" | "colleague" | "result" | "later"; who?: string; what?: string; until?: number };
+/** One piece of work, across every session and request it takes. Times are milliseconds. It keeps references, never the words of a
+ * conversation: the sessions and café knowledge hold those. */
+export type JobWork = {
+  title: string;
+  /** Repeating work: what repeats (a responsibility's ID, or the day's own work) and the day its period began. */
+  occurrence?: { key: string; day: string };
+  /** The approved or proposed plan this job carries out. */
+  plan?: string;
+  /** What its employee did for it that nothing was learned from yet. */
+  turns: JobTurn[];
+  /** Every try and how it ended, oldest first. */
+  attempts: { at: number; status: JobStatus; session?: string; why?: string }[];
+  asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: number[] };
+  wait?: JobWait; why?: string; result?: string;
+  /** Everything it had to look at was looked at, and nothing had changed. */
+  nothingNew?: true;
+  /** The later job that took over what was left of this one. */
+  into?: string;
+  /** The form that is asking what became of it, and since when. */
+  form?: { id: string; at: number; session: string };
+};
+export type Job = { id: string; employeeId: string; status: JobStatus; at: number; settledAt: number | null; work: JobWork };
+/** What the app's own records show about an open job: the questions and messages nobody answered yet, and its plan. */
+export type JobFacts = {
+  questions: { title: string; at: number }[]; staff: { who?: string; at: number }[]; messages: { who?: string; at: number }[];
+  plan?: { withdrawn?: boolean; accepted?: boolean; asked: number; due?: number; note?: string; outcome?: { result: NonNullable<KnowledgeEvidence["outcome"]>["result"]; comparison: string } };
 };
 /** How long a message, staff text or owner question that is still waiting keeps a repeat held: a later run may ask once more. */
 export const heldWindowMs = 12 * 60 * 60 * 1000;
@@ -1346,7 +1383,7 @@ export class WorkforceStore {
 
   async employeeRequests(connection: PoolClient | undefined, employee: Employee) {
     return (await (connection ?? this.pool).query<WorkReceipt>(
-      `select * from aicafe_workforce.work_requests where business_id = $1 and recipient_id = $2`,
+      `select * from aicafe_workforce.work_requests where business_id = $1 and recipient_id = $2 and kind <> 'job'`,
       [employee.business_id, employee.id],
     )).rows;
   }
@@ -1373,12 +1410,127 @@ export class WorkforceStore {
       [owner.businessId,owner.userId,nativeIds]);
   }
 
+  /** Takes back a request that was turned away before anything was done. The job it was for stays, and keeps that it was. */
   async releaseRequest(connection: PoolClient, request: WorkRequest) {
     await connection.query(
-      `delete from aicafe_workforce.work_requests
-       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and native_id is null`,
+      `with released as (delete from aicafe_workforce.work_requests
+         where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and native_id is null and kind <> 'job'
+         returning business_id, job_id, kind)
+       update aicafe_workforce.work_requests j set job = jsonb_set(j.job, '{attempts}', (j.job->'attempts') ||
+           jsonb_build_object('at', floor(extract(epoch from clock_timestamp())*1000), 'status', 'refused', 'why', 'A ' || r.kind || ' request was turned away.'))
+       from released r where j.business_id = r.business_id and j.kind = 'job' and j.request_id = r.job_id`,
       requestKeys(request),
     );
+  }
+
+  /** The owner's jobs, newest first: the open ones, and with a time also every one since then. */
+  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids }: { employeeId?: string; since?: number; ids?: readonly string[] } = {}) {
+    return (await connection.query<{ id: string; employeeId: string; status: JobStatus; at: Date; settledAt: Date | null; work: JobWork }>(
+      `select request_id as id, recipient_id as "employeeId", job_status as status, job_at as at, job_settled_at as "settledAt", job as work
+       from aicafe_workforce.work_requests where business_id=$1 and requester_id=$2 and kind='job' and ($3::uuid is null or recipient_id=$3)
+         and case when $5::uuid[] is not null then request_id=any($5) else job_settled_at is null or job_at >= to_timestamp($4::float8/1000) end
+       order by job_at desc, request_id`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null])).rows
+      .map((row): Job => ({ ...row, at: row.at.getTime(), settledAt: row.settledAt?.getTime() ?? null }));
+  }
+
+  /** Saves a job as it is now. False when another delivery changed it since `prior` was read, or already made it. */
+  async saveJob(owner: Owner, prior: Job | undefined, next: Pick<Job, "id" | "employeeId" | "status" | "at" | "work">, connection: WorkforceConnection) {
+    const values = [owner.businessId, owner.userId, next.id, next.employeeId, next.status, JSON.stringify(next.work), new Date(next.at), settledJob(next.status)];
+    return (await (prior ? connection.query(
+      `update aicafe_workforce.work_requests set job_status=$5, job=$6::jsonb, job_at=$7, job_settled_at=case when $8 then coalesce(job_settled_at,now()) end
+       where business_id=$1 and requester_id=$2 and kind='job' and request_id=$3 and recipient_id=$4 and job_status=$9 and job=$10::jsonb`,
+      [...values, prior.status, JSON.stringify(prior.work)])
+      : connection.query(
+        `insert into aicafe_workforce.work_requests (business_id,requester_id,kind,request_id,recipient_id,input_digest,job_status,job,job_at,job_settled_at)
+         values ($1,$2,'job',$3,$4,'',$5,$6::jsonb,$7,case when $8 then now() end) on conflict do nothing`, values))).rowCount === 1;
+  }
+
+  /** What is left of repeating work goes with its latest occurrence: earlier ones that never ran or are still open end there. */
+  async carryJobs(owner: Owner, into: Job, why: string, connection: WorkforceConnection) {
+    await connection.query(
+      `update aicafe_workforce.work_requests set job_status='no_longer_needed', job_settled_at=coalesce(job_settled_at,now()),
+         job=(job - 'wait' - 'turns') || jsonb_build_object('turns','[]'::jsonb,'into',$5::text,'why',$6::text)
+       where business_id=$1 and requester_id=$2 and kind='job' and recipient_id=$3 and job#>>'{occurrence,key}'=$4 and job_at < $7
+         and not job ? 'into' and job_status in ('scheduled','in_progress','waiting','blocked','refused','not_started','failed')`,
+      [owner.businessId, owner.userId, into.employeeId, into.work.occurrence?.key, into.id, why, new Date(into.at)]);
+  }
+
+  /** Requests made for a job name it. One that already serves a job keeps it. */
+  async linkRequests(owner: Owner, jobId: string, requests: readonly string[], connection: WorkforceConnection) {
+    if (requests.length) await connection.query(
+      `update aicafe_workforce.work_requests set job_id=$2 where business_id=$1 and kind <> 'job' and request_id=any($3::uuid[]) and job_id is null
+         and recipient_id in (select id from aicafe_workforce.employees where business_id=$1 and authorized_by=$4)`,
+      [owner.businessId, jobId, requests, owner.userId]);
+  }
+
+  /** The job each of these messages serves, by the message's ID: its own, or that of the message it answers. A staff member's
+   * answer names the text it answers, which only the job that sent it knows. */
+  async jobsOfMessages(owner: Owner, messages: readonly string[], connection: WorkforceConnection) {
+    if (!messages.length) return new Map<string, string>();
+    return new Map((await connection.query<{ id: string; job: string }>(
+      `select m.request_id as id, coalesce(m.job_id, o.job_id, j.request_id) as job from aicafe_workforce.work_requests m
+       left join aicafe_workforce.work_requests o on o.business_id=m.business_id and o.kind='message' and o.request_id=m.message_reply_to and o.requester_id=m.recipient_id
+       left join aicafe_workforce.work_requests j on o.request_id is null and j.business_id=m.business_id and j.kind='job' and j.requester_id=$2
+         and j.job#>'{asked,messages}' ? m.message_reply_to::text
+       where m.business_id=$1 and m.kind='message' and m.request_id=any($3::uuid[]) and coalesce(m.job_id, o.job_id, j.request_id) is not null`,
+      [owner.businessId, owner.userId, messages])).rows.map(row => [row.id, row.job]));
+  }
+
+  /** What these jobs still wait for in the app's own records. */
+  async jobFacts(owner: Owner, jobs: readonly Job[], connection: WorkforceConnection): Promise<Map<string, JobFacts>> {
+    const facts = new Map(jobs.map((job): [string, JobFacts] => [job.id, { questions: [], staff: [], messages: [] }]));
+    if (!jobs.length) return facts;
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [owner.businessId]);
+    const asked = jobs.flatMap(job => (job.work.asked?.questions ?? []).map(q => ({ job: job.id, session: q.session, call: "question:" + q.call })));
+    if (asked.length) for (const { job, title, at } of (await connection.query<{ job: string; title: string | null; at: number }>(
+      `select q.job, w.interaction#>>'{payload,title}' as title, (w.interaction#>>'{payload,askedAt}')::float8 as at
+       from unnest($3::text[],$4::text[],$5::text[]) q(job,session,call) join aicafe_workforce.widget_interactions w
+         on w.business_id=$1 and w.owner_id=$2 and w.session_id=q.session and w.tool_call_id=q.call
+       where w.interaction#>>'{payload,settledAt}' is null
+         and not exists (select 1 from aicafe_workforce.widget_interactions s where s.business_id=$1 and s.owner_id=$2 and s.tool_call_id like 'question:%'
+           and s.interaction#>>'{payload,key}'=w.interaction#>>'{payload,key}' and s.employee_id=w.employee_id
+           and (s.interaction#>>'{payload,settledAt}')::float8 > (w.interaction#>>'{payload,askedAt}')::float8)`,
+      [owner.businessId, owner.userId, asked.map(q => q.job), asked.map(q => q.session), asked.map(q => q.call)])).rows)
+      facts.get(job)!.questions.push({ title: title ?? "", at: Number(at) });
+    const texts = jobs.flatMap(job => (job.work.asked?.messages ?? []).map(id => ({ job: job.id, id })));
+    if (texts.length) for (const { job, who, at } of (await connection.query<{ job: string; who: string | null; at: Date }>(
+      `select t.job, s.name as who, m.created_at as at from unnest($2::text[],$3::uuid[]) t(job,id)
+       join aicafe_workforce.staff_messages m on m.business_id=$1 and m.id=t.id and m.author='manager' and m.request
+       left join aicafe_workforce.staff_members($1) s on s.user_id=m.staff_user_id
+       where not exists (select 1 from aicafe_workforce.staff_messages r where r.business_id=$1 and r.staff_user_id=m.staff_user_id and r.reply_to=m.id)`,
+      [owner.businessId, texts.map(t => t.job), texts.map(t => t.id)])).rows) facts.get(job)!.staff.push({ ...(who ? { who } : {}), at: at.getTime() });
+    // Only a message that answers none is a request. A reply of any kind, from whichever session, ends the wait for it.
+    for (const { job, who, at } of (await connection.query<{ job: string; who: string | null; at: Date }>(
+      `select m.job_id as job, e.name as who, coalesce(m.message_first_attempt_at,now()) as at from aicafe_workforce.work_requests m
+       left join aicafe_workforce.employees e on e.business_id=m.business_id and e.id=m.recipient_id
+       where m.business_id=$1 and m.kind='message' and m.job_id=any($2::uuid[]) and m.message_reply_to is null and m.message_status in ('queued','submitted','delivered')
+         and not exists (select 1 from aicafe_workforce.work_requests r where r.business_id=$1 and r.kind='message' and r.requester_id=m.recipient_id
+           and r.recipient_id=m.requester_id and r.message_reply_to=m.request_id and r.message_status <> 'rejected')`,
+      [owner.businessId, jobs.map(job => job.id)])).rows) facts.get(job)!.messages.push({ ...(who ? { who } : {}), at: at.getTime() });
+    const plans = jobs.flatMap(job => job.work.plan ? [{ job: job.id, id: job.work.plan }] : []);
+    if (plans.length) {
+      await this.knowledgeScope(owner.businessId, connection);
+      for (const { job, ...plan } of (await connection.query<{ job: string; retired: boolean; author: string; status: string; at: Date; choice: { accepted: boolean; note?: string } | null; due: number | null; outcome: { result: string; comparison: string } | null }>(
+        `select p.job, k.retired, k.author, k.status, k.recorded_at as at, k.evidence->'choice' as choice, (k.evidence#>>'{review,due}')::float8 as due,
+           (select o.evidence->'outcome' from aicafe_workforce.cafe_knowledge o where o.business_id=$1 and o.evidence#>>'{outcome,decision,id}'=k.id::text
+              and (o.evidence#>>'{outcome,decision,revision}')::int=k.revision and not o.retired
+              and not exists (select 1 from aicafe_workforce.cafe_knowledge n where n.business_id=$1 and n.id=o.id and n.revision>o.revision) order by o.recorded_at desc limit 1) as outcome
+         from unnest($2::text[],$3::uuid[]) p(job,id) join lateral (select * from aicafe_workforce.cafe_knowledge k where k.business_id=$1 and k.id=p.id order by k.revision desc limit 1) k on true`,
+        [owner.businessId, plans.map(p => p.job), plans.map(p => p.id)])).rows)
+        facts.get(job)!.plan = { asked: plan.at.getTime(), ...(plan.retired || plan.status === "contradicted" ? { withdrawn: true } : {}),
+          ...(plan.choice ? { accepted: plan.choice.accepted, ...(plan.choice.note ? { note: plan.choice.note } : {}) } : {}),
+          ...(plan.due ? { due: Number(plan.due) * 1000 } : {}), ...(plan.outcome ? { outcome: plan.outcome as NonNullable<JobFacts["plan"]>["outcome"] } : {}) };
+    }
+    return facts;
+  }
+
+  /** Days whose work has not been seen to start by this time, or to end hours after it, in every café. */
+  async overdueDays(key: string, before: number) {
+    return (await this.pool.query<{ business_id: string; authorized_by: string; id: string; employee_id: string }>(
+      `select r.business_id, r.requester_id as authorized_by, r.request_id as id, r.recipient_id as employee_id from aicafe_workforce.work_requests r
+       where r.kind='job' and r.job_settled_at is null and r.job#>>'{occurrence,key}'=$1
+         and r.job_at < to_timestamp($2::float8/1000) - case r.job_status when 'scheduled' then interval '0' else interval '3 hours' end
+         and r.job_status in ('scheduled','in_progress') order by r.job_at`, [key, before])).rows;
   }
 
   /** Only retire a confirmed native resource reference after the owning provider
@@ -1417,7 +1569,8 @@ export class WorkforceStore {
     )).rowCount === 1;
   }
 
-  async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
+  /** `again` is when a request that was turned away runs once more: the job it is for goes on, and waits for that. */
+  async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string, again?: number) {
     await connection.query(
       `update aicafe_workforce.work_requests set native_id = $5, dispatched = true,
          native_confirmed_at = case when kind='conversation' and (native_id is distinct from $5 or native_confirmed_at is null) then now() else native_confirmed_at end,
@@ -1425,6 +1578,12 @@ export class WorkforceStore {
        where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
       [...requestKeys(request), nativeId],
     );
+    if (again) await connection.query(
+      `update aicafe_workforce.work_requests j set job_status='waiting', job_settled_at=null, job=jsonb_set(jsonb_set(j.job,'{attempts}',(j.job->'attempts') ||
+           jsonb_build_object('at',floor(extract(epoch from clock_timestamp())*1000),'status','refused')),'{asked}',
+           coalesce(j.job->'asked','{}') || jsonb_build_object('steps',coalesce(j.job#>'{asked,steps}','[]') || to_jsonb($5::float8))) || jsonb_build_object('wait',jsonb_build_object('on','later','until',$5::float8))
+       from aicafe_workforce.work_requests r where r.business_id=$1 and r.kind=$2 and r.requester_id=$3 and r.request_id=$4
+         and j.business_id=r.business_id and j.kind='job' and j.request_id=r.job_id and not j.job ? 'into'`, [...requestKeys(request), again]);
   }
 
   async ownsPeerSession(requester: Employee, sessionId: string, connection: Pool | PoolClient = this.pool) {
