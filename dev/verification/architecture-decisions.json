@@ -42818,6 +42818,14 @@
           "observation": "Uses the compiler interface that TypeScript 7 removed, so dev/verification keeps 5.8.3."
         },
         {
+          "path": "dev/verification/architecture-paths.cjs",
+          "observation": "kitCompiler loads the pinned compiler by path. Before, the tools took the app's copy once the app was installed, and TypeScript 7 stopped them."
+        },
+        {
+          "path": "dev/verification/outcomes.test.cjs",
+          "observation": "Runs after the app is installed and holds the tools to their own compiler."
+        },
+        {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Every step is pinned by commit, checked against the release tags v7.0.1, v7.0.2, v6.3.0 and v7.2.0."
         }
@@ -42848,11 +42856,51 @@
           ]
         },
         {
+          "id": "artifact:dev/verification/architecture-audit.cjs",
+          "before": "b727f35d16c36bf64836d6b134b9115007c68f936a87b2064f8da34efb94cd13",
+          "after": "c99c0601e48f13f06419a04e4ea98fb940991e3021263967877f42c0036c6087",
+          "locations": [
+            "dev/verification/architecture-audit.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/architecture-paths.cjs",
+          "before": "f45b71e61a936c365d071f48267e58a05d2ab88dc89662c22cedfca425c0a871",
+          "after": "f0d5699dfcd1250a1f2ff1ac9cbd5bf53951b63a5ae54b6d959a2b82c53edacc",
+          "locations": [
+            "dev/verification/architecture-paths.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/check.cjs",
+          "before": "34cec2946a51f9f91f3e3ca7283a635b706aa97ddda7314fc5774fc9ad57582a",
+          "after": "a2c5791b7233896529020da534d238f2fb166453b0299d6814a880f02fd85cc4",
+          "locations": [
+            "dev/verification/check.cjs"
+          ]
+        },
+        {
           "id": "artifact:dev/verification/outcome.json",
           "before": "9312690020416336ef0af24430f3f217f676c47f1127bf30f638468a51def4bc",
-          "after": "1a71493255b109664128b592b3cbafe086b4f19321485358e199b583240cecc5",
+          "after": "04ac735fd38ca4123ca24265dc59e7d34c75ece795a06b8bf8beff8370d4f032",
           "locations": [
             "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcomes.cjs",
+          "before": "22de5f2c189b25487d6a2b2255409667ac1b2c560ff888a1bae6127eb50f26fc",
+          "after": "60d18b0ce7aa202b4ecbb3ee45222837cec2e3b94485fdc6bdd50ada56e312f8",
+          "locations": [
+            "dev/verification/outcomes.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcomes.test.cjs",
+          "before": "1d010e5786feff2d0d34a19502f915d2ebd0eb7a048de4c94d49b3823ba1288d",
+          "after": "69abe399d27b98f44a9ec4b7f5d4e1878ea34e05c8ac4e253d81e404cfb439b2",
+          "locations": [
+            "dev/verification/outcomes.test.cjs"
           ]
         },
         {
@@ -42869,6 +42917,14 @@
           "after": "b80c15740375b3a0b9e4e36a8c3397bfdc0bfa7798f1161b229b4ff1df1cf956",
           "locations": [
             "dev/verification/package.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/run.cjs",
+          "before": "33fdeb5dc90f4c099c0c0b19b4a5c91c2fd12caec20dee6dd225cc8ba9a00d27",
+          "after": "6b4e539d31e5316b5bd678e6ba2c608788162bd49cf4ebc8f4563ad66cace1a4",
+          "locations": [
+            "dev/verification/run.cjs"
           ]
         },
         {

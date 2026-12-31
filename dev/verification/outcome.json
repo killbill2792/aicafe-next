@@ -21,8 +21,8 @@
     },
     "verification": {
       "expected": "The checking tools keep the compiler they work with, and the same proof is asked of every change.",
-      "negative": "dev/verification/outcomes.test.cjs::reject comment-only edits to named tests and changes to unrelated assertions",
-      "positive": "dev/verification/outcomes.test.cjs::a verification change alone makes no production claim"
+      "negative": "dev/verification/outcomes.test.cjs::the tools read source with their own pinned compiler, whichever one the app installs",
+      "positive": "dev/verification/outcomes.test.cjs::reject comment-only edits to named tests and changes to unrelated assertions"
     },
     "connector": {
       "expected": "Connected services are found, read and refused as before through the updated MCP packages.",

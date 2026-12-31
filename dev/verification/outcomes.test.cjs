@@ -102,6 +102,11 @@ test('reject comment-only edits to named tests and changes to unrelated assertio
   assert.notEqual(read(source),read(source.replace('toBe(1)','toBe(2)')));
   assert.throws(()=>verify(scope,plan,passed,()=>false),/body/);
 });
+test('the tools read source with their own pinned compiler, whichever one the app installs',()=>{
+  const {kitCompiler}=require('./architecture-paths.cjs');
+  assert.equal(require(kitCompiler()).version,require('./package.json').dependencies.typescript);
+  assert.equal(require('node:path').dirname(require('node:path').dirname(kitCompiler('bin/tsc'))),kitCompiler());
+});
 test('review exemptions require explicit reasons and only known editorial changes',()=>{
   const docs=[{filename:'dev/verification/README.md',status:'modified'}];
   const reason='Editorial review exemption: correct a spelling mistake';
