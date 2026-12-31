@@ -438,6 +438,15 @@ describe("notes in the opening context", () => {
     expect(named).toContain("Lesson 1;");
     expect(named).not.toContain("Lesson 3;");
     // Without a subject the order is the newest first, and notes that all fit are not listed again.
+    // Open jobs and questions come first and take their own share only, so a long list of them hides neither the notes nor what the team knows.
+    const jobs = Array.from({ length: 60 }, (_, i) => `- your job "Job ${i}" (2026-01-01): ` + "still open ".repeat(20)), rule = { id: "known", revision: 1, subject: "Where recipes are kept", lesson: "In the blue binder.", kind: "source", status: "confirmed", author: "owner", recorded_at: "2026-01-01" };
+    const crowded = workingContext(notes, [rule] as never, "Any role", 0, 12_000, [], [], ["Which milk?", "Which day?", "Which cup?"].map(text => ({ at: 0, text, by: "you" })) as never, ["learned/n3.md"], undefined, jobs);
+    expect(crowded.length).toBeLessThanOrEqual(12_000);
+    for (const shown of ['"Job 0"', "Which milk?", "learned/n3.md (updated", "In the blue binder."]) expect(crowded).toContain(shown);
+    // Every note is either shown or named as left out, never both, and the first ones left out are named first.
+    const seen = [...crowded.matchAll(/^- your note learned\/n(\d+)\.md/gm)].map(match => "Lesson " + match[1]), left = crowded.split("(Your notes not shown: ")[1].split(".)")[0].split("; ");
+    expect(seen.filter(title => left.includes(title))).toEqual([]);
+    expect(left[0]).toBe(["Lesson 3", ...Array.from({ length: 30 }, (_, i) => "Lesson " + (29 - i))].find(title => !seen.includes(title)));
     expect(workingContext(notes.slice(0, 2), [], "Any role", 0)).toMatch(/n1\.md[\s\S]*n0\.md/);
     expect(workingContext(notes.slice(0, 2), [], "Any role", 0)).not.toContain("not shown");
   });

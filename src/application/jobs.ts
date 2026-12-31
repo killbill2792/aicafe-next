@@ -98,7 +98,7 @@ export function withTurn(work: JobWork, session: string, facts: TurnFacts, own: 
 
 export const noted = (work: JobWork, status: JobStatus, at: number, session?: string, why?: string): JobWork => {
   const last = work.attempts.at(-1);
-  if (last && last.status === status && last.session === session) return work;
+  if (last && !last.request && last.status === status && last.session === session) return work;
   return { ...work, attempts: [...work.attempts, { at, status, ...(session ? { session } : {}), ...(why ? { why } : {}) }].slice(-20) };
 };
 
@@ -215,7 +215,9 @@ const measureWords = ({ review, about }: JobWork) => "Read " + review!.metric.to
  * is already done, so nothing is started twice or forgotten. */
 export function jobLines(jobs: readonly Job[], employeeId: string, zone: string, names: ReadonlyMap<string, string>, now = Date.now(), must: (key: string) => readonly string[] = () => []) {
   const own = (job: Job) => job.employeeId.toLowerCase() === employeeId.toLowerCase(), day = (job: Job) => cafeDay(job.at, zone);
-  const line = (job: Job, words: string) => `- ${own(job) ? "your" : (names.get(job.employeeId.toLowerCase()) ?? "a colleague") + "'s"} job "${job.work.title}" (${day(job)}): ${words}`;
+  // A long reason or result is told in part: the job itself is what has to be seen.
+  const brief = (words: string) => words.length > 400 ? words.slice(0, 399).trimEnd() + "…" : words;
+  const line = (job: Job, words: string) => `- ${own(job) ? "your" : (names.get(job.employeeId.toLowerCase()) ?? "a colleague") + "'s"} job "${job.work.title}" (${day(job)}): ${brief(words)}`;
   const open = jobs.filter(job => own(job) && !settledJob(job.status)).map(job => line(job, job.status === "scheduled" ? "due now. Do it in this working session." + (must(job.work.occurrence?.key ?? "").length ? " Look at these first: " + must(job.work.occurrence!.key).join("; ").toLowerCase() + "." : "")
     : job.work.review && (job.work.wait?.until ?? 0) <= now ? "its result is due. " + measureWords(job.work)
     : job.status === "waiting" ? "waiting for " + (job.work.wait ? waitWords(job.work.wait, zone).replace(/^your answer/, "the owner's answer") : "its next step") + ". Continue it when that arrives."
@@ -227,9 +229,11 @@ export function jobLines(jobs: readonly Job[], employeeId: string, zone: string,
   return [...open, ...missed, ...done];
 }
 
+/** The runs of a job: a request that was turned away along the way says nothing about whether its work could run. */
+const runsOf = ({ attempts }: JobWork) => attempts.filter(attempt => !attempt.request);
 /** How a job ended by itself, also when later work took over what was left of it. */
-function ownEnd({ status, work: { into, attempts, why } }: Job) {
-  const last = into ? attempts.at(-1) : undefined;
+function ownEnd({ status, work }: Job) {
+  const { into, why } = work, last = into ? runsOf(work).at(-1) : undefined;
   return last ? { status: last.status, why: last.why } : { status, why };
 }
 
@@ -247,8 +251,8 @@ export function jobEntry(job: Job, zone: string): JobEntry {
  * business good. Work that was turned away, never started, is waiting or blocked says nothing about the employee, and a plan
  * nobody approved nothing about anyone. */
 export function workMeasures(jobs: readonly Job[], results: readonly string[]) {
-  const expected = jobs.filter(job => job.work.occurrence?.key === daysWork && (job.status !== "scheduled" || job.work.attempts.length)), cut = (job: Job) => ownEnd(job).why === cutOff;
-  const stopped = expected.filter(job => cut(job) || [job, ...job.work.attempts].some(({ status }) => status === "refused" || status === "not_started"));
+  const expected = jobs.filter(job => job.work.occurrence?.key === daysWork && (job.status !== "scheduled" || runsOf(job.work).length)), cut = (job: Job) => ownEnd(job).why === cutOff;
+  const stopped = expected.filter(job => cut(job) || [job, ...runsOf(job.work)].some(({ status }) => status === "refused" || status === "not_started"));
   const acted = jobs.filter(job => !job.work.plan && !cut(job) && ["completed", "failed", "unknown"].includes(ownEnd(job).status)), won = results.filter(result => result === "met").length;
   return { ran: [expected.length - stopped.length, expected.length], finished: [acted.filter(job => job.status === "completed").length, acted.length],
     worked: [won, won + results.filter(result => result === "missed").length] } as const;

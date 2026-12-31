@@ -154,7 +154,7 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
     free -= size;
     return size;
   };
-  const start = groups[0].length + groups[1].length;
+  const notesStart = groups[0].length + groups[1].length, start = notesStart + groups[2].length;
   // Give the first matching record, source and decision a chance before
   // filling with more playbooks. Output order still follows native ranking.
   const preferred = [0, shared.findIndex(k => k.kind === "source"), shared.findIndex(k => k.kind === "decision")];
@@ -162,19 +162,19 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   for (const i of preferred) if (i >= 0 && i < shared.length) sharedSpace -= take(start+i,sharedSpace);
   let offset = 0;
   for (const group of groups) {
-    let remaining = group === groups[2] ? sharedSpace : share;
+    let remaining = group === groups[3] ? sharedSpace : share;
     for (let i=0; i<group.length; i++) remaining -= take(offset+i,remaining);
     offset += group.length;
   }
   for (const i of preferred) if (i >= 0 && i < shared.length) take(start+i,free);
   // A single long note can exceed its fair share. Reuse spare room before
   // allowing the question backlog to exhaust the remainder.
-  if (groups[1].length) take(groups[0].length,free);
+  if (groups[2].length) take(notesStart,free);
   entries.forEach((_,i) => take(i,free));
   let others = "";
   titles.forEach((title, i) => {
     const next = others ? others + "; " + title : "(Your notes not shown: " + title;
-    if (!selected.has(groups[0].length + i) && next.length + 3 <= named) others = next;
+    if (!selected.has(notesStart + i) && next.length + 3 <= named) others = next;
   });
   return [header,...entries.filter((_,i) => selected.has(i)),...missing,...(others ? [others + ".)"] : []),footer(entries.length-selected.size)].join("\n");
 }
@@ -3963,9 +3963,11 @@ export class Workforce {
     const read = (connection: WorkforceConnection) => this.store.jobs(owner, connection, { ids: [jobId] });
     const [job] = await this.withEmployeeRead(owner, employeeId, (_employee, connection) => read(connection));
     if (!job || settledJob(job.status)) return;
-    let state: JobState | undefined = { status: "not_started", why: "Its scheduled run never came." };
-    if (!run) state = { status: "no_longer_needed", why: "The daily run was paused or removed." };
-    else {
+    // One that was seen to start ran, whatever the scheduler still knows of it.
+    const began = job.status === "in_progress", lost: JobState = { status: "unknown", why: "It ran, but how it ended was never recorded." };
+    let state: JobState | undefined = began ? lost : { status: "not_started", why: "Its scheduled run never came." };
+    if (!run && !began) state = { status: "no_longer_needed", why: "The daily run was paused or removed." };
+    else if (run) {
       const delivery = await this.agents.latestRoutineDelivery(run.routine.id);
       if (delivery?.scheduled_at && localClock(delivery.scheduled_at * 1000, zone).today === job.work.occurrence!.day) {
         if (delivery.status === "queued") state = undefined;
@@ -3974,9 +3976,9 @@ export class Workforce {
           const [turn] = (await this.agents.turns(delivery.session_id, "desc")).data;
           state = refused !== undefined ? { status: "refused", why: "The AI service turned it away." } : turn?.status === "in_progress" ? { status: "in_progress" }
             // It ran, and the end of that session tells the rest. Hours later there is nothing more to come.
-            : Date.now() - job.at > 6 * 3_600_000 ? { status: "unknown", why: "It ran, but how it ended was never recorded." } : { status: "in_progress" };
+            : Date.now() - job.at > 6 * 3_600_000 ? lost : { status: "in_progress" };
         }
-      } else if (run.held) state = { status: "not_started", why: "The app had paused the daily run." };
+      } else if (run.held && !began) state = { status: "not_started", why: "The app had paused the daily run." };
     }
     if (!state) return;
     const next = this.endJob(job, state, Date.now());

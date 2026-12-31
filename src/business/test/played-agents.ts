@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { ManagedAgents } from "../../ai/managed-agents";
 
 /** The provider's sessions, runs and schedules in memory, for tests that follow work from end to end without a model: the
- * test plays what an employee does, and the app does everything else. */
-export function playedAgents() {
+ * test plays what an employee does, and the app does everything else. The test names the provider type it stands in for. */
+export function playedAgents<Agents>() {
   type Item = Record<string, unknown> & { id: string; type: string; turn_id: string };
   type Session = { id: string; status: string; metadata: Record<string, string>; agent: { id: string; tools: never[] }; created_at: number };
   type Turn = { id: string; status: string; created_at: number; completed_at: number; subagent_id: null; error?: { code: string } };
@@ -36,7 +35,7 @@ export function playedAgents() {
   };
   const agentOf = (employee: string) => "agent-" + employee;
   return {
-    agents: agents as unknown as ManagedAgents, sessions, turns, forms, notes, routines, deliveries, agentOf, text,
+    agents: agents as unknown as Agents, sessions, turns, forms, notes, routines, deliveries, agentOf, text,
     open: (id: string, metadata: Record<string, string>) => { sessions.set(id, { id, status: "idle", metadata, agent: { id: agentOf(metadata.employee_id), tools: [] }, created_at: seconds() }); return id; },
     /** One run of a session, as the provider lists it once it has ended. */
     run: (session: string, said: Record<string, unknown>[], { status = "completed", code, at = seconds() }: { status?: string; code?: string; at?: number } = {}) => {

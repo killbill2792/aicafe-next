@@ -461,8 +461,8 @@ export type JobWork = {
   plan?: string;
   /** What its employee did for it that nothing was learned from yet. */
   turns: JobTurn[];
-  /** Every try and how it ended, oldest first. */
-  attempts: { at: number; status: JobStatus; session?: string; why?: string }[];
+  /** Every try and how it ended, oldest first. With `request` it was one request made for the job, not a run of the job itself. */
+  attempts: { at: number; status: JobStatus; session?: string; why?: string; request?: WorkRequest["kind"] }[];
   asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: number[] };
   wait?: JobWait; why?: string; result?: string;
   /** What it is to change, for a job whose result shows only later: the days to count, and how many stretches of the same length before them. */
@@ -1447,7 +1447,7 @@ export class WorkforceStore {
          where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and native_id is null and kind <> 'job'
          returning business_id, job_id, kind)
        update aicafe_workforce.work_requests j set job = jsonb_set(j.job, '{attempts}', (j.job->'attempts') ||
-           jsonb_build_object('at', floor(extract(epoch from clock_timestamp())*1000), 'status', 'refused', 'why', 'A ' || r.kind || ' request was turned away.'))
+           jsonb_build_object('at', floor(extract(epoch from clock_timestamp())*1000), 'status', 'refused', 'request', r.kind, 'why', 'A ' || r.kind || ' request was turned away.'))
        from released r where j.business_id = r.business_id and j.kind = 'job' and j.request_id = r.job_id`,
       requestKeys(request),
     );
@@ -1554,10 +1554,11 @@ export class WorkforceStore {
     return facts;
   }
 
-  /** Days whose work has not been seen to start by this time, or to end hours after it, in every café. */
+  /** Days whose work has not been seen to start by this time, or to end hours after it, in every café and for everyone who still works there. */
   async overdueDays(key: string, before: number) {
     return (await this.pool.query<{ business_id: string; authorized_by: string; id: string; employee_id: string }>(
       `select r.business_id, r.requester_id as authorized_by, r.request_id as id, r.recipient_id as employee_id from aicafe_workforce.work_requests r
+       join aicafe_workforce.employees e on e.business_id=r.business_id and e.id=r.recipient_id and e.state<>'removed' and aicafe_workforce.owner_authorized(e.business_id,e.authorized_by)
        where r.kind='job' and r.job_settled_at is null and r.job#>>'{occurrence,key}'=$1
          and r.job_at < to_timestamp($2::float8/1000) - case r.job_status when 'scheduled' then interval '0' else interval '3 hours' end
          and r.job_status in ('scheduled','in_progress') order by r.job_at`, [key, before])).rows;
@@ -1610,7 +1611,7 @@ export class WorkforceStore {
     );
     if (again) await connection.query(
       `update aicafe_workforce.work_requests j set job_status='waiting', job_settled_at=null, job=jsonb_set(jsonb_set(j.job,'{attempts}',(j.job->'attempts') ||
-           jsonb_build_object('at',floor(extract(epoch from clock_timestamp())*1000),'status','refused')),'{asked}',
+           jsonb_build_object('at',floor(extract(epoch from clock_timestamp())*1000),'status','refused','request',r.kind)),'{asked}',
            coalesce(j.job->'asked','{}') || jsonb_build_object('steps',coalesce(j.job#>'{asked,steps}','[]') || to_jsonb($5::float8))) || jsonb_build_object('wait',jsonb_build_object('on','later','until',$5::float8))
        from aicafe_workforce.work_requests r where r.business_id=$1 and r.kind=$2 and r.requester_id=$3 and r.request_id=$4
          and j.business_id=r.business_id and j.kind='job' and j.request_id=r.job_id and not j.job ? 'into'`, [...requestKeys(request), again]);

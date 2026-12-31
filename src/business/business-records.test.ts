@@ -6998,7 +6998,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   /** A business with two employees, their work played by the test and everything else done by the app. */
   const workplace = async (mark: string) => {
-    const principal = { businessId, userId: randomUUID() }, played = playedAgents(), [asker, helper] = [randomUUID(), randomUUID()];
+    const principal = { businessId, userId: randomUUID() }, played = playedAgents<ManagedAgents>(), [asker, helper] = [randomUUID(), randomUUID()];
     await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [businessId, principal.userId]);
     const workforce = new Workforce(played.agents, store, "jobs-" + mark, undefined, true);
     const inner = workforce as unknown as Record<"learningResources" | "recordSessionSpend" | "sessionAllowance", () => Promise<unknown>>;
@@ -7303,6 +7303,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       clock.mockReturnValue(at(fri, 12));
       await workforce.reconcileJobs();
       expect(await of(fri)).toEqual(today);
+      // One that was seen to start did run, also when the scheduler only knows of a later day by then.
+      const [sat, sun] = ["2027-03-06", "2027-03-07"];
+      clock.mockReturnValue(at(sat, 1));
+      await workforce.reconcileJobs();
+      await admin.query("update aicafe_workforce.work_requests set job_status='in_progress' where business_id=$1 and request_id=$2", [businessId, (await of(sat))!.id]);
+      delivery(sun, "completed");
+      clock.mockReturnValue(at(sun, 9) + 60_000);
+      // Nobody looks for the work of someone who has left.
+      await admin.query("update aicafe_workforce.employees set state='removed' where business_id=$1 and id=$2", [businessId, asker]);
+      expect((await store.overdueDays("day", Date.now())).filter(late => late.employee_id === asker)).toEqual([]);
+      await admin.query("update aicafe_workforce.employees set state='active' where business_id=$1 and id=$2", [businessId, asker]);
+      await workforce.reconcileJobs();
+      expect(await of(sat)).toMatchObject({ status: "unknown", work: { why: "It ran, but how it ended was never recorded." } });
     } finally { vi.restoreAllMocks(); }
   });
 
@@ -7317,7 +7330,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await change(c => store.releaseRequest(c, request));
     expect(await change(c => store.workRequest(c, request))).toBeUndefined();
     const [saved] = await jobs(asker);
-    expect(saved).toMatchObject({ id, status: "in_progress", work: { attempts: [{ status: "refused", why: "A routine request was turned away." }] } });
+    expect(saved).toMatchObject({ id, status: "in_progress", work: { attempts: [{ status: "refused", request: "routine", why: "A routine request was turned away." }] } });
     await change(c => store.releaseRequest(c, { businessId, kind: "job", requesterId: principal.userId, id }));
     expect(await jobs(asker)).toHaveLength(1);
     // Of two changes made from the same reading, one wins. A delivered request says nothing about the job.
