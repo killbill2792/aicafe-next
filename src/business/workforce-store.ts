@@ -1514,7 +1514,8 @@ export class WorkforceStore {
 
   /** What was asked for in one job goes on in an earlier one: its requests serve that one from now on. */
   async joinJob(owner: Owner, from: string, into: string, connection: WorkforceConnection) {
-    await connection.query("update aicafe_workforce.work_requests set job_id=$4 where business_id=$1 and requester_id=$2 and job_id=$3", [owner.businessId, owner.userId, from, into]);
+    await connection.query(`update aicafe_workforce.work_requests set job_id=$4 where business_id=$1 and job_id=$3 and kind <> 'job'
+       and recipient_id in (select id from aicafe_workforce.employees where business_id=$1 and authorized_by=$2)`, [owner.businessId, owner.userId, from, into]);
   }
 
   /** The open jobs of employees who are no longer on the team, which nobody will finish. */

@@ -7199,6 +7199,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(text).not.toContain("red key");
       expect(text.length).toBeLessThanOrEqual(12_000);
       expect((await known(helper, "The door sensor beeps. What do I do?"))[0]).toMatchObject({ subject: "Door sensor" });
+      // So many rows would change how the database reads for every test after this one.
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1", [business]);
     }, 60_000);
 
     // Tools, services, things and words the app's code cannot know. Nothing in it was changed for any of them.
@@ -7439,6 +7441,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(text.length).toBeLessThanOrEqual(12_000);
       expect(text.match(/already done/g)!.length).toBeLessThanOrEqual(8);
       expect(performance.now() - began).toBeLessThan(5_000);
+      await admin.query("delete from aicafe_workforce.work_requests where business_id=$1 and kind='job'", [business]);
     });
 
     it("asks again for what the service refused, or goes on once what was missing is there, and it is still the one job", async () => {
@@ -7555,6 +7558,38 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await jobs(asker)).map(job => [job.status, job.work.proof?.did?.length ?? 0, job.work.why]).sort()).toEqual([["completed", 1, undefined], ["unknown", 0, "Nothing in the work shows it was done."]]);
     });
 
+    it("answers the next question from what an earlier one looked at and says so, and never from what a later one did", async () => {
+      const { played, workforce, asker, open, jobs } = await shop("borrow"), chat = open("borrow-chat", asker, "conversation", { title: "Hooks" });
+      played.run(chat, [played.text("user", "Do we have hooks?"), played.text("assistant", "Yes, 12.")]);
+      played.run(chat, [played.text("user", "And rails?"), played.call("shelf_read", {}, "Rails 4, hooks 12", false, "zorblat"), played.text("assistant", "4.")]);
+      played.run(chat, [played.text("user", "So three times as many hooks as rails?"), played.text("assistant", "Yes, 12 and 4.")]);
+      await workforce.learn(chat);
+      const form = played.form()!, rows = JSON.parse(form.input.split("Jobs in this work:\n")[1].split("\n")[0]) as { id: string }[];
+      played.fill(form.id, { owner_messages: Object.fromEntries(form.fields("owner_messages").map(id => [id, { kind: "request", applies_to: "" }])), jobs: Object.fromEntries(rows.map(row => [row.id, { asked_for: "figures", from: ["read-1"], result: "Counted." }])) });
+      await workforce.learn(form.id);
+      expect(Object.fromEntries((await jobs(asker)).map(job => [job.work.title, [job.status, job.work.why]]))).toEqual({ Hooks: ["unknown", "Nothing in the work shows it was looked up."], "And rails?": ["completed", undefined],
+        "So three times as many hooks as rails?": ["completed", "It rests on what was looked at for an earlier question."] });
+    });
+
+    it("keeps a colleague's answer with the first job when the owner's second message sent the question", async () => {
+      const { played, workforce, asker, helper, open, jobs, sends, receives, owner } = await shop("late-ask"), chat = open("late-chat", asker, "conversation", { title: "Paint" }), help = open("late-help", helper, "work");
+      const say = async (said: Record<string, unknown>[], answer: object) => { played.run(chat, [...said, played.text("assistant", "Ok.")]); await workforce.learn(chat); const form = played.form(); if (form) { played.fill(form.id, { ...(form.fields("owner_messages").length ? { owner_messages: owner } : {}), ...(form.fields("jobs").length ? { jobs: { "job-1": answer } } : {}) }); await workforce.learn(form.id); } };
+      await say([played.text("user", "Order blue paint.")], { asked_for: "action", now: "blocked", needs: "Which shop has it" });
+      const [first] = await jobs(asker), request = await sends(asker, helper, chat, help);
+      // It is open whether this goes on with the first one, and by the time that is known the question is on its way.
+      played.run(chat, [played.text("user", "Ask Tomas where."), played.text("assistant", "I will.")]);
+      const inner = workforce as unknown as { store: WorkforceStore };
+      await workforce.learn(chat);
+      const form = played.form()!, second = (await jobs(asker)).find(job => job.id !== first.id)!;
+      await store.withConnection(c => store.transaction(c, () => inner.store.linkRequests({ businessId: played.sessions.get(chat)!.metadata.business_id, userId: played.sessions.get(chat)!.metadata.requester }, second.id, [request], c)));
+      played.fill(form.id, { owner_messages: owner, jobs: { "job-1": { asked_for: "action", now: "waiting", part_of: "open-1" } } });
+      await workforce.learn(form.id);
+      expect((await admin.query("select job_id from aicafe_workforce.work_requests where request_id=$1", [request])).rows).toEqual([{ job_id: first.id }]);
+      const reply = await sends(helper, asker, help, chat, request);
+      await say([receives(reply, helper, "Norte Parts has it.", request), played.call("order_place", {}, "Order 3", false, "zorblat")], { asked_for: "action", from: ["read-1"], result: "Ordered blue paint." });
+      expect((await jobs(asker)).filter(job => !job.work.into)).toMatchObject([{ id: first.id, status: "completed", work: { result: "Ordered blue paint." } }]);
+    });
+
     it("does weekly work again the next week and never twice in one, and goes on the next day with what was blocked", async () => {
       const { principal, played, workforce, open, jobs } = await shop("weekly"), id = starterId(principal, "growth"), clock = vi.spyOn(Date, "now"), start = clockTime("2027-03-01", 8, "Europe/Madrid"), session = "weekly-work";
       await store.lock(id, connection => store.reserve(connection, principal, id, { name: "Ada", role: "Seller", objectives: "Sell", autonomous: true }, "grant-" + id));
@@ -7589,6 +7624,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await day(2, [played.call("yard_look", {}, "ok", false, "zorblat")], done)).toEqual(["Daily work"]);
         expect(await day(7, [act()], done)).toContain("Lavar el toldo");
         expect((await ours()).filter(job => !job.work.into).map(job => job.status)).toEqual(["completed", "completed"]);
+        // It is still blocked when the next week begins. Both times are in that day's work, and the later one takes over what is left.
+        const stuck = { asked_for: "action", now: "blocked", needs: "Rain" };
+        expect(await day(14, [played.call("yard_look", {}, "ok", false, "zorblat")], stuck)).toContain("Lavar el toldo");
+        expect((await day(21, [played.call("yard_look", {}, "ok", false, "zorblat")], stuck)).filter(title => title === "Lavar el toldo")).toHaveLength(2);
+        const [third, fourth] = (await ours()).slice(-2);
+        expect([third, fourth]).toMatchObject([{ status: "no_longer_needed", work: { into: fourth.id } }, { status: "blocked", work: { why: "Rain" } }]);
+        await day(22, [act()], done);
+        expect((await ours()).at(-1)).toMatchObject({ id: fourth.id, status: "completed" });
       } finally { vi.restoreAllMocks(); }
     });
 

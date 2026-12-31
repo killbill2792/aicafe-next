@@ -3839,12 +3839,14 @@ export class Workforce {
       for (const { next } of jobs.values()) if (own(next) && !settledJob(next.status) && !judged.includes(next) && !(next.work.plan && next.work.wait?.on === "result" && next.work.wait.until! <= now))
         for (const { session, turn } of next.work.turns) if (session === source.id && !ending.has(turn)) held.add(turn);
       let changed = false;
+      const ran: Job[] = [];
       for (const { prior, next } of jobs.values()) {
         if (prior === next || (prior && isDeepStrictEqual(prior, next))) continue;
         if (!await this.store.saveJob(owner, prior, next, connection)) throw conflict();
         changed = true;
-        if (settledJob(next.status) || next.status === "blocked") await this.carryEarlier(owner, next, zone, connection);
+        if (settledJob(next.status) || next.status === "blocked") ran.push(next);
       }
+      await this.carryEarlier(owner, ran, zone, connection);
       if (changed) await this.store.signalActivity(connection, owner);
       return { judged: judged.map(({ id, work }): NonNullable<LearningForm["jobs"]>[number] => {
         const must = work.review ? undefined : cardMeasures(work.occurrence?.key)?.reads;
@@ -3862,9 +3864,10 @@ export class Workforce {
   }
 
   /** Repeating work that ran takes with it what was left of its earlier times: they never ran, or were still open. */
-  private carryEarlier(owner: Owner, job: Job, zone: string, connection: WorkforceConnection) {
-    if (!job.work.occurrence || !job.work.attempts.length || job.status === "refused" || job.status === "not_started") return;
-    return this.store.carryJobs(owner, job, "What was left went into the work of " + cafeDay(job.at, zone) + ".", connection);
+  private async carryEarlier(owner: Owner, jobs: readonly Job[], zone: string, connection: WorkforceConnection) {
+    // Only once every job of the same work is saved: an earlier time can be among them, and the latest takes what is left.
+    for (const job of jobs.toSorted((a, b) => b.at - a.at)) if (job.work.occurrence && job.work.attempts.length && job.status !== "refused" && job.status !== "not_started")
+      await this.store.carryJobs(owner, job, "What was left went into the work of " + cafeDay(job.at, zone) + ".", connection);
   }
 
   /** A job done for something that only shows later is over when that was counted: the app keeps what to count and when, and the
@@ -3912,20 +3915,25 @@ export class Workforce {
         if (!named || !work) return this.endJob(job, { status: "unknown", why: "The work ended without saying what came of it." }, now, sessionId, { said: "app" });
         const inside = new Set(turns.map(({ turn }) => turn)), its = (id: string) => inside.has(work.turnOf.get(id) ?? ""), told = [...work.told].filter(([id]) => its(id));
         const of = (enough: boolean) => told.flatMap(([id, sender]) => sender && (!team.has(sender) || enough) ? [id] : []);
-        const did = new Set([...[...work.did].filter(its), ...of(job.work.helped === "did")]), reads = new Set([...[...work.reads.keys()].filter(id => !job.work.occurrence || its(id)), ...of(!!job.work.helped)]);
+        const did = new Set([...[...work.did].filter(its), ...of(job.work.helped === "did")]), own = new Set([...[...work.reads.keys()].filter(its), ...of(!!job.work.helped)]);
+        // The next question in a chat can be answered from what was looked at for an earlier one, never from what came later. It then says so.
+        const order = [...new Set(work.turnOf.values())], began = Math.min(...order.flatMap((turn, i) => inside.has(turn) ? [i] : [])), reads = job.work.occurrence ? own : new Set([...own, ...[...work.reads.keys()].filter(id => order.indexOf(work.turnOf.get(id)!) < began)]);
+        const borrowed = named.asked_for === "figures" && !named.from.some(id => own.has(id));
         const acts = named.asked_for === "action" ? named.from.flatMap(id => its(id) ? work.acts.get(id) ?? [] : []) : [], shown = [...named.from, ...Object.values(named.looked).flatMap(id => id ?? [])];
         // What was asked for in a chat has turns of its own, so everything looked at in them was for it.
         const looked = job.work.occurrence ? [] : [...work.reads.keys()].filter(its).slice(-20);
         const { session, reads: read, messages } = namedProof([...shown, ...looked].filter(id => !acts.includes(work.acts.get(id)!)), work, sessionId);
-        return this.endJob(job, jobEnd(named, { ...work, did, reads }, job.work, now, form.jobs![at].must), now, sessionId,
+        const state = jobEnd(named, { ...work, did, reads }, job.work, now, form.jobs![at].must);
+        return this.endJob(job, state.status === "completed" && borrowed ? { ...state, why: "It rests on what was looked at for an earlier question." } : state, now, sessionId,
           { said: "employee", ...(named.because.trim() ? { because: named.because.trim() } : {}), ...(acts.length + read.length + messages.length ? { proof: { session, ...(acts.length ? { did: acts } : {}), reads: read, messages } } : {}) });
       };
       let changed = false;
+      const ran: Job[] = [];
       const save = async (job: Job, next: Job) => {
         if (isDeepStrictEqual(next, job)) return;
         if (!await this.store.saveJob(owner, job, next, connection)) throw conflict();
         changed = true;
-        await this.carryEarlier(owner, next, zone, connection);
+        ran.push(next);
       };
       const joinedTo = new Map<string, string>();
       for (const job of found) {
@@ -3955,6 +3963,7 @@ export class Workforce {
         await save(job, next);
         for (const { turn } of job.work.turns) (settledJob(next.status) ? over : open).add(turn);
       }
+      await this.carryEarlier(owner, ran, zone, connection);
       if (changed) await this.store.signalActivity(connection, owner);
       return { open: [...open].filter(turn => !over.has(turn)), joined: joinedTo };
     });
