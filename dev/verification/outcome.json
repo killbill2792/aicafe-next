@@ -1,127 +1,101 @@
 {
-  "goal": "When any employee does a job, for any café or other retail business, that job ends with a known result, and the next job like it starts from that result.",
-  "base": "ed15205745bd5397c95d651a04b2d78b0b202a94",
-  "prior": "d4889b8a9b3984fafe6c5db6dc19b2ae865231f9",
-  "reason": "Learning was built around one session that ends, and requests around one delivery. Nothing held the job that the sessions and deliveries were for, so the end of a piece was taken for the end of the job.",
-  "failure": "Of 40 real mornings in December 2026, 16 were refused or never started and left no record, and 2 said that nothing was new without looking. Work finished after a colleague's reply was skipped by the form. Lessons with links were left out of the comparison and would have been saved twice.",
-  "preserve": "Who may ask, read and approve, and which business a record belongs to. Each request is sent once and its delivery means what it meant before. What the owner says is still saved at once. An approved plan is checked and judged as before, and nothing new needs the owner's approval.",
-  "retirement": "The form's own list of menu items, the seven named kinds of object that could connect knowledge, the instruction that sent each switched-on responsibility to set up its own times, and the rule that a colleague's message never belongs to learned work.",
-  "measure": "In production: how many expected runs have a known result a day later, how many open jobs wait on nothing, how many finished jobs name what shows it, and how many lessons are saved twice. The number of form runs for each day of work should not rise.",
+  "goal": "Put the waiting version updates in one pull request and close the old ones, and remove the event source parser if nothing in this app needs it.",
+  "base": "7b36390a98df449cf8b7f0e87ef7110b8ea94f0c",
+  "prior": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
+  "reason": "Each update came as its own proposal without the written decision this repository asks for, so its main check stopped before the tests and all fifteen waited.",
+  "failure": "The app ran a Next.js version that the December 2026 security release names, and the café computer's tools brought a copy of zod with a high advisory.",
+  "preserve": "What owners and employees see and do: live answers, approvals, meetings, connections, the café computer, saved records and who may read them. The model and its settings do not change.",
+  "retirement": "The second copy of the Radix interface parts, the old zod copy, and the fourteen separate proposals. The event source parser is kept, because every live answer is read through it.",
+  "measure": "After release: no new runtime errors, chats that stream and reconnect as before, and the zod advisory closed on GitHub.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "One job goes from one employee to a colleague and back, over two days and sessions, and ends once with a result and one lesson.",
-      "negative": "src/application/jobs.test.ts::what a run was for reads who started each run and what it asked for, whoever and whatever it is about",
-      "positive": "src/application/jobs.test.ts::what a run was for waits for people first, then for its own next step, and only as long as each can still come",
+      "expected": "The app builds and runs on the updated packages, and no installed copy of Next.js or zod is one a known advisory names.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer installs no copy of zod or Next.js that a known security advisory names, the copies its own tools bring included",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reads every live event once however the network cuts the stream, and passes over what is not an event"
+    },
+    "unmapped": {
+      "expected": "The package list and its lock agree, and live events are read as before on the new versions.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer installs no copy of zod or Next.js that a known security advisory names, the copies its own tools bring included",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery"
+    },
+    "verification": {
+      "expected": "The checking tools keep the compiler they work with, and the same proof is asked of every change.",
+      "negative": "dev/verification/outcomes.test.cjs::the tools read source with their own pinned compiler, whichever one the app installs",
+      "positive": "dev/verification/outcomes.test.cjs::reject comment-only edits to named tests and changes to unrelated assertions"
+    },
+    "connector": {
+      "expected": "Connected services are found, read and refused as before through the updated MCP packages.",
+      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
+    },
+    "conversation": {
+      "expected": "A message is sent once, its answer streams, and a chat continues one session on the updated OpenAI package.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::reads every live event once however the network cuts the stream, and passes over what is not an event",
+      "positive": "src/ai/managed-agents.test.ts::continues one native session with only new messages and never resends transcript history"
+    },
+    "recovery": {
+      "expected": "A read that failed is tried again and an uncertain start is never repeated.",
+      "negative": "src/ai/managed-agents.test.ts::uses SDK retries for safe reads and keyed messages but never repeats an uncertain create",
+      "positive": "src/ai/managed-agents.test.ts::delivers a fragmented browser frame and the following status through the native session stream, then detaches"
+    },
+    "meetings": {
+      "expected": "A meeting admits who may join and speaks only the answer that belongs to it.",
+      "negative": "src/application/meeting.test.ts::rejects unauthenticated, staff, inactive participants and unavailable speech configuration",
+      "positive": "src/presentation/meeting-call.test.ts::only speaks the matching root response, even with identical earlier input and subagent output"
+    },
+    "staff": {
+      "expected": "Staff write to the general manager and see only their own chat.",
+      "negative": "src/application/staff-http.test.ts::staff chat refuses accounts that are not staff",
+      "positive": "src/application/staff-http.test.ts::staff chat sends a staff text to the general manager as the staff member"
+    },
+    "owner": {
+      "expected": "The owner sees work and its reasons on the updated interface parts.",
+      "negative": "src/presentation/work.test.tsx::shows work that waits, is blocked or never ran with its reason, and what a finished chat came to",
+      "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back"
+    },
+    "routines": {
+      "expected": "Schedules mean the same days and each expected run is recorded once.",
+      "negative": "src/application/jobs.test.ts::what a run was for knows which day, week, month and quarter work belongs to, and when a written schedule runs",
+      "positive": "src/ai/managed-agents.test.ts::uses native session authorization, automations and input idempotency",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization follows one job through a colleague and into the next day's session, and learns from it once, when it is over",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization says a job is finished only when something in the work shows it, and never takes words for a check",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization what one job leaves for the next starts the next late delivery with the way that worked, its result, what it is about and what stands behind it, for whoever does it",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization one ask, one job, one end gives a second ask in the same chat its own end, and keeps a change to the first one in the first, in any language"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization records each morning that never ran, tells it from one the owner paused, and hands what still matters to the next run"
       ]
     },
     "knowledge": {
-      "expected": "A lesson is tied to what it is about, with amounts for each version, and one thing has one entry for the whole business. A lesson put in better words keeps its links.",
-      "negative": "src/application/learning.test.ts::what a lesson and a job are about, for any business takes two amounts for the same only when the version differs, and a new amount in place of the old one",
-      "positive": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
+      "expected": "What was learned is saved once and found again.",
+      "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
+      "positive": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization ties a lesson and a job to what they are about, once for the whole business, in a shop with no menu",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization what one job leaves for the next gives the corrected version only from the moment the owner corrects it, the new fact in place of the old, and never what was withdrawn",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules keeps lessons through a change of systems and a withdrawn thing, and joins two systems' records of one thing only when told so"
-      ]
-    },
-    "connector": {
-      "expected": "What a connected service answered is told from a page or a program that showed a figure, for every service alike.",
-      "negative": "src/application/learning.test.ts::how sure a saved figure is, as the app sees it tells a figure a service answered from one worked out from it, and takes no page or program as the source",
-      "positive": "src/application/learning.test.ts::names where an answer's reads came from, for every connected service, and nothing for a step that brought nothing",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what stands behind every save, from any source, and one result for each responsibility's day",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization one ask, one job, one end keeps what two other assistants say apart, as reports, and takes neither's word that something was done",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules tells a source that has nothing from one that did not answer, whatever the service"
-      ]
-    },
-    "owner": {
-      "expected": "The owner sees work that waits, is blocked or never ran with its reason, and how it goes apart from whether it could run.",
-      "negative": "src/presentation/work.test.tsx::shows work that waits, is blocked or never ran with its reason, and what a finished chat came to",
-      "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a job when its requests are cleared up, once however often it is made, and inside its own business",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization one ask, one job, one end keeps a colleague and a staff member out of what the owner asked someone else in private, and tells them a result that was shared",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules saves how often the owner chose, and refuses a time that cannot be"
-      ]
-    },
-    "routines": {
-      "expected": "Each day's expected run ends known: done, refused, never started, or paused by the owner. Nothing runs twice, and the next run gets what still matters.",
-      "negative": "src/application/jobs.test.ts::what a run was for knows which day, week, month and quarter work belongs to, and when a written schedule runs",
-      "positive": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization records each morning that never ran, tells it from one the owner paused, and hands what still matters to the next run",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules does weekly work again the next week and never twice in one, and goes on the next day with what was blocked",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization one ask, one job, one end runs a responsibility the owner wrote, from the switch to its end and its lesson, and one act can finish two of them"
-      ]
-    },
-    "existing-records": {
-      "expected": "Knowledge, plans and requests saved before keep their record. A responsibility the owner wrote before has no set time, and is never counted as missed.",
-      "negative": "src/application/jobs.test.ts::what a run was for when work is due is the same whatever language the owner writes in, and never read out of the words",
-      "positive": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a job when its requests are cleared up, once however often it is made, and inside its own business",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization follows a plan from the owner's yes to its result without asking a model what became of it"
-      ]
-    },
-    "staff": {
-      "unaffected": "Staff see no jobs, measures or knowledge, and their messages and answers are delivered as before. A wait on a staff member is read from the record that exists."
-    },
-    "conversation": {
-      "expected": "The owner's next words close a question of the same chat and never what was asked elsewhere. What the owner says is saved at once, also while the job is open.",
-      "negative": "src/application/jobs.test.ts::what a run was for closes a question in a chat with the owner's next words, and keeps what was asked elsewhere",
-      "positive": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization follows one job through a colleague and into the next day's session, and learns from it once, when it is over",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "verification": {
-      "expected": "The past mornings are test cases, and the form stays inside the size OpenAI takes, however much a day held.",
-      "negative": "src/application/learning.test.ts::the form about it stays inside what OpenAI takes as one form, however much a day's work held",
-      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message"
-    },
-    "recovery": {
-      "expected": "Work that was refused or cut off is said to be so, does not count against the employee, and goes on in the same job.",
-      "negative": "src/application/jobs.test.ts::what a run was for keeps whether work could run, whether the employee finished it and whether it helped apart",
-      "positive": "src/application/workforce-reliability.test.ts::never repeats an own job that may have done something, that somebody stopped, or that was set again",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization records each morning that never ran, tells it from one the owner paused, and hands what still matters to the next run",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization one ask, one job, one end goes on with the same job when the service or the answer comes back, however late, and ends what nobody will finish",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization one ask, one job, one end asks again for what the service refused, or goes on once what was missing is there, and it is still the one job"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization ties a lesson and a job to what they are about, once for the whole business, in a shop with no menu"
       ]
     },
     "coworker": {
-      "expected": "A colleague's reply goes on with the job that asked. Messages between employees are sent and delivered as before, with no form for an acknowledgement.",
+      "expected": "Messages between employees are delivered once, in the session that exists.",
       "negative": "src/application/jobs.test.ts::what a run was for reads who started each run and what it asked for, whoever and whatever it is about",
-      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work",
+      "positive": "src/presentation/meeting-call.test.ts::only attributes peer speech to a confirmed reply to this turn's native coworker message",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization follows one job through a colleague and into the next day's session, and learns from it once, when it is over",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules counts what a fast colleague did, whether their work or their answer is read before the work that asked",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules keeps a colleague's answer with the first job when the owner's second message sent the question"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
       ]
     },
     "deadlines": {
-      "expected": "A finished job is counted when its days are over, against the same days before, in the run that happens anyway.",
-      "negative": "src/application/decision-review.test.ts::what changed since before compares an ordinary job with the usual before it, by the app's own arithmetic, and asks nobody to approve it",
-      "positive": "src/application/decision-review.test.ts::what came of earlier decisions is shown on the decision, and counted on the playbook it followed",
+      "expected": "A finished job is counted when its days are over.",
+      "negative": "src/application/jobs.test.ts::what a run was for waits for people first, then for its own next step, and only as long as each can still come",
+      "positive": "src/application/learning.test.ts::the form about it stays inside what OpenAI takes as one form, however much a day's work held",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization counts what a finished job did for the business a week later, against the weeks before, with nobody's approval and no extra run",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization follows a plan from the owner's yes to its result without asking a model what became of it"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization counts what a finished job did for the business a week later, against the weeks before, with nobody's approval and no extra run"
       ]
     },
-    "meetings": {
-      "unaffected": "A meeting reads the same switched-on responsibilities and starts no job of its own. Its speech, speakers and limits did not change."
+    "existing-records": {
+      "expected": "Saved requests, plans and chats keep their record, and derived IDs are the same with the updated UUID package.",
+      "negative": "src/integration/business-mcp.test.ts::binds presentation replay to the existing authenticated employee and exact native receipt",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a job when its requests are cleared up, once however often it is made, and inside its own business"
+      ]
     },
     "zero-staff": {
-      "unaffected": "A business without staff follows the same path. A job needs one employee and nobody else."
+      "unaffected": "No rule about who works in a business changed. A business without staff runs the same code on the same updated packages."
     }
   }
 }

@@ -42342,6 +42342,624 @@
           ]
         }
       ]
+    },
+    {
+      "id": "update-next-20261231",
+      "title": "Next.js 16.5.3 and the React types that go with it (update 153)",
+      "owner": "presentation",
+      "necessity": "Next.js 16.4.6 is inside the range of the December 2026 security release. 16.5.2 closes four high advisories, among them credential disclosure through redirect chains and a denial of service on streaming routes, which this app has.",
+      "nativeAlternatives": [
+        {
+          "name": "Next.js 16.5.3, the update",
+          "reference": "https://nextjs.org/blog/december-2026-security-release",
+          "result": "Adopted. 16.5.2 is the first patched release and 16.5.3 only backports fixes to it."
+        },
+        {
+          "name": "Stay on 16.4.6",
+          "reference": "https://github.com/vercel/next.js/releases",
+          "result": "Rejected: no patched 16.4 release was proposed."
+        }
+      ],
+      "ownership": "Presentation owns the pages and application owns the routes, as before.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-execution"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The owner's journeys run on this version in a production build, on desktop and phone sizes."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Every installed copy of Next.js is at or past the first patched release."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:next",
+          "before": "d82569e0769c801460366e7431c1fe56cbf61202b5f3489c8a8ab5b609147582",
+          "after": "e469d25695814af24f52f83b92a7b02aa88144f0127907433bc88fbc83e754da",
+          "locations": [
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-assistant-ui-20261231",
+      "title": "Assistant UI 0.16.0 with its streaming and widget packages (update 196)",
+      "owner": "presentation",
+      "necessity": "The five packages are released together. 0.16 renames what some state types mean, and the patches before it keep approvals on their own chat when the owner switches chats.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI 0.16.0, the update",
+          "reference": "https://github.com/assistant-ui/assistant-ui/releases",
+          "result": "Adopted. The renamed state types are not used by this app, which reads runtime state through its own hooks."
+        },
+        {
+          "name": "Stay on 0.15",
+          "reference": "https://www.assistant-ui.com/changelog",
+          "result": "Rejected: the fixes for approvals and TypeScript 7.1 are only in later releases."
+        }
+      ],
+      "ownership": "Presentation owns the chat surface.",
+      "capabilities": [
+        "conversation-presentation"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The owner's journeys run on this version in a production build, on desktop and phone sizes."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The app's own conversion of saved and live events to Assistant UI messages gives the same result."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/generative-ui",
+          "before": "eaaa0c0b62294ca2657c1649b0ed8afd4fa327874561e14e2c8a258b966cdc10",
+          "after": "cd357574714d62beeb9de52558ba4749ba3809dfcba4ddbdd16742e8bf37b934",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/react",
+          "before": "b39b378f1af433e7b9c21af773344bb8925532b261d5c0445a33abdd44fad3c1",
+          "after": "059b132744ab8db1bb9d07ec3877314c52d4f0d6a14d526753e1b6657b22bca6",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
+          "before": "422b1aead673571a8ed8100fc0a424528b92d43375dd86d468020f49eba8fa4f",
+          "after": "6aa175b62ef6fda940e397083b7dbb871592e7c32f7e9ed7dab7abbbef4bf16f",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:assistant-stream",
+          "before": "f4c278ba6964aab80e086efe752b5078232b720483c0930d84923286c23e632f",
+          "after": "ebf31ab4229e6d533849dad06ab71ce41f71a6fb157ef219c2ae2d8746cc5f73",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:generative-frame",
+          "before": "eac014f3c6bf05f831743ad9b8e3fa3c33c5922b7e6bcb1e40baad80412419e9",
+          "after": "d64b54fa6ae578016da98b2d8f643fb1f72df88bd47dec6d4d945a8117dd7961",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:tw-shimmer",
+          "before": "3135fa7d51bd7c4433d834bab9322009f6e9db889a60fc58ee6ad092d4280131",
+          "after": "6d3a36a3b69aeff10497e00417e99bd16ecd0e5624ca3f8b02098e4e7aeb26df",
+          "locations": [
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-mcp-20261231",
+      "title": "MCP client, server, core and Apps 2.6.0 and 2.2.0 (update 160)",
+      "owner": "integration",
+      "necessity": "The four packages share one protocol version. 2.6.0 fetches a cached answer again when the sign-in changes, and reads large messages in linear time.",
+      "nativeAlternatives": [
+        {
+          "name": "MCP TypeScript SDK 2.6.0, the update",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk/releases",
+          "result": "Adopted. The new Events and Tasks extensions are experimental and are not used. The changed error code for invalid parameters is not matched anywhere in this app."
+        },
+        {
+          "name": "mcp-from-openapi 2.11.3",
+          "reference": "https://github.com/agentfront/mcp-from-openapi",
+          "result": "Adopted with it, from update 197: the two are used together for Toast."
+        }
+      ],
+      "ownership": "Integration owns the connections and the business MCP server.",
+      "capabilities": [
+        "business-mcp",
+        "managed-tools-and-delegation"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The business MCP server answers, refuses and streams as before."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/client",
+          "before": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54",
+          "after": "0027a2ade8f976f20500f458faa8a06e7ed12911e0e98c1decd02c22442adc8a",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/core",
+          "before": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54",
+          "after": "0027a2ade8f976f20500f458faa8a06e7ed12911e0e98c1decd02c22442adc8a",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/ext-apps",
+          "before": "1602dbae8c393cd8c030a74daf551bc100f2b1e9a618fec50a3ad2bae9d8bb07",
+          "after": "1230a056429dcc30dab999bd8844ed761d0717952def6bf994dd713ccc3a908d",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/server",
+          "before": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54",
+          "after": "0027a2ade8f976f20500f458faa8a06e7ed12911e0e98c1decd02c22442adc8a",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:mcp-from-openapi",
+          "before": "d4d50f675fcdb78c55eec232b1ed7ce6b181cb17f983bf1e48d72951cd85f15a",
+          "after": "885458a8302419e2a8c66100e07aaaf27984ce346b17ae06209cdc8904863720",
+          "locations": [
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-openai-20261231",
+      "title": "OpenAI SDK 7.82.1 (update 204)",
+      "owner": "ai",
+      "necessity": "The official SDK runs every employee. The releases in between tell a stream that broke from one the caller stopped, and time out while an error's body is read.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node SDK 7.82.1, the update",
+          "reference": "https://github.com/openai/openai-node/releases",
+          "result": "Adopted. The added request options are not used."
+        },
+        {
+          "name": "Direct HTTP calls",
+          "reference": "https://developers.openai.com/api/docs/changelog",
+          "result": "Rejected: the official SDK is the one path to the managed sessions."
+        }
+      ],
+      "ownership": "The AI block owns every call to OpenAI. The model stays Luna.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-execution"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Sessions, events and broken streams are read as before. No live model run was possible, because the account has no credits."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:openai",
+          "before": "21d00111c839ee04fe663fba2a7f81119afc8987c7c28229ee0829f4ac798760",
+          "after": "77355c231a3e0022f456f6869a4e83b4d8d85f8041833fe06b0be153bf67d567",
+          "locations": [
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-supabase-20261231",
+      "title": "Supabase client 2.121.0 (update 79)",
+      "owner": "business",
+      "necessity": "The official client signs owners in and reads their rows. The releases bring fixes for sign-in tokens that are not valid and for signed file links.",
+      "nativeAlternatives": [
+        {
+          "name": "supabase-js 2.121.0, the update",
+          "reference": "https://github.com/supabase/supabase-js/releases",
+          "result": "Adopted. No option this app sets has changed."
+        },
+        {
+          "name": "Stay on 2.119.2",
+          "reference": "https://supabase.com/changelog",
+          "result": "Rejected: nothing keeps the app on it."
+        }
+      ],
+      "ownership": "Business owns sign-in and data access.",
+      "capabilities": [
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: who may read and write what is unchanged."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:@supabase/supabase-js",
+          "before": "7498aa1b582efd949901feb9adb1394e3bc3fbc50953f0250a9114e47633f827",
+          "after": "9b3bf27a750ad38a7cbb05a0cca5f3dab5b8164ae7444ddf8b5ff8fa383a904b",
+          "locations": [
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-event-stream-parser-20261231",
+      "title": "The reader of live answers stays, on version 4.1.3 (update 83)",
+      "owner": "presentation",
+      "necessity": "The owner asked to remove eventsource-parser as left over from the previous app. It is not: readServerEvents reads every live event of a chat, and of a team meeting, through it. So it stays and takes its update.",
+      "nativeAlternatives": [
+        {
+          "name": "eventsource-parser 4.1.3, the update",
+          "reference": "https://github.com/rexxars/eventsource-parser/releases",
+          "result": "Adopted. Version 4 drops old Node.js versions and the CommonJS build, neither of which is used, and reads streams with many line ends in linear time."
+        },
+        {
+          "name": "The browser's own EventSource",
+          "reference": "https://developer.mozilla.org/docs/Web/API/EventSource",
+          "result": "Rejected: it cannot send the owner's sign-in header, which this app's streams require."
+        },
+        {
+          "name": "A parser of our own",
+          "reference": "https://html.spec.whatwg.org/multipage/server-sent-events.html",
+          "result": "Rejected: it would replace a small maintained package with custom code in the path of every live answer."
+        }
+      ],
+      "ownership": "Presentation owns reading the stream in the browser. The MCP packages keep their own 3.1.1 copy.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Every live event is read once at any cut of the network, with a byte order mark, keep-alive comments and all three line endings, and an unfinished event is not shown."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "readServerEvents is the one place that imports it, used by the chat reader and the meeting."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:eventsource-parser",
+          "before": "cd3e752bcb45428a4dd7f6920332096a46d8871c3310ecbd888f717becf169ea",
+          "after": "7af2ddbb4163237de77f753b2e3e5be9faf5780f03f38dfe6d83e439e7dd91cf",
+          "locations": [
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-screen-parts-and-computer-tools-20261231",
+      "title": "Interface parts, UUIDs and the café computer's tools (update 197)",
+      "owner": "presentation",
+      "necessity": "The café computer's package brought zod 4.1.11, which a high advisory names (memory exhaustion before 4.6.6). 5.4.1 no longer brings that copy. The other packages are minor and patch releases.",
+      "nativeAlternatives": [
+        {
+          "name": "Vercel Sandbox SDK 5.4.1, the update",
+          "reference": "https://github.com/vercel/sandbox",
+          "result": "Adopted. It takes the app's own zod 4.6.7."
+        },
+        {
+          "name": "Radix UI 1.9.1, Lucide, tailwind-merge and tw-animate-css",
+          "reference": "https://www.radix-ui.com/primitives/docs/overview/releases",
+          "result": "Adopted. Assistant UI now uses the same Radix copy, where two were installed before."
+        },
+        {
+          "name": "uuid 14.0.3",
+          "reference": "https://github.com/uuidjs/uuid/releases",
+          "result": "Adopted. The IDs the app derives are the same."
+        }
+      ],
+      "ownership": "Presentation owns the interface parts and integration owns the café computer.",
+      "capabilities": [
+        "conversation-presentation",
+        "shared-browser"
+      ],
+      "replacementImpact": "No code of ours is replaced, no second package does the same work, and no other block changes. The version before is one line in package.json and its lock entries.",
+      "authorization": "Owner in the project chat, Dec 31, 2026: \"whatever the version updates are there, please go ahead and make all of those in one PR if needed, and we can close the rest.\" The merge waits for the owner's own yes.",
+      "evidence": [
+        {
+          "path": "package-lock.json",
+          "observation": "The lock file is the sum of the update bot's own proposals and holds no version that none of them proposed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The owner's journeys run on this version in a production build, on desktop and phone sizes."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "No installed copy of zod is one the advisory names. The same test fails on the lock file before this change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "runtime-dependency:package.json:@vercel/sandbox",
+          "before": "27f9f31a4e4e5a5ff51a513681f5c6704d948e0f10c3cbecb47c4eb273123355",
+          "after": "d6b549f53baa47657cf68963b2f86cb7e0cffffdef20aa4c57eed68046cf5936",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:lucide-react",
+          "before": "a980fae57ae3488ebdc4b957b83a0ac4efde6bab3cda559a7792742bf2ba7e86",
+          "after": "764a7334b7603f30da2cb0908840bbd2f13b9154682d9a6a1b8b9d2067e3d40f",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:radix-ui",
+          "before": "f03df9357bf2a8072ddf95a574496301f86861f8d81fa80618b9c11ebed81174",
+          "after": "32ada04ae2ca75a2309884678a222e9718026ba65301009945d2173ea1ff2b82",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:tailwind-merge",
+          "before": "25ef2134fddb53c79bd6b2660fc45e2572dec594468b60566996039bfd14469c",
+          "after": "ade14ac8bfa47150265ecfadf4a430174179c2ed89c8c4ad5562a04eac5190a7",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:tw-animate-css",
+          "before": "ef9ba64de9a26b94b14af0adb7a1486193fc36c0ef3c83540c11e00d25cc68f0",
+          "after": "60aa30b77eda3e9e858de53f0fedf327089820519afdd8c0741985f6818ff10b",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-dependency:package.json:uuid",
+          "before": "d9dfd38fbd76b9639c9cc193271b29d4ad7727ab71420c99e81bc0aadad8dc24",
+          "after": "63bd7dae047e7dd98314a067f050f2a564ffc5a79199c7cccade28a31b5cea96",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "077ae83ec4f107efcf352bd98eef6393f6c65d811ef26ee057a50514f0a927a9",
+          "after": "51e188a25749c289fbd04ac5f2596bfda206bbaf93c0ad125d80a9010f6c54e0",
+          "locations": [
+            "package-lock.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-compiler-and-build-tools-20261231",
+      "title": "TypeScript 7.1 for the app, Node 26 types, Playwright 1.66.1 and the GitHub build steps (updates 84, 85, 78 and 74 to 77)",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "These run only while the app is checked and built. TypeScript 7.1 and the Node types check the same source and add nothing to what ships. The four GitHub steps are pinned to the commits of their release tags and keep their inputs. Update 80, TypeScript 7 for the checking tools, is left out: those tools read source through the compiler's JavaScript interface, which version 7 no longer has (ts.createPrinter is not a function), so it needs them rewritten.",
+      "evidence": [
+        {
+          "path": "package.json",
+          "observation": "Exact versions, as every dependency here."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "Uses the compiler interface that TypeScript 7 removed, so dev/verification keeps 5.8.3."
+        },
+        {
+          "path": "dev/verification/architecture-paths.cjs",
+          "observation": "kitCompiler loads the pinned compiler by path. Before, the tools took the app's copy once the app was installed, and TypeScript 7 stopped them."
+        },
+        {
+          "path": "dev/verification/outcomes.test.cjs",
+          "observation": "Runs after the app is installed and holds the tools to their own compiler."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Every step is pinned by commit, checked against the release tags v7.0.1, v7.0.2, v6.3.0 and v7.2.0."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "2d1f32e41432e30d6607258a3bbabc41bd4a907315741de6e5c723e4b9135c1e",
+          "after": "103eea247b1bde6997e5112b6f83dd22303232e20cfd1c96c9b16ddf1e1a2f67",
+          "locations": [
+            ".github/workflows/development-verification.yml"
+          ]
+        },
+        {
+          "id": "artifact:.github/workflows/hosted-toolkit-verification.yml",
+          "before": "c2aae2ede232c3e8891a34db65c92f173bceffb49284e7fc6603cc5d78f71485",
+          "after": "056d49622f38782cbdb8254362e1fe6b880567df21a848d8d2bca9f524d626d7",
+          "locations": [
+            ".github/workflows/hosted-toolkit-verification.yml"
+          ]
+        },
+        {
+          "id": "artifact:.github/workflows/production-outcomes.yml",
+          "before": "b0e4d8674b02c7a8cb2c193cec355dd3a1f59342edf087494f6bbd1a96725da2",
+          "after": "3ea57d6ad9e1011cab196fbf838e9852994886ccf1cda1c84d94965e66febdf8",
+          "locations": [
+            ".github/workflows/production-outcomes.yml"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/architecture-audit.cjs",
+          "before": "b727f35d16c36bf64836d6b134b9115007c68f936a87b2064f8da34efb94cd13",
+          "after": "c99c0601e48f13f06419a04e4ea98fb940991e3021263967877f42c0036c6087",
+          "locations": [
+            "dev/verification/architecture-audit.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/architecture-paths.cjs",
+          "before": "f45b71e61a936c365d071f48267e58a05d2ab88dc89662c22cedfca425c0a871",
+          "after": "f0d5699dfcd1250a1f2ff1ac9cbd5bf53951b63a5ae54b6d959a2b82c53edacc",
+          "locations": [
+            "dev/verification/architecture-paths.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/check.cjs",
+          "before": "34cec2946a51f9f91f3e3ca7283a635b706aa97ddda7314fc5774fc9ad57582a",
+          "after": "a2c5791b7233896529020da534d238f2fb166453b0299d6814a880f02fd85cc4",
+          "locations": [
+            "dev/verification/check.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "9312690020416336ef0af24430f3f217f676c47f1127bf30f638468a51def4bc",
+          "after": "04ac735fd38ca4123ca24265dc59e7d34c75ece795a06b8bf8beff8370d4f032",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcomes.cjs",
+          "before": "22de5f2c189b25487d6a2b2255409667ac1b2c560ff888a1bae6127eb50f26fc",
+          "after": "60d18b0ce7aa202b4ecbb3ee45222837cec2e3b94485fdc6bdd50ada56e312f8",
+          "locations": [
+            "dev/verification/outcomes.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcomes.test.cjs",
+          "before": "1d010e5786feff2d0d34a19502f915d2ebd0eb7a048de4c94d49b3823ba1288d",
+          "after": "69abe399d27b98f44a9ec4b7f5d4e1878ea34e05c8ac4e253d81e404cfb439b2",
+          "locations": [
+            "dev/verification/outcomes.test.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/package-lock.json",
+          "before": "19b434aaa77ca29f856a2b65b15efd368ee366869a1b2bbce4ee6e7b545c1007",
+          "after": "890979fae995be67958bcaec2d4107fd8ad03527db2f578fdcaa312421090774",
+          "locations": [
+            "dev/verification/package-lock.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/package.json",
+          "before": "6f1f53d449a2d220889f9cc5e422e337ed8b5dd4f364b52b9cc0f0efb1cbb449",
+          "after": "b80c15740375b3a0b9e4e36a8c3397bfdc0bfa7798f1161b229b4ff1df1cf956",
+          "locations": [
+            "dev/verification/package.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/run.cjs",
+          "before": "33fdeb5dc90f4c099c0c0b19b4a5c91c2fd12caec20dee6dd225cc8ba9a00d27",
+          "after": "6b4e539d31e5316b5bd678e6ba2c608788162bd49cf4ebc8f4563ad66cace1a4",
+          "locations": [
+            "dev/verification/run.cjs"
+          ]
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "933932ec8b2a01b90bb87837cac59381e7c0f3c394899f2340d30b46d0ad1bf6",
+          "after": "443672c3b84bc3008f59d477d3421f2d6911118cb37d6711dc409621f3bc6217",
+          "locations": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "fd67c502387d253b8866742207675958f676e95b7210067efa1c548b19051792",
+          "after": "68c174b8f0f3e92629ff57ea692837e46d94e6dbaee69c0edb6e3186b2c1981e",
+          "locations": [
+            "package.json"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "52cb6d7efbf5ba6c20097786b476eac4444c5bc5c5fa092e4c18408f5f564f7c",
+          "after": "b31c2e5c3a4f5339522b7b4f3c6f79af5085145d1d668df7808e0400d9e2db89",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "70f4a3de8b489f79af775107176db8a4a47290391014931af294c9429733dd5f",
+          "after": "e0b91a2aec49bbf13287a31b52e86bcc0b9b847eab797bae2e2203ccb4ee9178",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        }
+      ]
     }
   ]
 }

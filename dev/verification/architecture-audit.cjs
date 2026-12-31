@@ -1,8 +1,9 @@
 // Development-only diff gate. No product runtime policy or provider-specific deny list.
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),ts=require('typescript');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
 const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
 const blocks=new Set(['presentation','application','ai','integration','business']);
-const {source,frameworkEntrypoint,packageConfigEntries,scopeRoles,SCOPE}=require('./architecture-paths.cjs');
+const {source,frameworkEntrypoint,packageConfigEntries,scopeRoles,SCOPE,kitCompiler}=require('./architecture-paths.cjs');
+const ts=require(kitCompiler());
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));

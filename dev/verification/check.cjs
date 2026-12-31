@@ -1,10 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const ts = require('typescript');
 
 const blocks = new Set(['presentation','application','ai','integration','business']);
-const {source,scopeRoles,SCOPE}=require('./architecture-paths.cjs');
+const {source,scopeRoles,SCOPE,kitCompiler}=require('./architecture-paths.cjs');
+const ts = require(kitCompiler());
 const normalize = p => p.split(path.sep).join('/');
 
 function check(root, tracked, map, declaredScope) {
