@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CardPrice, grouped, startLabel, withName } from "./responsibilities";
+import { CardPrice, grouped, measureWords, startLabel, withName } from "./responsibilities";
 
 describe("the Responsibilities screen", () => {
   it("keeps each employee's cards in owner groups, in the library's order", () => {
@@ -14,6 +14,11 @@ describe("the Responsibilities screen", () => {
   it("says in plain words what a card waits for", () => {
     expect([startLabel({ start: "ready" }), startLabel({ start: "sign-in" }), startLabel({ start: "needs" })])
       .toEqual(["Ready today", "One sign-in", "Needs info"]);
+  });
+  it("says when a card is due and how it is judged, and nothing for one without times", () => {
+    expect(measureWords({ every: "week", result: { metric: "Units sold of the item", unit: "units", better: "more", days: 7, before: 4 } }))
+      .toBe("Every week. Units sold of the item for 7 days after, compared with the 4 times 7 days before.");
+    expect([measureWords({ every: "month" }), measureWords({}), measureWords(undefined)]).toEqual(["Every month.", "", ""]);
   });
   it("shows a card's price as a discount to free, and says it in words for a screen reader", () => {
     const html = renderToStaticMarkup(createElement(CardPrice));

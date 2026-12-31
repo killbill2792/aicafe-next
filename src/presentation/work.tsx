@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type Chore, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type Chore, type JobEntry, type MethodEntry, type WorkMeasures, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { CardPlaceContext } from "./decision-card";
 import { cafeWords, dateTime, dayWords } from "../application/cafe-clock";
 import { NeedsYou, PlanReview, StillSending, useNeeds } from "./needs-you";
@@ -10,7 +10,7 @@ import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 
-type Row = { key: string; s: "needs" | "progress" | "routine" | "chore" | "done" | "paused"; title: string; why: string; side: string; employeeId: string; open: () => void;
+type Row = { key: string; s: "needs" | "progress" | "routine" | "chore" | "done" | "paused"; group?: "open" | "missed"; title: string; why: string; side: string; employeeId: string; open: () => void;
   /** What an employee does once and on its own: a follow-up it scheduled, or something it noted to do. */
   chore?: { from: "schedule" | "note"; at: number; over?: boolean } };
 
@@ -20,7 +20,7 @@ export const byChore = (a: Row, b: Row) => choreOrder(a) - choreOrder(b) || (cho
 
 const weekMs = 7 * 24 * 3600 * 1000;
 
-export function useWorkRows(noted: readonly Chore[] = []) {
+export function useWorkRows(noted: readonly Chore[] = [], jobs: readonly JobEntry[] = []) {
   const data = useWorkspace();
   const nav = useNav();
   const rows: Row[] = [];
@@ -29,6 +29,13 @@ export function useWorkRows(noted: readonly Chore[] = []) {
   for (const p of pausedDecisions) {
     const why = `Waiting · ${data.employees.find((e) => e.id === p.employeeId)?.name ?? "This employee"} is paused`;
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
+  }
+  // What a finished chat came to, from the job it was for: the newest one when it held several.
+  const ended = new Map(jobs.filter(job => job.state === "over").toReversed().flatMap(job => job.sessions.map(session => [session, job] as const)));
+  for (const job of jobs) if (job.state !== "over" && (job.state === "open" || Date.now() - Date.parse(job.at) < weekMs)) {
+    const session = job.sessions.at(-1), listed = data.conversations.some(c => c.id === session);
+    if (data.employees.some(e => e.id === job.employeeId)) rows.push({ key: "j" + job.id, s: job.state === "open" ? "chore" : "paused", group: job.state, title: job.title, why: [job.words, job.result].filter(Boolean).join(" · "), side: relativeTime(Date.parse(job.at) / 1000), employeeId: job.employeeId,
+      open: () => nav.go(session && listed ? { name: "thread", id: session } : { name: "employee", id: job.employeeId }) });
   }
   // Work spans employees and session types; the shared catalog order is not recency.
   for (const c of data.conversations.toSorted((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))) {
@@ -39,7 +46,7 @@ export function useWorkRows(noted: readonly Chore[] = []) {
     if (c.status === "in_progress" || c.status === "requires_action") {
       rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Required step pending" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !waiting) {
-      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? ended.has(c.id) ? [ended.get(c.id)!.words, ended.get(c.id)!.result].filter(Boolean).join(" · ") : "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }
   }
   for (const employee of data.employees) {
@@ -64,6 +71,8 @@ export function useWorkRows(noted: readonly Chore[] = []) {
 type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string;
   /** What employees noted to do on their own. */
   chores?:Chore[];
+  /** The last four weeks of work, what it came to, and the ways of working behind it. */
+  jobs?:JobEntry[]; measures?:WorkMeasures[]; methods?:MethodEntry[];
   /** Plans that were withdrawn. */
   dropped?:string[];
   /** When this page asked for it. */
@@ -227,7 +236,7 @@ export function Work() {
   const delivered=new Map((filter==="all"?brief?.daily??[]:[]).map(d=>[d.day,d]));
   const days = [...new Set([...byDay.keys(),...delivered.keys()])].sort().reverse();
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
-  const rows = useWorkRows(brief?.chores).filter((r) => filter === "all" || r.employeeId === filter);
+  const rows = useWorkRows(brief?.chores, brief?.jobs).filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
   // Routines not read yet are loading; only a read that failed, or a stale catalog, is unconfirmed.
   const scheduled = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused"));
@@ -243,7 +252,7 @@ export function Work() {
   ].filter(Boolean);
   // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.
   const confirmed = notices.length === 0 && data.catalog === "confirmed" && data.decisions.complete;
-  const groups: Array<[Row["s"], string]> = [["needs", "Waiting for a paused employee"], ["progress", "Working now"], ["routine", "Regular work"], ["chore", "Chores"], ["done", "Finished"], ["paused", "Paused"]];
+  const groups: Array<[Row["s"] | NonNullable<Row["group"]>, string]> = [["needs", "Waiting for a paused employee"], ["progress", "Working now"], ["open", "Waiting or blocked"], ["missed", "Didn't run or finish"], ["routine", "Regular work"], ["chore", "Chores"], ["done", "Finished"], ["paused", "Paused"]];
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
       <div className="mgmt-h"><h1>Work</h1><p>Everything your team is doing on its own, including routines they set up themselves. Pause or change any of it.</p></div>
@@ -315,12 +324,12 @@ export function Work() {
       )}
       {data.loaded && !rows.length && brief && !days.length && !plans.length && !needs.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
-        const list = rows.filter((r) => r.s === g);
+        const list = rows.filter((r) => (r.group ?? r.s) === g);
         if (g === "chore") list.sort(byChore);
         if (!list.length) return null;
         return (
           <section key={g} aria-label={label}>
-            <div className="group-h"><StatusIcon s={g} />{label}<span className="n">{list.length}</span></div>
+            <div className="group-h"><StatusIcon s={g === "open" ? "chore" : g === "missed" ? "paused" : g} />{label}<span className="n">{list.length}</span></div>
             <ul className="row-list">{list.map((r) => {
               const e = data.employees.find((x) => x.id === r.employeeId);
               const current = nav.panel?.kind === "routine" && "r" + nav.panel.routineId === r.key;

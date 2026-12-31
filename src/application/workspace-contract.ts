@@ -2,6 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
+import type { Measures } from "../../lib/luna/workforce/responsibility-library";
 import type { CafeAccess, SpendKind } from "../business/workforce-store";
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
@@ -50,6 +51,15 @@ export type ReviewEntry = {
 /** Something an employee noted to do on its own. The owner sees it and is not asked about it. `at` is when it last changed. */
 export type Chore = { id: string; employeeId: string; title: string; at: string };
 
+/** A piece of an employee's work as the owner reads it. `words` say where it stands, and `result` what came of it. `sessions` are the
+ * chats and runs it was done in, and `responsibility` the ID of what it was done for, when it is done again and again. */
+export type JobEntry = { id: string; employeeId: string; title: string; state: "open" | "missed" | "over"; words: string; result?: string; at: string; day: string; sessions: string[]; responsibility?: string };
+/** Three questions that are never mixed, each as [how many, of how many]: could the work run, did the employee finish what it could
+ * act on, and did it do the business good. */
+export type WorkMeasures = { employeeId: string; ran: readonly [number, number]; finished: readonly [number, number]; worked: readonly [number, number] };
+/** A saved way of working and how sure it is, from its results alone. */
+export type MethodEntry = { id: string; employeeId: string; title: string; level: "untested" | "observed" | "mixed"; met: number; missed: number };
+
 /** Whether a question names this plan as it is now: the version the owner sees, or the same one before the app added its measure. */
 export const namesPlan = (plan: Pick<ReviewEntry, "id" | "revision" | "of">, ref: { id: string; revision: number }) =>
   plan.id === ref.id && [plan.revision, plan.of].includes(ref.revision);
@@ -81,6 +91,8 @@ export type LibraryCardView = {
   steps: [string, string, string]; active: boolean; changedAt: string | null;
   /** For a card that posts: where it does so now, and where it could once connected. */
   posts?: { on: string[]; connect: string[] };
+  /** When it is due, what it looks at, and the figure it is meant to move. */
+  measures?: Measures;
 };
 /** A responsibility the owner wrote for an employee ("Add your own"). */
 export type OwnResponsibility = { id: string; title: string; instructions: string; active: boolean; changedAt: string };

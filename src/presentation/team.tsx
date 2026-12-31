@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { workspaceEndpoints } from "../application/workspace-contract";
-import type { EmployeeSummary, EmployeeTemplate, LessonSummary, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import type { EmployeeSummary, EmployeeTemplate, LessonSummary, MethodEntry, ResponsibilityEntry, ResponsibilityLibrary, WorkMeasures } from "../application/workspace-contract";
 import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
 import { cafeWords, dateTime, dayWords, deviceWords, fallbackZone, localClock } from "../application/cafe-clock";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
@@ -165,8 +165,24 @@ export function responsibilityDays(entries: ResponsibilityEntry[], id: string, t
 const dayLabel = (day: string, timeZone: string, long = false) => dayWords(day, { day: "numeric", month: long ? "long" : "short", ...(long ? { weekday: "short" } : {}),
   ...(day.slice(0, 4) !== localClock(Date.now(), timeZone).today.slice(0, 4) ? { year: "numeric" } : {}) });
 
-const sections = ["responsibilities", "look", "brief", "routines", "chores", "learned", "files", "history", "team", "active", "needs", "finished"] as const;
+const sections = ["responsibilities", "look", "brief", "routines", "chores", "learned", "files", "history", "team", "active", "needs", "finished", "methods"] as const;
 type Sub = "duty" | "card" | (typeof sections)[number];
+
+/** How sure a way of working is, in words, with the count it comes from. */
+export const methodWords = ({ level, met, missed }: Pick<MethodEntry, "level" | "met" | "missed">) => level === "untested" ? "Untested"
+  : `${level === "mixed" ? "Mixed" : "Observed"} · worked ${met} of ${met + missed}`;
+
+/** The last four weeks: whether the work could run, whether it was finished, and whether it helped, never as one number. */
+export function HowItGoes({ name, measures }: { name: string; measures?: WorkMeasures }) {
+  if (!measures) return null;
+  const { ran, finished, worked } = measures, of = ([some, all]: readonly [number, number], none: string) => all ? `${some} of ${all}` : none;
+  const rows: [string, string, string][] = [["Could run", "Days the daily run could start and end", of(ran, "No days yet")], ["Finished", `Work ${name} could act on`, of(finished, "Nothing yet")], ["Worked", "Results that were better or reached their goal", of(worked, "Not measured yet")]];
+  return <>
+    <div className="cap">Last 4 weeks</div>
+    <div className="group">{rows.map(([label, about, value]) => <div className="g-row static" key={label}><span className="tt"><b>{label}</b><small>{about}</small></span><span className="v tnum">{value}</span></div>)}</div>
+    <p className="foot">Days the AI service was unavailable, and work that waits for someone, don&apos;t count against {name}.</p>
+  </>;
+}
 
 export function Profile({ id, section }: { id: string; section?: string }) {
   const data = useWorkspace();
@@ -219,6 +235,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     return () => controller.abort();
   }, [request, hasDuties, changed, logRead]);
   const { brief, refresh: rereadBrief } = useBrief(!!employee);
+  const measures = brief?.measures?.find((m) => m.employeeId === id), methods = brief?.methods?.filter((m) => m.employeeId === id).sort((a, b) => b.met + b.missed - a.met - a.missed || a.title.localeCompare(b.title)) ?? [];
   const chores = useWorkRows(brief?.chores).filter((r) => r.chore && r.employeeId === id).sort(byChore);
   const [libraryRead, setLibraryRead] = useState(0);
   const [askingAbout, setAskingAbout] = useState(false);
@@ -344,7 +361,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
     : unread ? null : <p className="foot">{empty}</p>;
   const timeZone = data.business?.timezone ?? fallbackZone;
   const dutyDays = shown && log ? responsibilityDays(log, shown.id, timeZone) : [];
-  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", chores: "Chores", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
+  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", chores: "Chores", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week", methods: "Ways of working" };
 
   const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === (employee.objectives ?? "");
   if (sub) return (
@@ -428,7 +445,11 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       {sub === "responsibilities" && <ResponsibilitiesPage employee={employee} programs={employee.responsibilities ?? []} library={library} latest={latest}
         onOpen={open} onSwitch={switchCard} onAdd={addOwn} onRetry={() => { setLibrary(undefined); setLibraryRead((n) => n + 1); }} />}
       {sub === "card" && card && <CardDetail card={card} name={employee.name} days={log ? responsibilityDays(log, card.id, timeZone) : []}
-        onSwitch={switchCard} onAsk={() => void askAbout(card.title)} asking={askingAbout} />}
+        jobs={brief?.jobs?.filter((job) => job.employeeId === id && job.responsibility === card.id) ?? []} onSwitch={switchCard} onAsk={() => void askAbout(card.title)} asking={askingAbout} />}
+      {sub === "methods" && (methods.length
+        ? <><div className="group">{methods.map((m) => <div className="g-row static" key={m.id}><span className="tt"><b>{m.title}</b><small>{methodWords(m)}</small></span></div>)}</div>
+          <p className="foot">One good result is an observation, not proof. A way of working counts only after its result was measured.</p></>
+        : brief ? <p className="foot">Nothing yet. Ways of working {employee.name} saves appear here with how often they worked.</p> : null)}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
       {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={pendingKey(p)}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{pendingTitle(p)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
       {sub === "team" && <>
@@ -466,9 +487,11 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       <div className="cap">Knowledge</div>
       <div className="group">
         <Row ic="sliders" label="Learned from you" value={lessonsFailed ? "Unavailable" : lessons === null ? "…" : lessons.length} onClick={() => open("learned")} />
+        <Row ic="doc" label="Ways of working" value={brief === undefined ? "…" : brief === null ? "Unavailable" : methods.length || "None"} onClick={() => open("methods")} />
         <Row ic="folder" label="Files" value={filesUnread ? files.length ? `${files.length}+` : "…" : files.length || "None"} onClick={() => open("files")} />
         <Row ic="compose" label="Conversations" value={unread ? "…" : conversations.length} onClick={() => open("history")} />
       </div>
+      <HowItGoes name={employee.name} measures={measures} />
       <div className="cap">Works with</div>
       <div className="group">
         <Row ic="users" label="Colleagues" value={colleagues.length ? <span className="mini-stack">{colleagues.slice(0, 4).map((c) => <EmployeeMark key={c.id} employee={c} size={22} />)}</span> : "None"} onClick={() => open("team")} />

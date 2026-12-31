@@ -107,11 +107,14 @@ export type ReviewPeriod = { from: string; through: string };
 /** A completed call that brought something from outside the app, for any connected service, the café computer or the web. */
 /** `session` only when it is not the one the record itself names. */
 export type SourceRead = { call: string; tool: string; session?: string };
-export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
-  session: string; reads: SourceRead[] };
+/** `before` is the same figure for the days it is compared with, all of them together. */
+export type DecisionCheck = { amount: number | null; before?: number | null; coverage: "complete" | "partial"; how: string;
+  session: string; reads: SourceRead[]; shown?: SavedProof["shown"] };
 /** What the app itself saw an entry was saved on: the reads made and the words received in that work. The app adds it when the
  * work ends, as its own version of the entry: `of` is the version the employee saved, and `at` is when. */
-export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team"; session?: string }[]; of?: number; at?: string };
+export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team"; session?: string }[]; of?: number; at?: string;
+  /** Whether the figures it states are in what a read answered, or were worked out from it. Nothing when it states none. */
+  shown?: "read" | "worked_out" };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -144,6 +147,8 @@ export type KnowledgeEvidence = {
   sent?: "confirmed";
   /** App-only: the later result that took this one's place. */
   replacedBy?: KnowledgeVersion;
+  /** App-only: what came of an ordinary job, which nobody had to approve: the figure it was to move, against the time before. */
+  work?: { job: string; comparison: string; result: "met" | "missed" | "inconclusive" };
   /** App-only: what the employee measured when this decision came due, and the successful reads it names. */
   check?: DecisionCheck;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
@@ -183,7 +188,7 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   /** What the business already has that this work names, and the saved ways of working it may have followed. */
   things?: { id: string; name: string; what: string }[]; methods?: KnowledgeVersion[];
   /** The jobs it asks about, each with the turns that were done for it, and the turns of jobs that are not over yet. */
-  jobs?: { id: string; turns: JobTurn[] }[]; held?: string[] };
+  jobs?: { id: string; turns: JobTurn[]; /** The turns since its result was due, when this form is to measure it. */ measure?: string[]; must?: readonly string[] }[]; held?: string[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -460,6 +465,9 @@ export type JobWork = {
   attempts: { at: number; status: JobStatus; session?: string; why?: string }[];
   asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: number[] };
   wait?: JobWait; why?: string; result?: string;
+  /** What it is to change, for a job whose result shows only later: the days to count, and how many stretches of the same length before them. */
+  review?: { metric: string; unit: string; better: "more" | "less"; before: number; period: ReviewPeriod };
+  outcome?: { result: "met" | "missed" | "inconclusive"; comparison: string };
   /** What of the business it was about, and the saved way of working that was followed. */
   about?: { id: string; name: string }[]; method?: KnowledgeVersion;
   /** Everything it had to look at was looked at, and nothing had changed. */
@@ -1473,7 +1481,7 @@ export class WorkforceStore {
       `update aicafe_workforce.work_requests set job_status='no_longer_needed', job_settled_at=coalesce(job_settled_at,now()),
          job=(job - 'wait' - 'turns') || jsonb_build_object('turns','[]'::jsonb,'into',$5::text,'why',$6::text)
        where business_id=$1 and requester_id=$2 and kind='job' and recipient_id=$3 and job#>>'{occurrence,key}'=$4 and job_at < $7
-         and not job ? 'into' and job_status in ('scheduled','in_progress','waiting','blocked','refused','not_started','failed')`,
+         and not job ? 'into' and not job ? 'review' and job_status in ('scheduled','in_progress','waiting','blocked','refused','not_started','failed')`,
       [owner.businessId, owner.userId, into.employeeId, into.work.occurrence?.key, into.id, why, new Date(into.at)]);
   }
 
@@ -1771,11 +1779,12 @@ export class WorkforceStore {
         select * from traceable where in_period
       ), dependencies as (
         select a.id, b.id as input, b.revision,
-          a.evidence ?| array['outcome','projection','implementation','delivery','report'] as historical,
+          a.evidence ?| array['outcome','projection','implementation','delivery','report','work'] as historical,
           -- What happened with a plan is about the exact version the owner approved. What that version rested on may
           -- change afterwards, often because the plan was carried out, and that does not undo what happened.
           -- A later version of the plan itself, and any other changed input, still counts.
-          a.evidence ? 'report' or coalesce(coalesce(a.evidence->'outcome',a.evidence->'implementation',a.evidence->'delivery')->'decision'
+          -- The same holds for the counted result of a job: a way of working that is worded better later leaves it as it was.
+          a.evidence ?| array['report','work'] or coalesce(coalesce(a.evidence->'outcome',a.evidence->'implementation',a.evidence->'delivery')->'decision'
             @> jsonb_build_object('id',b.id,'revision',b.revision),false) as happened
         from traceable a
         cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
@@ -1840,7 +1849,7 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','projection'])
+        and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','projection','work'])
       order by observed_day desc nulls last,relevant.precise desc,dated desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,

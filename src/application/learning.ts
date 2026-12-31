@@ -5,10 +5,10 @@ import { appInput, colleaguePrefix, connectionStep, drawingTools, ownTools, plan
 import { cardWords } from "./generative-ui";
 import { mcpCallFailed, serviceRead } from "./mcp-calls";
 import { goalPieces } from "../integration/business-mcp";
-import { computerTool } from "../integration/vercel-desktop";
+import { computerTool, shellTool } from "../integration/vercel-desktop";
 import { v5 as uuidv5 } from "uuid";
 import { ownSystem, withLinks } from "../business/workforce-store";
-import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeLink, KnowledgeEvidence, SavedProof, SourceRead } from "../business/workforce-store";
+import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeLink, ReviewPeriod, KnowledgeEvidence, SavedProof, SourceRead } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
@@ -80,6 +80,8 @@ export function answerSource(item: AgentSessionItem) {
     : item.server_label === "aicafe" && item.name === computerTool ? computerTool : serviceRead(item.name, item.server_label);
   return source && sourceRead(item) && source;
 }
+/** What a read answered, as text. */
+const answerText = (item: AgentSessionItem) => "output" in item && item.output != null ? resultText(item.output) : "";
 /** Who this item brings words from: the owner, in a message or in the answer to a question, or a colleague or staff member. */
 function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {
   if (item.type === "function_call_output") return ownerAnswers(item.output).length ? "owner" : undefined;
@@ -91,6 +93,41 @@ function wordsFrom(item: AgentSessionItem): "owner" | "team" | undefined {
 
 /** What the owner, a colleague or a staff member asked in this message; nothing for one of the app's own. */
 export const requestWords = (item: Parameters<typeof wordsFrom>[0]) => wordsFrom(item) && item.type === "message" ? cut(words(item).replace(colleaguePrefix, ""), replyShown) : undefined;
+
+/** Steps that bring what a page or a program showed, not what a connected service answered. The app knows which address was opened,
+ * and nothing about whose figures were on it. */
+const outsideReads: ReadonlySet<string> = new Set([computerTool, shellTool, "web_search_call"]);
+/** Whether everything that was read came from outside a connected service. */
+export const onlyOutside = (reads: readonly Pick<SourceRead, "tool">[]) => reads.length > 0 && reads.every(read => outsideReads.has(read.tool));
+const number = /(?<![\p{L}\p{N}_.:/-]|\d,)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\p{L}\p{N}_:/-]|\.\d)/gu;
+/** The figures in a text or in JSON. One that is part of an ID, a date, a time or a longer number is not one. */
+const figures = (text: string) => (text.replace(/":/g, '": ').replace(/,(?!\d{3}(?!\d))/g, ", ").match(number) ?? []).map(found => Number(found.replaceAll(",", "")));
+/** Whether these figures are in what a connected service answered, or were worked out from it. An equal figure can still be another
+ * quantity, so this says where a figure is, never that it is right. */
+export function shownIn(stated: readonly number[], answers: readonly { tool: string; text: string }[]): SavedProof["shown"] {
+  const direct = answers.filter(({ tool }) => !outsideReads.has(tool));
+  if (!stated.length || !direct.length) return;
+  const seen = direct.flatMap(({ text }) => figures(text)), close = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.005, Math.abs(a) * 1e-9);
+  return stated.every(figure => seen.some(other => close(figure, other))) ? "read" : "worked_out";
+}
+/** The figures an entry states: its measurement's, or those in its words. Dates and times are not figures. */
+const statedFigures = ({ lesson, measurement }: { lesson?: unknown; measurement?: unknown }) => {
+  if (measurement && typeof measurement === "object" && "amount" in measurement && typeof measurement.amount === "number") return [measurement.amount];
+  return typeof lesson === "string" ? figures(lesson.replace(datesAndTimes, " ")) : [];
+};
+const datesAndTimes = /\b\d{4}-\d{2}(?:-\d{2})?\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:,?\s+\d{4})?\b|\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|\b20\d{2}\b/gi;
+
+/** What stands behind an entry, as the app itself saw it. No employee can choose or change this. */
+export type EvidenceLabel = "Direct source" | "Calculated from a direct source" | "Verified delivery" | "Owner reported" | "External report" | "Analysis" | "Unverified";
+export function evidenceLabel({ author, evidence }: Pick<CafeKnowledge, "author" | "evidence">): EvidenceLabel {
+  const { proof, check, basis = [], delivery, measurement } = evidence ?? {};
+  if (delivery) return delivery.state === "sent" ? "Verified delivery" : "Unverified";
+  if (author === "owner") return "Owner reported";
+  const reads = [...(proof?.reads ?? []), ...(check?.reads ?? [])], shown = proof?.shown ?? check?.shown;
+  if (reads.length) return onlyOutside(reads) ? "External report" : shown === "read" ? "Direct source" : shown ? "Calculated from a direct source" : "Analysis";
+  if (!measurement && proof?.messages.some(message => message.from === "owner")) return "Owner reported";
+  return basis.length || (!measurement && proof?.messages.length) ? "Analysis" : "Unverified";
+}
 
 /** Whether anything at all stands behind an entry. */
 export const rests = (proof: SavedProof | undefined): proof is SavedProof => !!proof && proof.reads.length + proof.messages.length > 0;
@@ -105,10 +142,10 @@ export const proofLater = "not yet: the app adds it when the work that saved thi
 export function withProof<K extends CafeKnowledge>(row: K) {
   if (!row.evidence?.proof && row.author === "owner") return row;
   const { evidence, ...entry } = row, saved: KnowledgeEvidence = evidence ?? { basis: [] }, { proof, sent, ...others } = saved;
-  const seen = rests(proof) ? { ...(proof.reads.length ? { read: [...new Set(proof.reads.map(read => read.tool))] } : {}),
+  const seen = rests(proof) ? { evidence: evidenceLabel(row), ...(proof.reads.length ? { read: [...new Set(proof.reads.map(read => read.tool))] } : {}),
     ...(proof.messages.length ? { told_by: [...new Set(proof.messages.map(message => message.from))] } : {}) } : undefined;
   return { ...entry, ...(evidence && !plainEntry(row) ? { evidence: others } : {}),
-    proof: seen ?? (others.basis.length ? { rests_on: "the entries in evidence.basis" } : sent && !proof ? proofLater : "none recorded") } as unknown as K;
+    proof: seen ?? (others.basis.length ? { evidence: evidenceLabel(row), rests_on: "the entries in evidence.basis" } : sent && !proof ? proofLater : evidence?.check || evidence?.delivery ? { evidence: evidenceLabel(row) } : "Unverified: nothing recorded") } as unknown as K;
 }
 
 /** The work in these saved items that has something to learn from: turns with the owner's words, and turns nobody
@@ -120,7 +157,7 @@ export function withProof<K extends CafeKnowledge>(row: K) {
  * each entry. `elsewhere` names the session of a turn from another one. */
 export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet<string> = new Set(), held: ReadonlySet<string> = new Set(), elsewhere: ReadonlyMap<string, string> = new Map()) {
   type Turn = { entries: Omit<Entry, "id">[]; owner: boolean; written: boolean; used: boolean };
-  const sources = new Map<Omit<Entry, "id">, SourceRead & { turn: string }>(), spoken = new Map<Omit<Entry, "id">, SavedProof["messages"][number]>(), succeeded = new Set<Omit<Entry, "id">>(), madeIn = new Map<Omit<Entry, "id">, string>();
+  const sources = new Map<Omit<Entry, "id">, SourceRead & { turn: string; text: string }>(), spoken = new Map<Omit<Entry, "id">, SavedProof["messages"][number]>(), succeeded = new Set<Omit<Entry, "id">>(), madeIn = new Map<Omit<Entry, "id">, string>();
   const turns = new Map<string, Turn>();
   const calls = new Map<string, Omit<Entry, "id">>();
   const cards = shownCards(items);
@@ -173,7 +210,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     turn.used = true;
     turn.entries.push(entry);
     const read = sourceRead(item);
-    if (read) sources.set(entry, { ...read, ...session, turn: key });
+    if (read) sources.set(entry, { ...read, ...session, turn: key, text: answerText(item) });
     if (item.status === "completed" && !(item.type === "mcp_call" && mcpCallFailed(item))) succeeded.add(entry);
     if ("call_id" in item && typeof item.call_id === "string") calls.set(item.call_id, entry);
   }
@@ -189,7 +226,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     kept.add(entry);
   }
   const count = { owner: 0, told: 0, read: 0, reply: 0 };
-  const reads = new Map<string, SourceRead & { turn: string }>(), said = new Map<string, SavedProof["messages"][number]>(), worked = new Set<string>(), turnOf = new Map<string, string>();
+  const reads = new Map<string, SourceRead & { turn: string; text: string }>(), said = new Map<string, SavedProof["messages"][number]>(), worked = new Set<string>(), turnOf = new Map<string, string>();
   const record: Entry[] = all.filter(entry => kept.has(entry)).map(entry => {
     const kind = entry.owner !== undefined ? "owner" : entry.told !== undefined ? "told" : entry.tool !== undefined ? "read" : "reply";
     const id = kind + "-" + ++count[kind], source = sources.get(entry), message = spoken.get(entry);
@@ -202,29 +239,32 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
   return { record, to, reads, said, worked, turnOf };
 }
 
-/** What a form says something came from, as the reads and the owner's messages behind those entries of the record. */
-export function namedProof(from: readonly string[], { reads, said }: Pick<ReturnType<typeof workRecord>, "reads" | "said">, session: string): SavedProof {
-  const named = [...new Set(from)];
-  return { session, reads: named.flatMap(id => { const read = reads.get(id); return read ? [{ call: read.call, tool: read.tool, ...(read.session ? { session: read.session } : {}) }] : []; }),
+/** What a form says something came from, as the reads and the owner's messages behind those entries of the record, and whether the
+ * figures in it are there. */
+export function namedProof(from: readonly string[], { reads, said }: Pick<ReturnType<typeof workRecord>, "reads" | "said">, session: string, lesson = ""): SavedProof {
+  const named = [...new Set(from)], shown = shownIn(statedFigures({ lesson }), named.flatMap(id => reads.get(id) ?? []));
+  return { session, ...(shown ? { shown } : {}), reads: named.flatMap(id => { const read = reads.get(id); return read ? [{ call: read.call, tool: read.tool, ...(read.session ? { session: read.session } : {}) }] : []; }),
     messages: [...new Map(named.flatMap(id => { const message = said.get(id); return message ? [[message.item, message] as const] : []; })).values()] };
 }
 
 /** Shared entries this work saved or changed, by ID: the turn it happened in, the version it made, and what that turn had read
  * and been told before it. That says what came before the save, not which read gave a figure. */
 export function savedEntries(items: readonly AgentSessionItem[]) {
-  type Behind = Pick<SavedProof, "reads" | "messages">;
-  const saved = new Map<string, Behind & { turn: string; revision?: number }>(), turns = new Map<string, Behind>();
+  type Behind = Pick<SavedProof, "reads" | "messages" | "shown">;
+  const saved = new Map<string, Behind & { turn: string; revision?: number }>(), turns = new Map<string, Behind & { answers: { tool: string; text: string }[] }>();
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
     const turn = "turn_id" in item && item.turn_id;
     if (!turn) continue;
-    const before = turns.get(turn) ?? { reads: [], messages: [] }, from = wordsFrom(item), read = sourceRead(item);
+    const before = turns.get(turn) ?? { reads: [], messages: [], answers: [] }, from = wordsFrom(item), read = sourceRead(item);
     turns.set(turn, before);
     if (from && item.id) before.messages.push({ item: item.id, from });
-    if (read) before.reads.push(read);
+    if (read) { before.reads.push(read); before.answers.push({ tool: read.tool, text: answerText(item) }); }
     if (item.type !== "mcp_call" || !["remember_cafe_knowledge", "revise_cafe_knowledge", "propose_plan"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
     const args = json(item.arguments), made = json(resultText(item.output));
-    if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), { turn, reads: [...before.reads], messages: [...before.messages],
+    // A correction sends the whole new version inside its own field.
+    const stated = args && typeof args === "object" ? "replacement" in args && args.replacement && typeof args.replacement === "object" ? args.replacement : args : {}, shown = shownIn(statedFigures(stated), before.answers);
+    if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), { turn, reads: [...before.reads], messages: [...before.messages], ...(shown ? { shown } : {}),
       ...(made && typeof made === "object" && "revision" in made && typeof made.revision === "number" ? { revision: made.revision } : {}) });
   }
   return saved;
@@ -237,7 +277,7 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0, jobs = 0, things = 0, methods = 0) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0, jobs: readonly (readonly string[])[] = [], things = 0, methods = 0) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
@@ -291,6 +331,7 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
     results: z.strictObject(Object.fromEntries(checks.map((reads, i) => ["check-" + (i + 1), z.strictObject({
       from: z.array(reads.length ? z.enum(reads as [string, ...string[]]) : z.string()).describe("The reads this figure comes from"),
       amount: z.number().nullable().describe("The figure for the whole period in the unit given, or null when these reads do not show it"),
+      before: z.number().nullable().describe("The same figure for all the days in compare_with together, or null when these reads do not show it. The app works out the difference"),
       coverage: z.enum(["complete", "partial"]).describe("Whether the reads cover the whole period"),
       how: z.string().describe("How the figure was worked out, or what could not be read"),
     })]))),
@@ -305,12 +346,13 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       changed: z.strictObject({ measure, ...plan }).nullable().describe("The whole plan as it is to be, for change. Null for keep and drop"),
     })]))),
     // What became of each piece of work, where no record of the app's own says it.
-    jobs: z.strictObject(Object.fromEntries(Array.from({ length: jobs }, (_, i) => ["job-" + (i + 1), z.strictObject({
+    jobs: z.strictObject(Object.fromEntries(jobs.map((must, i) => ["job-" + (i + 1), z.strictObject({
       now: z.enum(["completed", "nothing_new", "could_not_check", "waiting", "blocked", "no_longer_needed", "not_done"]).describe("completed: all of it is done. nothing_new: everything it had to look at was looked at, and nothing needed doing. could_not_check: something it had to read was not available. "
         + "waiting: it still needs someone's answer or a later step. blocked: an access, information or ability is missing. no_longer_needed: its chance has passed, it was called off, or nothing was asked for. not_done: nothing was done for it in this work"),
       from: from.describe("The entries that show it. For completed: where it was done, sent, made, read or answered. For nothing_new: the reads that were looked at"),
       result: z.string().describe("What came of it, in one plain sentence with its figure if there is one. Empty when it is not over"),
       needs: z.string().describe("For waiting, could_not_check and blocked: who or what it needs, in a few words. Otherwise empty"),
+      looked: z.strictObject(Object.fromEntries(must.map((what, j) => ["must-" + (j + 1), oneOf(ids.filter(id => id.startsWith("read-")), "The read that shows this was looked at, or null: " + what)]))),
       about,
       method: oneOf(listed("method", methods), "The saved way of working that was followed for it, or null when none of them was"),
     })]))),
@@ -329,15 +371,14 @@ export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
 export const learningInstructions = (employee: { name: string; role: string }) =>
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
+/** What a form is asked to measure: an approved plan, or an ordinary job whose result was due. */
+export type CheckInput = { decision?: string; job?: string; about?: string[]; metric: string; unit: string; period?: ReviewPeriod; compare_with?: ReviewPeriod; method?: string };
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
-  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }, jobs: readonly { title: string; began: string; asked?: string }[] = [],
+  checks: readonly CheckInput[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }, jobs: readonly { title: string; began: string; asked?: string }[] = [],
   known: { things?: readonly { name: string; what: string }[]; methods?: readonly string[] } = {}) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related entries the team already shares:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
-  ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
-    const { metric, unit, period, method } = evidence!.review!;
-    return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
-  }))] : []),
+  ...(checks.length ? ["What this work was to measure:\n" + JSON.stringify(checks.map((check, i) => ({ id: "check-" + (i + 1), ...check })))] : []),
   ...(known.things?.length ? ["Things the business already has:\n" + JSON.stringify(known.things.map(({ name, what }, i) => ({ id: "thing-" + (i + 1), name, what })))] : []),
   ...(known.methods?.length ? ["Saved ways of working:\n" + JSON.stringify(known.methods.map((title, i) => ({ id: "method-" + (i + 1), title })))] : []),
   ...(jobs.length ? ["Jobs in this work:\n" + JSON.stringify(jobs.map((job, i) => ({ id: "job-" + (i + 1), ...job })))] : []),
@@ -355,10 +396,12 @@ export const checkReads = (checks: readonly { turns: string[] }[], reads: Readon
   checks.map(check => [...reads].flatMap(([id, read]) => check.turns.includes(read.turn) ? [id] : []));
 
 /** What the employee measured. A figure that names none of the reads this check can be answered from is not a measurement. */
-export function checkedResult(answer: LearningAnswer, at: number, usable: readonly string[], reads: ReadonlyMap<string, SourceRead>, session: string): DecisionCheck {
-  const { amount, coverage, how, from } = answer.results["check-" + (at + 1)];
+export function checkedResult(answer: LearningAnswer, at: number, usable: readonly string[], reads: ReadonlyMap<string, SourceRead & { text: string }>, session: string): DecisionCheck {
+  const { amount, before, coverage, how, from } = answer.results["check-" + (at + 1)];
   const sources = [...new Set(from)].flatMap(id => { const read = usable.includes(id) ? reads.get(id) : undefined; return read ? [{ call: read.call, tool: read.tool }] : []; });
-  return { amount: sources.length && amount !== null && Number.isFinite(amount) ? amount : null, coverage, how: how.trim(), session, reads: sources };
+  const known = (figure: number | null) => sources.length && figure !== null && Number.isFinite(figure) ? figure : null, earlier = known(before);
+  const shown = known(amount) === null ? undefined : shownIn([amount!], from.flatMap(id => usable.includes(id) ? reads.get(id) ?? [] : []));
+  return { amount: known(amount), ...(earlier === null ? {} : { before: earlier }), coverage, how: how.trim(), session, reads: sources, ...(shown ? { shown } : {}) };
 }
 
 const slug = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60);

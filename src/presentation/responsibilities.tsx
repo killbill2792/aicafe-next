@@ -2,7 +2,7 @@
 
 import { useRef, useState, type RefObject } from "react";
 import { AlertDialog } from "radix-ui";
-import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import type { EmployeeSummary, JobEntry, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { dollars } from "./cafe-opening";
 import { dayWords } from "../application/cafe-clock";
 import { CardPicture } from "./card-pictures";
@@ -33,6 +33,11 @@ const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "All" }, { id: "ready", label: "Ready today" }, { id: "guests", label: "More guests" },
   { id: "money", label: "Save money" }, { id: "time", label: "Save time" }, { id: "rules", label: "Rules" }, { id: "own", label: "Your own" },
 ];
+
+const often = { day: "Every day", week: "Every week", month: "Every month", quarter: "Every quarter" };
+/** When a card is due and how the app tells whether it helped, in a line. Nothing when it has no times of its own. */
+export const measureWords = (measures: LibraryCardView["measures"]) => [measures?.every && often[measures.every] + ".",
+  measures?.result && `${measures.result.metric} for ${measures.result.days} days after, compared with the ${measures.result.before} times ${measures.result.days} days before.`].filter(Boolean).join(" ");
 
 /** A card's steps, with the employee's current name in place of `{name}`. */
 export const withName = (text: string, name: string) => text.replaceAll("{name}", name);
@@ -173,8 +178,10 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
 }
 
 /** One card's own screen: what it does, how, what the owner gives, its results, and a way to ask about it. */
-export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
+export function CardDetail({ card, name, days, jobs = [], onSwitch, onAsk, asking }: {
   card: LibraryCardView | OwnResponsibility; name: string; days: { day: string; results: ResponsibilityEntry[] }[];
+  /** The times it was done or due lately, newest first. */
+  jobs?: JobEntry[];
   onSwitch: Switch; onAsk: () => void; asking: boolean;
 }) {
   const [confirming, setConfirming] = useState<boolean | null>(null);
@@ -200,7 +207,12 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
       <div className="cap">What you give</div>
       <div className="group"><div className="g-row static"><span className="tt"><b>{card.gives}</b><small>{startLabel(card)} · {outcomeLabels[card.outcome]}</small></span></div></div>
       <div className="cap">What you'll see</div>
-      <div className="group"><div className="g-row static"><span className="tt"><b>{card.shows}</b></span></div></div>
+      <div className="group"><div className="g-row static"><span className="tt"><b>{card.shows}</b>{measureWords(card.measures) && <small>{measureWords(card.measures)}</small>}</span></div></div>
+    </>}
+    {jobs.length > 0 && <>
+      <div className="cap">Lately</div>
+      <div className="group">{jobs.slice(0, 8).map(job => <div className="g-row static" key={job.id}><span className="tt"><small><time dateTime={job.day}>{dayWords(job.day, { weekday: "short", month: "short", day: "numeric" })}</time></small>
+        <b>{job.words}</b>{job.result && <small>{job.result}</small>}</span></div>)}</div>
     </>}
     <div className="cap">Results</div>
     {days.length

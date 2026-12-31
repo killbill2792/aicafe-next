@@ -5,6 +5,15 @@ import type { EmployeeKey } from "./roster";
  * `instructions` are read only by the employee the card belongs to, and only while the owner has it on; the rest is
  * what the owner reads. Research and sources: "Responsibilities library: what owners would switch on" (Dec 27, 2026).
  */
+/** What makes a responsibility measurable, the same for the library's cards and any other. */
+export type Measures = {
+  every?: "day" | "week" | "month" | "quarter";
+  /** What has to be looked at before "nothing new" means anything, in everyday words. */
+  reads?: string[];
+  /** The figure of the business it is meant to move: counted over this many days from the day after it was done, and compared
+   * with this many stretches of the same length before that. */
+  result?: { metric: string; unit: string; better: "more" | "less"; days: number; before: number };
+};
 export type LibraryCard = {
   /** Starts with AICAFE, so the card's daily results use the same café knowledge log as AI Cafe programs. */
   id: string;
@@ -28,8 +37,9 @@ export type LibraryCard = {
   steps: [string, string, string];
   /** It publishes posts: the owner reads where it can do that now, and what to connect for the rest. In `line`, `{places}` is where. */
   posts?: true;
-  /** How the app knows that it is due. Without it, it is part of the day's own work. */
-  measures?: { every: "day" | "week" | "month" | "quarter" };
+  /** How the app knows that it is due, done and worth doing. What is left out has a default: when it is due comes from its
+   * instructions, and it is done when the work shows it. */
+  measures?: Measures;
   instructions: string;
 };
 
@@ -60,6 +70,7 @@ export const libraryCards: readonly LibraryCard[] = [
     gives: "One phone photo a week, and a yes", shows: "Units sold against a normal week",
     steps: ["Each Monday {name} picks one item that sells well or could sell more.", "You send one real photo and {name} writes the post for your yes.", "A week later {name} tells you whether it sold more."],
     posts: true,
+    measures: { every: "week", reads: ["Units sold by item", "What is available this week", "What was posted before"], result: { metric: "Units sold of the item", unit: "units", better: "more", days: 7, before: 4 } },
     instructions: "Each Monday pick one item that sells well or has room to grow and doesn't sell out early. Ask the owner for one real photo, never a made-up picture of food, and skip the week if none comes by Wednesday. Say what it is, the price and the hours. Post the same thing on Instagram and Facebook, whichever are connected, in one request after a yes. A week later compare units sold with the four weeks before, and say so if nothing changed." },
   { id: "AICAFE:swipe-through-post", employee: "growth", group: "Instagram", outcome: "guests", start: "sign-in", needs: "Four to six phone photos",
     title: "Swipe-through photo post", line: "A post of four to six real photos guests swipe through, like how a drink is made or this week's pastries.",

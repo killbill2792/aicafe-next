@@ -1,6 +1,8 @@
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { heldWindowMs, settledJob, type Job, type JobFacts, type JobStatus, type JobTurn, type JobWait, type JobWork } from "../business/workforce-store";
-import { addCalendarDays, cafeDay } from "./cafe-clock";
+import type { Measures } from "../../lib/luna/workforce/responsibility-library";
+import type { JobEntry } from "./workspace-contract";
+import { addCalendarDays, cafeDay, clockTime, localClock } from "./cafe-clock";
 import { askedPlans, colleaguePrefix, planPrefix, promptUserName, standingInputs } from "./conversation-contract";
 import { decoded, mcpCallFailed } from "./mcp-calls";
 import { parseRoutineAction, routineToolName } from "./routines";
@@ -101,6 +103,8 @@ export const noted = (work: JobWork, status: JobStatus, at: number, session?: st
 };
 
 export type JobState = { status: JobStatus; wait?: JobWait; why?: string; result?: string };
+/** Why a job failed whose run the AI service ended early: nothing its employee did. */
+export const cutOff = "It was cut off before it finished.";
 /** What the records show a job waits for. Nothing when no one and no time is waited for any longer. */
 export function waitsFor(work: JobWork, facts: JobFacts, now: number): JobWait | undefined {
   const waits: JobWait[] = [
@@ -128,13 +132,30 @@ export function planState(plan: JobFacts["plan"], now: number): JobState | undef
   return undefined;
 }
 
-type JobAnswer = { now: "completed" | "nothing_new" | "could_not_check" | "waiting" | "blocked" | "no_longer_needed" | "not_done"; from: string[]; result: string; needs: string };
+/** What a responsibility is measured by, where nothing says otherwise: how often its own words say it is due. */
+export function measuresOf({ instructions, measures }: { instructions: string; measures?: Measures }): Measures {
+  const [, often] = /\b(?:each|every|once an?|twice an?) (day|morning|evening|night|week|month|quarter|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.exec(instructions) ?? [], said = often?.toLowerCase();
+  const every = !said ? undefined : said === "week" || said === "month" || said === "quarter" ? said : /^(?:day|morning|evening|night)$/.test(said) ? "day" as const : "week" as const;
+  return { ...(every ? { every } : {}), ...measures };
+}
+
+/** The days a finished job's result is counted over, from the first whole day after it. */
+export function reviewFrom({ metric, unit, better, days, before }: NonNullable<Measures["result"]>, day: string): NonNullable<JobWork["review"]> {
+  return { metric, unit, better, before, period: { from: addCalendarDays(day, 1), through: addCalendarDays(day, days) } };
+}
+/** When a job's result can be counted: once its last day is over. */
+export const reviewReady = (review: NonNullable<JobWork["review"]>, zone: string) => clockTime(addCalendarDays(review.period.through, 1), 0, zone);
+
+type JobAnswer = { now: "completed" | "nothing_new" | "could_not_check" | "waiting" | "blocked" | "no_longer_needed" | "not_done"; from: string[]; result: string; needs: string; looked?: Record<string, string | null> };
 /** What became of a job, from the employee's answer and what the app saw behind it. Finished means that something read, done
  * or answered in the work shows it: words alone finish only what the owner asked for in words. */
-export function jobEnd({ now: said, from, result, needs }: JobAnswer, { worked, reads }: { worked: ReadonlySet<string>; reads: ReadonlyMap<string, unknown> }, job: Pick<JobWork, "occurrence">, now: number): JobState & { nothingNew?: true } {
+export function jobEnd({ now: said, from, result, needs, looked = {} }: JobAnswer, { worked, reads }: { worked: ReadonlySet<string>; reads: ReadonlyMap<string, unknown> }, job: Pick<JobWork, "occurrence">, now: number, must: readonly string[] = []): JobState & { nothingNew?: true } {
+  // What it had to look at and no read shows.
+  const unseen = must.filter((_, i) => !reads.has(looked["must-" + (i + 1)] ?? "")), missed = unseen.join(", ").toLowerCase();
   const came = result.trim(), lacks = needs.trim(), shown = from.some(id => worked.has(id) || (!job.occurrence && id.startsWith("reply-")));
-  if (said === "completed") return shown ? { status: "completed", ...(came ? { result: came } : {}) } : { status: "unknown", why: "Nothing in the work shows it was finished." };
-  if (said === "nothing_new") return from.some(id => reads.has(id)) ? { status: "completed", nothingNew: true, result: came || "Checked. Nothing new." } : { status: "failed", why: "It said nothing was new without checking." };
+  if (said === "completed") return shown ? { status: "completed", ...(came ? { result: came } : {}), ...(missed ? { why: "Not looked at: " + missed + "." } : {}) } : { status: "unknown", why: "Nothing in the work shows it was finished." };
+  if (said === "nothing_new" && missed) return { status: "failed", why: "It said nothing was new without looking at " + missed + "." };
+  if (said === "nothing_new") return must.length || from.some(id => reads.has(id)) ? { status: "completed", nothingNew: true, result: came || "Checked. Nothing new." } : { status: "failed", why: "It said nothing was new without checking." };
   if (said === "waiting") return { status: "waiting", wait: { on: "later", ...(lacks ? { what: lacks } : {}), until: now + longestWaitMs } };
   if (said === "blocked" || said === "could_not_check") return { status: "blocked", why: lacks || came || "Something it needs is missing." };
   if (said === "no_longer_needed") return { status: "no_longer_needed", ...(came ? { why: came } : {}) };
@@ -180,12 +201,23 @@ export function waitWords({ on, who, what, until }: JobWait, zone: string) {
 export const statusWords: Record<JobStatus, string> = { scheduled: "Due", in_progress: "Working on it", waiting: "Waiting", blocked: "Blocked", completed: "Done",
   refused: "Refused by the AI service", not_started: "Never started", declined: "Declined", failed: "Failed", no_longer_needed: "No longer needed", unknown: "Not known" };
 
+const span = ({ from, through }: { from: string; through: string }) => from + " through " + through;
+/** The earlier days a stretch of days is compared with: this many of the same length, right before it. */
+export function daysBefore({ from, through }: { from: string; through: string }, times: number) {
+  const days = Math.round((Date.parse(through) - Date.parse(from)) / 86_400_000) + 1;
+  return { from: addCalendarDays(from, -days * times), through: addCalendarDays(from, -1) };
+}
+/** What to read for a job's result, for the employee that did it. */
+const measureWords = ({ review, about }: JobWork) => "Read " + review!.metric.toLowerCase() + (about?.length ? " (" + about.map(thing => thing.name).join(", ") + ")" : "") + " for " + span(review!.period)
+  + ", and one total of the same for " + span(daysBefore(review!.period, review!.before)) + ". The app compares them.";
+
 /** The employee's jobs as its next session reads them: what is due, what is still open and why, what was missed, and what
  * is already done, so nothing is started twice or forgotten. */
-export function jobLines(jobs: readonly Job[], employeeId: string, zone: string, names: ReadonlyMap<string, string>) {
+export function jobLines(jobs: readonly Job[], employeeId: string, zone: string, names: ReadonlyMap<string, string>, now = Date.now(), must: (key: string) => readonly string[] = () => []) {
   const own = (job: Job) => job.employeeId.toLowerCase() === employeeId.toLowerCase(), day = (job: Job) => cafeDay(job.at, zone);
   const line = (job: Job, words: string) => `- ${own(job) ? "your" : (names.get(job.employeeId.toLowerCase()) ?? "a colleague") + "'s"} job "${job.work.title}" (${day(job)}): ${words}`;
-  const open = jobs.filter(job => own(job) && !settledJob(job.status)).map(job => line(job, job.status === "scheduled" ? "due now. Do it in this working session."
+  const open = jobs.filter(job => own(job) && !settledJob(job.status)).map(job => line(job, job.status === "scheduled" ? "due now. Do it in this working session." + (must(job.work.occurrence?.key ?? "").length ? " Look at these first: " + must(job.work.occurrence!.key).join("; ").toLowerCase() + "." : "")
+    : job.work.review && (job.work.wait?.until ?? 0) <= now ? "its result is due. " + measureWords(job.work)
     : job.status === "waiting" ? "waiting for " + (job.work.wait ? waitWords(job.work.wait, zone).replace(/^your answer/, "the owner's answer") : "its next step") + ". Continue it when that arrives."
     : job.status === "blocked" ? "blocked" + (job.work.why ? ": " + job.work.why : "") + ". Continue this same job once that is solved."
     : "already being worked on."));
@@ -193,4 +225,31 @@ export function jobLines(jobs: readonly Job[], employeeId: string, zone: string,
     .map(job => line(job, "missed. " + (job.work.why ?? statusWords[job.status] + ".") + " Do what still matters of it with today's work, and leave out what is out of date."));
   const done = jobs.filter(job => job.status === "completed" && job.work.result).slice(0, 8).map(job => line(job, "already done: " + job.work.result));
   return [...open, ...missed, ...done];
+}
+
+/** How a job ended by itself, also when later work took over what was left of it. */
+function ownEnd({ status, work: { into, attempts, why } }: Job) {
+  const last = into ? attempts.at(-1) : undefined;
+  return last ? { status: last.status, why: last.why } : { status, why };
+}
+
+/** A job as the owner reads it. */
+export function jobEntry(job: Job, zone: string): JobEntry {
+  const { title, wait, result, outcome, into, occurrence, attempts, turns } = job.work, { status, why } = ownEnd(job), never = ["refused", "not_started", "failed"].includes(status);
+  const came = [result, outcome?.comparison].filter(Boolean).join(" ");
+  return { id: job.id, employeeId: job.employeeId, title, state: !settledJob(job.status) ? "open" : never && !into ? "missed" : "over",
+    words: job.status === "waiting" && wait ? "Waiting for " + waitWords(wait, zone) : [statusWords[status], why].filter(Boolean).join(" · "), ...(came ? { result: came } : {}),
+    at: new Date(job.settledAt ?? job.at).toISOString(), day: localClock(job.at, zone).today, sessions: distinct(turns.map(turn => turn.session), attempts.flatMap(attempt => attempt.session ?? [])),
+    ...(occurrence && occurrence.key !== daysWork ? { responsibility: occurrence.key } : {}) };
+}
+
+/** Three questions that are never mixed: could the work run, did the employee finish what it could act on, and did it do the
+ * business good. Work that was turned away, never started, is waiting or blocked says nothing about the employee, and a plan
+ * nobody approved nothing about anyone. */
+export function workMeasures(jobs: readonly Job[], results: readonly string[]) {
+  const expected = jobs.filter(job => job.work.occurrence?.key === daysWork && (job.status !== "scheduled" || job.work.attempts.length)), cut = (job: Job) => ownEnd(job).why === cutOff;
+  const stopped = expected.filter(job => cut(job) || [job, ...job.work.attempts].some(({ status }) => status === "refused" || status === "not_started"));
+  const acted = jobs.filter(job => !job.work.plan && !cut(job) && ["completed", "failed", "unknown"].includes(ownEnd(job).status)), won = results.filter(result => result === "met").length;
+  return { ran: [expected.length - stopped.length, expected.length], finished: [acted.filter(job => job.status === "completed").length, acted.length],
+    worked: [won, won + results.filter(result => result === "missed").length] } as const;
 }

@@ -1,4 +1,4 @@
-import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
+import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs, withResults } from "./decision-review";
 import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
 import { localClock } from "./cafe-clock";
 import { interruptedCalls } from "./mcp-calls";
@@ -12,7 +12,8 @@ import { authorized, conversationInputParts, failure, imageResponse, json, noCac
 import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
-import type { Chore, ReviewEntry } from "./workspace-contract";
+import type { Chore, JobEntry, MethodEntry, ReviewEntry, WorkMeasures } from "./workspace-contract";
+import { jobEntry, workMeasures } from "./jobs";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
 import type { WorkspaceFile } from "../integration/vercel-desktop";
@@ -301,7 +302,18 @@ export async function workforceRequest(request: Request, path: string[]) {
           });
           const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
           const chores: Chore[] = (await workforce.store.chores(owner.businessId,connection)).map(({at,...chore})=>({...chore,at:new Date(at).toISOString()}));
-          return json({handoffs,daily,plans,chores,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const since = Date.now()-28*86_400_000, work = await workforce.store.jobs(owner,connection,{since}), current = employees.filter(e=>e.authorized_by===owner.userId);
+          // A plan is listed as a plan, and what the owner has to answer is asked already.
+          const jobs: JobEntry[] = work.filter(job=>!job.work.plan && job.status!=="scheduled" && job.status!=="in_progress" && !(job.status==="waiting" && job.work.wait?.on==="owner")).map(job=>jobEntry(job,timeZone));
+          const measures: WorkMeasures[] = current.map(e=>({employeeId:e.id,...workMeasures(work.filter(job=>job.employeeId===e.id),
+            records.flatMap(({contributor_id,retired,basis_changed,recorded_at,evidence})=>{
+              const result = evidence?.work?.result ?? evidence?.outcome?.result;
+              return result && contributor_id===e.id && !retired && !basis_changed && new Date(recorded_at).getTime()>=since ? [result] : [];
+            }))}));
+          const saved = await workforce.store.cafeKnowledge(owner.businessId,{asOf:new Date().toISOString()},connection), all = Array.isArray(saved) ? saved : saved.knowledge;
+          const methods: MethodEntry[] = withResults(all.filter(row=>row.kind==="playbook" && row.status!=="contradicted"),all).map(row=>
+            ({id:row.id,employeeId:row.contributor_id,title:row.subject,...(row.record ?? {level:"untested",met:0,missed:0})}));
+          return json({jobs,measures,methods,handoffs,daily,plans,chores,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),

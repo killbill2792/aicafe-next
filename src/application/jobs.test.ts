@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import type { JobFacts, JobWork } from "../business/workforce-store";
-import { jobEnd, longestWaitMs, newJob, periodOf, planState, runsAt, turnFacts, waitsFor, withTurn } from "./jobs";
+import type { Job, JobFacts, JobStatus, JobWork } from "../business/workforce-store";
+import { libraryCards } from "../../lib/luna/workforce/responsibility-library";
+import { cutOff, jobEnd, longestWaitMs, measuresOf, newJob, periodOf, planState, runsAt, turnFacts, waitsFor, withTurn, workMeasures } from "./jobs";
 import { colleaguePrefix, planPrefix, standingInputs } from "./conversation-contract";
 
 let step = 0;
@@ -69,6 +70,33 @@ describe("what a run was for", () => {
     // An answer in words finishes what was asked in words, never scheduled work.
     expect(jobEnd(answer("completed", ["reply-1"]), seen, {}, 0)).toMatchObject({ status: "completed" });
     expect(jobEnd(answer("completed", ["reply-1"]), seen, { occurrence: { key: "day", day: "2027-03-01" } }, 0)).toMatchObject({ status: "unknown" });
+  });
+
+  it("asks for everything that had to be looked at, and tells nothing new from not looked", () => {
+    const seen = { worked: new Set(["read-1"]), reads: new Map([["read-1", {}]]) }, answer = (now: string, looked = {}) => ({ now, from: ["read-1"], result: "", needs: "", looked }) as Parameters<typeof jobEnd>[0], must = ["Stock", "Orders"];
+    expect(jobEnd(answer("nothing_new", { "must-1": "read-1", "must-2": "read-1" }), seen, {}, 0, must)).toMatchObject({ status: "completed", nothingNew: true });
+    expect(jobEnd(answer("nothing_new", { "must-1": "read-1", "must-2": null }), seen, {}, 0, must)).toEqual({ status: "failed", why: "It said nothing was new without looking at orders." });
+    expect(jobEnd(answer("could_not_check"), seen, {}, 0, must)).toMatchObject({ status: "blocked" });
+    expect(jobEnd(answer("completed", { "must-1": "read-1", "must-2": null }), seen, {}, 0, must)).toEqual({ status: "completed", why: "Not looked at: orders." });
+  });
+
+  it("gives every responsibility the same measures, whoever wrote it, and takes only what its words say", () => {
+    const every = (instructions: string) => measuresOf({ instructions }).every;
+    expect([every("Each morning count the till."), every("On Friday, and each Monday, call the depot."), every("Once a month read the meters."), every("Twice a week sweep."), every("Every quarter review."), every("When a parcel comes, log it.")])
+      .toEqual(["day", "week", "month", "week", "quarter", undefined]);
+    expect(measuresOf({ instructions: "Each Monday post.", measures: { every: "month", reads: ["x"] } })).toEqual({ every: "month", reads: ["x"] });
+    // Every card of the library that says how often is due that often. The others are part of the day's work.
+    const due = Object.groupBy(libraryCards, card => measuresOf(card).every ?? "none");
+    expect(libraryCards.filter(card => card.measures).map(card => card.id)).toEqual(["AICAFE:feature-of-the-week"]);
+    expect([due.day!.map(card => card.id), due.none!.length < libraryCards.length / 2]).toEqual([["AICAFE:google-review-replies"], true]);
+  });
+
+  it("keeps whether work could run, whether the employee finished it and whether it helped apart", () => {
+    const job = (status: JobStatus, more: Partial<Job["work"]> = {}): Job => ({ id: status, employeeId: "e", status, at: 0, settledAt: 0, work: { title: "t", occurrence: { key: "day", day: "2027-03-01" }, turns: [], attempts: [], ...more } });
+    const jobs = [job("completed"), job("completed"), job("failed", { why: "It was not done." }), job("failed", { why: cutOff }), job("refused"), job("not_started"), job("waiting"), job("blocked"), job("scheduled"),
+      job("no_longer_needed", { attempts: [{ at: 0, status: "refused" }] }), job("no_longer_needed", { into: "next", attempts: [{ at: 0, status: "failed", why: "It was not done." }] }), job("declined", { occurrence: undefined, plan: "p" }), job("completed", { occurrence: undefined })];
+    expect(workMeasures(jobs, ["met", "missed", "inconclusive", "met"])).toEqual({ ran: [6, 10], finished: [3, 5], worked: [2, 3] });
+    expect(workMeasures([], [])).toEqual({ ran: [0, 0], finished: [0, 0], worked: [0, 0] });
   });
 
   it("knows which day, week, month and quarter work belongs to, and when a written schedule runs", () => {

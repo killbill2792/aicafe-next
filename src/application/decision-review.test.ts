@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
-import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { dailySummary,employeeMeasured,planAdoption,resultsNote,reviewDayCount,reviewFinding as finding,withResults,reviewAt, trialDays,whoActs} from "./decision-review";
+import type { CafeKnowledge, Job, KnowledgeEvidence } from "../business/workforce-store";
+import { dailySummary,employeeMeasured,jobFinding,methodLevel,planAdoption,resultsNote,reviewDayCount,reviewFinding as finding,withResults,reviewAt, trialDays,whoActs} from "./decision-review";
 
 const reviewFinding=(row:CafeKnowledge,related:CafeKnowledge[],receipt:Parameters<typeof finding>[2]={},context:Partial<Parameters<typeof finding>[3]>={})=>
   finding(row,related,receipt,{zone:"UTC",...context});
@@ -118,6 +118,41 @@ describe("a figure the employee measured itself",()=>{
   });
 });
 
+describe("what changed since before",()=>{
+  it("says what the same days before were for a plan, without changing whether its goal was reached",()=>{
+    const value=reviewFinding(plan,[applied],{invocation:"event",check:{amount:4,before:7,coverage:"complete",how:"x",session:"work",reads:[{call:"c",tool:"t"}]}});
+    expect(value.evidence?.outcome).toMatchObject({result:"met",comparison:expect.stringMatching(/^Wait: 4 minutes\. The goal was at most 5 minutes\. The .*days? before: 7 minutes\.$/)});
+  });
+  const job=(better:"more"|"less"="more")=>({id:"job",employeeId:"e",status:"waiting",at:0,settledAt:null,work:{title:"Window display",result:"Moved the bells to the window.",turns:[],attempts:[],about:[{id:"bell",name:"Bell"}],method:{id:"how",revision:1},
+    review:{metric:"Bells sold",unit:"bells",better,before:4,period:{from:"2026-01-05",through:"2026-01-11"}}}}) as Job;
+  const check=(amount:number|null,before:number|null,coverage:"complete"|"partial"="complete")=>({amount,before,coverage,how:"Counted",session:"s",reads:[{call:"c",tool:"t"}]});
+  it("compares an ordinary job with the usual before it, by the app's own arithmetic, and asks nobody to approve it",()=>{
+    const value=jobFinding(job(),check(12,32),"shop");
+    expect(value).toMatchObject({kind:"fact",status:"proposed",lesson:"Moved the bells to the window. Bells sold: 12 bells in 7 days. The 4 times 7 days before: 8 bells on average.",
+      evidence:{basis:[{id:"how",revision:1}],work:{job:"job",result:"met"},measurement:{amount:12,coverage:"complete"}},links:[{relation:"result for",to:{id:"bell"}}]});
+    expect(value.evidence).not.toHaveProperty("outcome");
+    expect([jobFinding(job(),check(8,32),"shop"),jobFinding(job("less"),check(6,32),"shop"),jobFinding(job("less"),check(12,32),"shop")].map(found=>found.evidence.work.result)).toEqual(["missed","met","missed"]);
+  });
+  it("says when the figure came from outside a connected service",()=>{
+    const outside={...check(12,32),reads:[{call:"c",tool:"computer"}]};
+    expect(jobFinding(job(),outside,"shop").evidence.work.comparison).toMatch(/8 bells on average\. This figure is an outside report, not read from the source itself\.$/);
+    expect(reviewFinding(plan,[applied],{invocation:"event",check:{...outside,amount:4}}).evidence?.outcome?.comparison).toContain("This figure is an outside report");
+  });
+  it("draws no conclusion without a figure, without what it was before, or from part of the time",()=>{
+    const found=[check(null,32),check(12,null),check(12,32,"partial")].map(given=>jobFinding(job(),given,"shop").evidence.work);
+    expect(found.map(({result})=>result)).toEqual(["inconclusive","inconclusive","inconclusive"]);
+    expect(found.map(({comparison})=>comparison)).toEqual([expect.stringContaining("couldn't be read"),expect.stringContaining("What it was before couldn't be read"),expect.stringContaining("Only part of the time")]);
+  });
+  it("counts plans and ordinary jobs together on the way of working they followed, and never calls one good result proof",()=>{
+    const how={...record("how",{basis:[]}),kind:"playbook" as const}, saved=(id:string,given:ReturnType<typeof check>)=>({...record(id,jobFinding(job(),given,"shop").evidence)});
+    const level=(...rows:CafeKnowledge[])=>withResults([how],[how,...rows])[0].record;
+    expect(level(saved("a",check(12,32)))).toEqual({level:"observed",met:1,missed:0});
+    expect(level(saved("a",check(12,32)),saved("b",check(4,32)))).toEqual({level:"mixed",met:1,missed:1});
+    expect(level(saved("a",check(null,32)))).toBeUndefined();
+    expect(methodLevel({met:0,missed:0})).toBe("untested");
+  });
+});
+
 describe("what came of earlier decisions",()=>{
   const accepted=(id:string,revision=2)=>({...record(id,{basis:[{id:"how",revision:1}],review,choice:{proposal:{id,revision:1},response:"Yes",accepted:true,receipt:"r"}}),
     revision,kind:"decision" as const,author:"owner" as const,author_id:"owner"});
@@ -128,7 +163,7 @@ describe("what came of earlier decisions",()=>{
     const shown=new Map(withResults(records,records).map(r=>[r.id,r]));
     expect(shown.get("a")?.result).toBe("met: 4 minutes.");
     expect(shown.get("d")).not.toHaveProperty("result");
-    expect(shown.get("how")?.record).toEqual({met:1,missed:1});
+    expect(shown.get("how")?.record).toEqual({level:"mixed",met:1,missed:1});
     // The proposal as it was before the owner accepted it, or a decision changed since, has no result of its own.
     for(const other of [accepted("a",1),accepted("a",3)]){
       expect(withResults([other],records)).toEqual([other]);

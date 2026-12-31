@@ -55,6 +55,22 @@ it("shows what employees do once as chores, the next one first, apart from the r
   expect(rows.filter(row => row.s === "chore").sort(byChore).map(row => row.title)).toEqual(["Recheck Saturday cover", "Recheck Sunday cover", "Keep the deposit question open", "Check the holiday hours"]);
 });
 
+it("shows work that waits, is blocked or never ran with its reason, and what a finished chat came to", () => {
+  const now = Date.now(), at = new Date(now - 3_600_000).toISOString(), chat = (id: string) => ({ id, title: id, employee: { id: "a", name: "Leo", role: "Buyer" }, kind: "conversation" as const, status: "idle" as const, lastActiveAt: now / 1000 - 60 });
+  vi.mocked(useWorkspace, { partial: true }).mockReturnValue({ conversations: [chat("cups"), chat("plain")], decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true },
+    employees: [{ id: "a", name: "Leo", role: "Buyer", state: "active", autonomous: true, conversationId: null, appearance: {} }], routinesOf: () => ({ certainty: "confirmed", routines: [] }), titleOf: (conversation) => conversation.title ?? "" });
+  const go = vi.fn(), nav = { view: { name: "work" }, panel: null, family: "pantry", go, openPanel: vi.fn() } as unknown as Nav;
+  const job = (id: string, state: "open" | "missed" | "over", words: string, more = {}) => ({ id, employeeId: "a", title: id, state, words, at, day: "2026-12-30", sessions: [], ...more });
+  let rows: ReturnType<typeof useWorkRows> = [];
+  const Probe = () => { rows = useWorkRows([], [job("Reorder", "open", "Blocked · A new sign-in"), job("Daily work", "missed", "Refused by the AI service"), job("Old", "missed", "Never started", { at: new Date(now - 9 * 86_400_000).toISOString() }),
+    job("Cups", "over", "Done", { result: "Ordered 12.", sessions: ["cups"] }), job("Gone", "open", "Blocked", { employeeId: "removed" })]); return null; };
+  renderToStaticMarkup(<NavContext.Provider value={nav}><Probe /></NavContext.Provider>);
+  expect(rows.map(row => [row.group ?? row.s, row.title, row.why])).toEqual([["open", "Reorder", "Blocked · A new sign-in"], ["missed", "Daily work", "Refused by the AI service"],
+    ["done", "cups", "Done · Ordered 12."], ["done", "plain", "Idle · review results"]]);
+  rows[0].open();
+  expect(go).toHaveBeenCalledWith({ name: "employee", id: "a" });
+});
+
 it("asks about a saved plan once: as it is now, and not again while its answer is being saved", () => {
   const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "a", doing: "Put a second shelf by the door", actions: ["accept", "decline"] };
   const ask = { kind: "prompt", conversationId: "c", employeeId: "a", call: { type: "function_call", id: "q", call_id: "q", turn_id: "t", name: "prompt_user", status: "completed",

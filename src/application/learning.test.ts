@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { linkKey, withLinks, type CafeKnowledge } from "../business/workforce-store";
 import { colleaguePrefix, planPrefix, planReply, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { answerSource, checkedResult, checkReads, learnedNotes, learningForm, learningInput, lessonLinks, namedConcept, namedProof, namedThings, proofLater, recordTopic, repeatedEntries, savedEntries, thingId, withProof, workRecord, workThings, type LearningAnswer } from "./learning";
+import { answerSource, evidenceLabel, checkedResult, checkReads, learnedNotes, learningForm, learningInput, lessonLinks, namedConcept, namedProof, namedThings, proofLater, recordTopic, repeatedEntries, savedEntries, shownIn, thingId, withProof, workRecord, workThings, type LearningAnswer } from "./learning";
 import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { toastReads } from "../integration/business-mcp";
 import { toolkitLabel } from "../integration/composio";
@@ -152,13 +152,41 @@ describe("what stands behind a save", () => {
     expect(namedProof(["read-1", "owner-1", "reply-1", "read-9", "owner-1"], work, "work")).toEqual({ session: "work", reads: [{ call: read.id, tool: "inventory" }], messages: [{ item: words.id, from: "owner" }] });
     const row = (value: object) => ({ id: "a", author: "employee", subject: "Milk", ...value }) as never as Parameters<typeof withProof>[0];
     const proof = { session: "work", reads: [{ call: "c1", tool: "inventory" }, { call: "c2", tool: "inventory" }], messages: [{ item: "m", from: "owner" as const }] };
-    expect(withProof(row({ evidence: { basis: [], proof } }))).toEqual({ id: "a", author: "employee", subject: "Milk", proof: { read: ["inventory"], told_by: ["owner"] } });
+    expect(withProof(row({ evidence: { basis: [], proof } }))).toEqual({ id: "a", author: "employee", subject: "Milk", proof: { evidence: "Analysis", read: ["inventory"], told_by: ["owner"] } });
     expect(withProof(row({ evidence: { basis: [{ id: "b", revision: 1 }], proof: { ...proof, reads: [], messages: [] } } }))).toMatchObject({ evidence: { basis: [{ id: "b" }] }, proof: { rests_on: expect.any(String) } });
-    expect(withProof(row({}))).toMatchObject({ proof: "none recorded" });
+    expect(withProof(row({}))).toMatchObject({ proof: "Unverified: nothing recorded" });
     // Until the work ends the app does not know. Once it does, nothing found is said as such.
     expect(withProof(row({ evidence: { basis: [], sent: "confirmed" } }))).toMatchObject({ proof: proofLater });
-    expect(withProof(row({ evidence: { basis: [], sent: "confirmed", proof: { ...proof, reads: [], messages: [] } } }))).toMatchObject({ proof: "none recorded" });
+    expect(withProof(row({ evidence: { basis: [], sent: "confirmed", proof: { ...proof, reads: [], messages: [] } } }))).toMatchObject({ proof: "Unverified: nothing recorded" });
     expect(withProof(row({ author: "owner" }))).not.toHaveProperty("proof");
+  });
+});
+
+describe("how sure a saved figure is, as the app sees it", () => {
+  const answer = (tool: string, text: string) => ({ tool, text });
+  it("tells a figure a service answered from one worked out from it, and takes no page or program as the source", () => {
+    expect(shownIn([1210.5], [answer("till", '{"net":1210.50,"checks":84}')])).toBe("read");
+    expect(shownIn([1210.5, 84], [answer("till", "Net $1,210.50 on 84 checks")])).toBe("read");
+    expect(shownIn([8400], [answer("till", '[{"day":1,"net":1200},{"day":2,"net":7200}]')])).toBe("worked_out");
+    // A number inside an ID, a date or a longer number is not that figure.
+    expect(shownIn([84], [answer("till", '{"id":"a-84","at":"2026-01-84","total":1084}')])).toBe("worked_out");
+    for (const tool of ["computer", "shell", "web_search_call"]) expect(shownIn([84], [answer(tool, "84 likes")]), tool).toBeUndefined();
+    expect(shownIn([], [answer("till", "84")])).toBeUndefined();
+  });
+
+  it("labels an entry by what stood behind it, whatever its employee says of it", () => {
+    const reads = (...tools: string[]) => tools.map(tool => ({ call: tool, tool })), label = (evidence: object | undefined, author = "employee") => evidenceLabel({ author, evidence: evidence && { basis: [], ...evidence } } as never);
+    const proof = (more: object) => ({ proof: { session: "s", reads: [], messages: [], ...more } }), owner = [{ item: "m", from: "owner" }];
+    expect([label(proof({ reads: reads("till"), shown: "read" })), label(proof({ reads: reads("till", "computer"), shown: "worked_out" })), label(proof({ reads: reads("till") })), label(proof({ reads: reads("computer", "web_search_call"), messages: owner })),
+      label(proof({ messages: owner })), label(proof({ messages: [{ item: "m", from: "team" }] })), label({ basis: [{ id: "a", revision: 1 }] }), label(proof({ messages: owner }).proof && { ...proof({ messages: owner }), measurement: { amount: 3 } }), label(proof({})), label(undefined),
+      label({ delivery: { state: "sent" } }), label({ delivery: { state: "unknown" } }), label(undefined, "owner"), label({ check: { reads: reads("computer"), amount: 3 } })])
+      .toEqual(["Direct source", "Calculated from a direct source", "Analysis", "External report", "Owner reported", "Analysis", "Analysis", "Unverified", "Unverified", "Unverified", "Verified delivery", "Unverified", "Owner reported", "External report"]);
+  });
+
+  it("reads a figure from the entry's own words, and from the measurement when it has one", () => {
+    const save = (id: string, value: object) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id, ...value }), output: JSON.stringify({ id, revision: 1 }) });
+    const saved = savedEntries([reads("t", "till", '{"sold":42}'), save("a", { lesson: "Sold 42 on Jan 5, 2026 by 3 PM." }), save("b", { lesson: "Sold 420 this week." }), save("c", { lesson: "Rain slows the shop." }), save("d", { lesson: "Better than 90.", measurement: { amount: 42 } })]);
+    expect([...saved].map(([id, { shown }]) => [id, shown])).toEqual([["a", "read"], ["b", "worked_out"], ["c", undefined], ["d", "read"]]);
   });
 });
 
@@ -200,11 +228,11 @@ describe("the form about it", () => {
     expect(usable.map(ids => ids.map(id => work.record.find(entry => entry.id === id)!.result))).toEqual([["40 cups"], []]);
     const form = learningForm(work.record, [], [], usable), [read] = usable[0], early = work.record.find(entry => entry.result === "9 cups")!.id;
     const filled = (first: object, second = {}) => ({ ...answer({ results: {
-      "check-1": { amount: 40, coverage: "complete", how: " Added the days ", from: [read], ...first },
-      "check-2": { amount: 7, coverage: "complete", how: "A guess", from: [], ...second } } }), owner_messages: {} });
+      "check-1": { amount: 40, before: null, coverage: "complete", how: " Added the days ", from: [read], ...first },
+      "check-2": { amount: 7, before: null, coverage: "complete", how: "A guess", from: [], ...second } } }), owner_messages: {} });
     const value = form.parse(filled({}));
     expect(checkedResult(value, 0, usable[0], work.reads, "work")).toEqual({ amount: 40, coverage: "complete", how: "Added the days", session: "work",
-      reads: [{ call: items[3].id, tool: "orders" }] });
+      reads: [{ call: items[3].id, tool: "orders" }], shown: "read" });
     // A figure that names no read is not a measurement.
     expect(checkedResult(value, 1, usable[1], work.reads, "work")).toMatchObject({ amount: null, reads: [] });
     // Nor is one that names a read made before this check, or for another one.
