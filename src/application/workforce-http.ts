@@ -21,6 +21,9 @@ import type { WorkspaceFile } from "../integration/vercel-desktop";
 const text = z.string().trim().min(1);
 const uuid = z.uuid();
 const profile = z.object({ name: text, role: text, objectives: text });
+/** How often an owner's own responsibility is due, on days that exist. */
+const every = <T extends string>(period: T, days: number) => z.strictObject({ every: z.literal(period), on: z.array(z.number().int().min(1).max(days)).min(1).max(days).optional() });
+const howOften = z.union([z.strictObject({ every: z.enum(["day", "quarter"]) }), every("week", 7), every("month", 31)]);
 const create = profile.extend({ id: uuid, autonomous: z.boolean().default(true) });
 const appearance = z.object({
   kind: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
@@ -444,7 +447,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const change = request.method === "PATCH" && child
         ? { cardId: child, ...await input(request, z.object({ active: z.boolean() })) }
         : request.method === "POST" && !child
-          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600), due: z.strictObject({ every: z.enum(["day", "week", "month", "quarter"]), on: z.array(z.number().int().min(1).max(31)).min(1).max(31).optional() }).optional() }))
+          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600), due: howOften.optional() }))
           : undefined;
       if (change) {
         const saved = await workforce.switchResponsibility(owner, id, change);

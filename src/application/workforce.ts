@@ -412,7 +412,7 @@ export function responsibilityLibrary(employee: Pick<Employee, "id" | "business_
     ...(posts ? { posts: { on: connected.map(id => services[id].name), connect: missing.map(id => services[id].name) } } : {}), active: state.get(card.id)?.active ?? false, changedAt: state.get(card.id)?.changed_at ?? null };
   });
   const own = switches.filter(s => s.title && s.instructions).map(s => ({
-    id: s.card_id, title: s.title!, instructions: s.instructions!, ...(s.due ? { due: s.due } : {}), active: s.active, changedAt: s.changed_at,
+    id: s.card_id, title: s.title!, instructions: s.instructions!, ...(s.due ? { due: s.due as Due } : {}), active: s.active, changedAt: s.changed_at,
   }));
   return { cards, own };
 }
@@ -428,7 +428,7 @@ const cardMeasures = (key?: string) => libraryCards.find(card => card.id === key
 export function switchedOnResponsibilities(employee: Pick<Employee, "id" | "business_id" | "authorized_by">, switches: ResponsibilitySwitch[]) {
   const key = starterTemplate(employee)?.key;
   return switches.filter(s => s.active).flatMap((s): (Pick<LibraryCard, "id" | "title" | "instructions"> & { due?: Due })[] => {
-    if (s.title && s.instructions) return [{ id: s.card_id, title: s.title, instructions: s.instructions, ...(s.due ? { due: s.due } : {}) }];
+    if (s.title && s.instructions) return [{ id: s.card_id, title: s.title, instructions: s.instructions, ...(s.due ? { due: s.due as Due } : {}) }];
     const card = key && libraryCards.find(c => c.id === s.card_id && c.employee === key);
     return card ? [card] : [];
   });
@@ -3749,13 +3749,15 @@ export class Workforce {
       const messages = await this.store.jobsOfMessages(owner, facts.flatMap(({ from }) => from.by === "message" ? [from.id] : []), connection);
       const proposed = await this.currentEvidence(current, connection, facts.flatMap(fact => fact.plans));
       const links = new Map<string, string[]>(), jobOf = new Map<string, string[]>();
+      // What the service turned away in this chat can be asked for again.
+      const refused = facts.some(fact => fact.from.by === "owner") ? (await known((await this.store.jobs(owner, connection, { refusedIn: source.id })).map(job => job.id))).filter(job => own(job) && !job.work.occurrence && !job.work.plan) : [];
       for (const fact of facts) {
         const { from, turn } = fact, run = runs.get(turn), at = run?.at ?? now;
         const steps = fact.steps.map(step => ({ ...step, request: starterId(owner, "routine:" + source.id + ":" + turn + ":" + step.request) }));
         let serves: Job[] = [];
         // What the owner asks is a job of its own. Only its employee can tell whether it goes on with one that is still open here.
         if (from.by === "owner") {
-          const chat = inChat().filter(job => job.work.turns.every(earlier => earlier.turn !== turn)).map(job => job.id);
+          const chat = [...inChat(), ...refused.slice(0, 3)].filter(job => job.work.turns.every(earlier => earlier.turn !== turn)).map(job => job.id);
           serves = [await jobFor("turn:" + turn, at, newJob({ title: first && fact === facts[0] && source.metadata.kind === "conversation" && source.metadata.title || cut(from.text, 80), ...(chat.length ? { chat } : {}) }))];
         }
         else if (from.by === "message") {
@@ -3846,7 +3848,7 @@ export class Workforce {
       if (changed) await this.store.signalActivity(connection, owner);
       return { judged: judged.map(({ id, work }): NonNullable<LearningForm["jobs"]>[number] => {
         const must = work.review ? undefined : cardMeasures(work.occurrence?.key)?.reads;
-        const chat = (work.chat ?? []).flatMap(id => { const open = jobs.get(id)?.next; return open && open.id !== work.into && !settledJob(open.status) ? [{ id, turns: open.work.turns }] : []; });
+        const chat = (work.chat ?? []).flatMap(id => { const open = jobs.get(id)?.next; return open && (!settledJob(open.status) || open.status === "refused") ? [{ id, turns: open.work.turns }] : []; });
         return { id, turns: work.turns, ...(must ? { must } : {}), ...(chat.length ? { chat } : {}), ...(work.review ? { measure: work.turns.flatMap(({ turn }) => facts.some(fact => fact.turn === turn) ? [turn] : []) } : {}) };
       }), held: [...held], jobOf };
     });
@@ -3931,7 +3933,7 @@ export class Workforce {
         const part = said(at)?.part_of, earlier = mine && part ? form.jobs![at].chat?.[Number(part.slice("open-".length)) - 1] : undefined;
         const [target] = earlier ? await this.store.jobs(owner, connection, { ids: [earlier.id] }) : [];
         let state = job.status;
-        if (target && !settledJob(target.status)) {
+        if (target && (!settledJob(target.status) || target.status === "refused")) {
           joinedTo.set(job.id, target.id);
           await this.store.joinJob(owner, job.id, target.id, connection);
           const whole = { ...linked(target, at), work: joined(linked(target, at).work, job.work, sessionId) };

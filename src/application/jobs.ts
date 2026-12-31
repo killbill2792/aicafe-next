@@ -5,6 +5,7 @@ import type { JobEntry } from "./workspace-contract";
 import { addCalendarDays, cafeDay, clockTime, localClock } from "./cafe-clock";
 import { askedPlans, colleaguePrefix, planPrefix, promptUserName, standingInputs } from "./conversation-contract";
 import { changedSomething, decoded, functionOutput, lookedAt, mcpCallFailed } from "./mcp-calls";
+import { computerTool, shellTool } from "../integration/vercel-desktop";
 import { doneSteps, parseRoutineAction, routineToolName } from "./routines";
 
 // What became of each piece of work. The app decides everything it can from its own records and asks the employee, in the
@@ -292,11 +293,15 @@ export function jobLines(all: readonly Job[], employeeId: string, zone: string, 
   return [...open, ...missed, ...done, ...older];
 }
 
+/** What was done only through a page or a program on the café computer. It has no receipt: what the page showed may be another assistant's word. */
+const onScreen = ({ proof }: JobWork) => !!proof?.did?.length && proof.did.every(call => call.tool === computerTool || call.tool === shellTool);
+/** How a job ended, in words with its reason. */
+const endWords = (work: JobWork, status: JobStatus, why?: string) => [statusWords[status], why ?? (status === "completed" && onScreen(work) ? "Seen only on the computer" : undefined)].filter(Boolean);
 /** How a finished job ended, beside what was learned from it, for whoever reads that. Its title can be someone's own words, so only
  * its own employee sees those. */
 export function jobEnding(job: Job, zone: string, reader: string) {
   const { result, outcome, method, title, because } = job.work, { status, why } = ownEnd(job), came = [result, outcome?.comparison].filter(Boolean).join(" ");
-  return { ...(job.employeeId.toLowerCase() === reader.toLowerCase() ? { title } : {}), day: cafeDay(job.at, zone), ended: [statusWords[status], why].filter(Boolean).join(": "), ...(came ? { result: came } : {}),
+  return { ...(job.employeeId.toLowerCase() === reader.toLowerCase() ? { title } : {}), day: cafeDay(job.at, zone), ended: endWords(job.work, status, why).join(": "), ...(came ? { result: came } : {}),
     ...(because ? { because } : {}), ...(method ? { followed: method } : {}) };
 }
 
@@ -315,7 +320,7 @@ export function jobEntry(job: Job, zone: string): JobEntry {
   const { title, wait, result, outcome, into, occurrence, attempts, turns } = job.work, { status, why } = ownEnd(job), never = ["refused", "not_started", "failed"].includes(status);
   const came = [result, outcome?.comparison].filter(Boolean).join(" ");
   return { id: job.id, employeeId: job.employeeId, title, state: !settledJob(job.status) ? "open" : never && !into ? "missed" : "over",
-    words: job.status === "waiting" && wait ? "Waiting for " + waitWords(wait, zone) : [statusWords[status], why].filter(Boolean).join(" · "), ...(came ? { result: came } : {}),
+    words: job.status === "waiting" && wait ? "Waiting for " + waitWords(wait, zone) : endWords(job.work, status, why).join(" · "), ...(came ? { result: came } : {}),
     at: new Date(job.settledAt ?? job.at).toISOString(), day: localClock(job.at, zone).today, sessions: distinct(turns.map(turn => turn.session), attempts.flatMap(attempt => attempt.session ?? [])),
     ...(occurrence && occurrence.key !== daysWork ? { responsibility: occurrence.key } : {}) };
 }

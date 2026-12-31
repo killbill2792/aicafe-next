@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import type { Job, JobFacts, JobStatus, JobWork } from "../business/workforce-store";
+import { jobStatuses } from "../business/workforce-store";
 import { libraryCards, type Due } from "../../lib/luna/workforce/responsibility-library";
 import { addCalendarDays, clockTime, dueWords, localClock } from "./cafe-clock";
 import { switchedOnResponsibilities } from "./workforce";
-import { cutOff, dueSince, jobEnd, longestWaitMs, newJob, noted, periodOf, planState, runsAt, turnFacts, waitsFor, withMoved, withTurn, workMeasures } from "./jobs";
+import { cutOff, dueSince, jobEnd, jobEnding, jobEntry, jobLines, longestWaitMs, newJob, noted, periodOf, planState, runsAt, shownJob, turnFacts, waitsFor, withMoved, withTurn, workMeasures } from "./jobs";
 import { colleaguePrefix, planPrefix, standingInputs } from "./conversation-contract";
 
 let step = 0;
@@ -187,6 +188,42 @@ describe("what a run was for", () => {
     it("says it in the owner's words", () => {
       expect([{ every: "day" }, { every: "week" }, { every: "week", on: [1, 4] }, { every: "month", on: [3] }, { every: "quarter" }, { dates: ["06-01", "11-01"] }, { when: "someone calls out" }].map(due => dueWords(due as Due)))
         .toEqual(["Every day", "Every week", "Every Monday and Thursday", "Every month, from day 3", "Every quarter", "Every year on June 1 and November 1", "When someone calls out"]);
+    });
+  });
+
+  describe("what the owner reads", () => {
+    const zone = "America/Los_Angeles", at = Date.parse("2027-03-02T17:00:00Z"), long = "Ein sehr langer Titel ".repeat(6).trim();
+    const row = (status: JobStatus, work: Partial<JobWork> = {}, settled = !["scheduled", "in_progress", "waiting", "blocked"].includes(status)): Job => ({ id: "j", employeeId: "e", status, at, settledAt: settled ? at : null, work: newJob({ title: "Water", ...work }) });
+    it("says every one of the eleven states in words, with its reason, and tells what was missed from what is open or over", () => {
+      expect(jobStatuses).toHaveLength(11);
+      expect(jobStatuses.map(status => { const { words, state } = jobEntry(row(status, status === "waiting" ? { wait: { on: "later" } } : { why: "Because." }), zone); return [status, words, state]; })).toEqual([
+        ["scheduled", "Due · Because.", "open"], ["in_progress", "Working on it · Because.", "open"], ["waiting", "Waiting for its next step", "open"], ["blocked", "Blocked · Because.", "open"], ["completed", "Done · Because.", "over"],
+        ["refused", "Refused by the AI service · Because.", "missed"], ["not_started", "Never started · Because.", "missed"], ["declined", "Declined · Because.", "over"], ["failed", "Failed · Because.", "missed"],
+        ["no_longer_needed", "No longer needed · Because.", "over"], ["unknown", "Not known · Because.", "over"]]);
+      expect(jobEntry(row("completed", { title: long }), zone).title).toBe(long);
+    });
+    it("says for whom or what it waits and until when, never an empty wait", () => {
+      const until = Date.parse("2027-03-16T07:00:00Z");
+      expect(([{ on: "owner" }, { on: "owner", what: "Which size?" }, { on: "colleague", who: "Tomas" }, { on: "colleague" }, { on: "staff", who: "Rosa" }, { on: "later", what: "The price list", until }, { on: "later" }, { on: "result", until }] as const).map(wait => jobEntry(row("waiting", { wait }), zone).words))
+        .toEqual(["Waiting for your answer", "Waiting for your answer: Which size?", "Waiting for a reply from Tomas", "Waiting for a reply from a colleague", "Waiting for a reply from Rosa", "Waiting for The price list on Tue, Mar 16", "Waiting for its next step", "Waiting for its result on Tue, Mar 16"]);
+    });
+    it("shows work that is done and still waits for its result as both, never as failed or as a success", () => {
+      const posted = jobEntry(row("waiting", { result: "Posted.", wait: { on: "result", until: Date.parse("2027-03-16T07:00:00Z") } }), zone);
+      expect(posted).toMatchObject({ state: "open", result: "Posted.", words: "Waiting for its result on Tue, Mar 16" });
+      expect(posted.words).not.toMatch(/Done|Failed/);
+    });
+    it("does not pass off what only a page on the computer showed as a receipt", () => {
+      const done = (...tools: string[]) => jobEntry(row("completed", { proof: { session: "s", reads: [], messages: [], did: tools.map(tool => ({ call: "c", tool })) } }), zone).words;
+      expect([done("computer"), done("computer", "request_action"), done("request_action"), done()]).toEqual(["Done · Seen only on the computer", "Done", "Done", "Done"]);
+    });
+    it("shows no greeting, and nothing twice that went on in an earlier job", () => {
+      expect([shownJob(row("no_longer_needed", { nothing: true })), shownJob(row("no_longer_needed", { into: "a" })), shownJob(row("not_started", { into: "a", occurrence: { key: "day", day: "2027-03-02" } })), shownJob(row("completed"))]).toEqual([false, false, true, true]);
+    });
+    it("tells a colleague how a job ended and never the words it was asked in", () => {
+      const job = row("completed", { title: "Pay Rosa more?", result: "Agreed.", because: "She asked twice." });
+      expect(jobEnding(job, zone, "e")).toEqual({ title: "Pay Rosa more?", day: "Tue, Mar 2", ended: "Done", result: "Agreed.", because: "She asked twice." });
+      expect(JSON.stringify(jobEnding(job, zone, "other"))).not.toContain("Pay Rosa");
+      expect(jobLines([job], "other", zone, at)).toEqual([]);
     });
   });
 

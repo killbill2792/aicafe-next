@@ -1,7 +1,6 @@
 import { postgresPool, workforceTransactionUrl, workforceSessionUrl } from "./postgres-connection";
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
-import type { Due } from "../../lib/luna/workforce/responsibility-library";
 
 export type WorkforceConnection = PoolClient;
 /** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
@@ -63,7 +62,7 @@ const siteLoginColumns = `id, site, page, login_enc, tried_call, outcome, ${canT
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
 /** One row of responsibility_switches: a library card's state, or an owner's own responsibility. */
-export type ResponsibilitySwitch = { card_id: string; active: boolean; title: string | null; instructions: string | null; due: Due | null; changed_at: string };
+export type ResponsibilitySwitch = { card_id: string; active: boolean; title: string | null; instructions: string | null; due: object | null; changed_at: string };
 /** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
  * `paused` by the admin, this week's `limit` reached, or `open`, `until` a day when it has one. Prices are cents
  * a month. `used` is the percent of the week's limit that is spent. */
@@ -650,7 +649,7 @@ export class WorkforceStore {
   }
 
   /** Switches one responsibility for an employee of this owner; an owner's own one also keeps its words. */
-  async switchResponsibility(owner: Owner, employeeId: string, change: { cardId: string; active: boolean; title?: string; instructions?: string; due?: Due },
+  async switchResponsibility(owner: Owner, employeeId: string, change: { cardId: string; active: boolean; title?: string; instructions?: string; due?: object },
     connection: Pool | PoolClient = this.pool) {
     return (await connection.query<ResponsibilitySwitch>(
       `insert into aicafe_workforce.responsibility_switches as s (business_id, employee_id, card_id, active, title, instructions, due, changed_by)
@@ -1471,14 +1470,15 @@ export class WorkforceStore {
   }
 
   /** The owner's jobs, newest first: the open ones, and with a time also every one since then. */
-  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids, methods, asking }: { employeeId?: string; since?: number; ids?: readonly string[]; methods?: readonly string[]; asking?: { session: string; calls: readonly string[] } } = {}) {
+  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids, methods, asking, refusedIn }: { employeeId?: string; since?: number; ids?: readonly string[]; methods?: readonly string[]; asking?: { session: string; calls: readonly string[] }; refusedIn?: string } = {}) {
     return (await connection.query<{ id: string; employeeId: string; status: JobStatus; at: Date; settledAt: Date | null; work: JobWork }>(
       `select request_id as id, recipient_id as "employeeId", job_status as status, job_at as at, job_settled_at as "settledAt", job as work
        from aicafe_workforce.work_requests where business_id=$1 and requester_id=$2 and kind='job' and ($3::uuid is null or recipient_id=$3)
          and case when $5::uuid[] is not null then request_id=any($5) when $6::text[] is not null then job#>>'{method,id}'=any($6)
            when $8::text[] is not null then exists (select from unnest($8) as call where job @> jsonb_build_object('asked',jsonb_build_object('questions',jsonb_build_array(jsonb_build_object('session',$7::text,'call',call)))))
+           when $9::text is not null then job_status='refused' and job @> jsonb_build_object('attempts',jsonb_build_array(jsonb_build_object('session',$9::text)))
            else job_settled_at is null or job_at >= to_timestamp($4::float8/1000) end
-       order by job_at desc, request_id`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null, methods ?? null, asking?.session ?? null, asking?.calls ?? null])).rows
+       order by job_at desc, request_id`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null, methods ?? null, asking?.session ?? null, asking?.calls ?? null, refusedIn ?? null])).rows
       .map((row): Job => ({ ...row, at: row.at.getTime(), settledAt: row.settledAt?.getTime() ?? null }));
   }
 

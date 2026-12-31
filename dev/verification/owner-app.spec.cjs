@@ -5160,8 +5160,19 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await page.goBack();
   await page.getByRole("button", { name: "Your own", exact: true }).click();
   await page.getByRole("button", { name: /Add your own/ }).click();
+  // How often is a choice of its own, never read out of the words, so it can't be added without one.
+  const ownTitle = "Regar las plantas " + testInfo.project.name;
+  await page.getByLabel(/What should .* take on/).fill(ownTitle);
+  await page.getByLabel("How you want it done").fill("Riega las plantas de la entrada.");
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await page.getByLabel("How often?").selectOption({ label: "Monday to Friday" });
   await capture(page, "responsibilities-add-own", testInfo);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.locator(".duty-tile", { hasText: ownTitle }).locator(".duty-open").click();
+  await expect(page.getByText("Every Monday, Tuesday, Wednesday, Thursday and Friday.")).toBeVisible();
+  await capture(page, "responsibility-own", testInfo);
+  await page.goBack();
+  await page.getByRole("button", { name: "Your own", exact: true }).click();
   await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
 
   // A card that is on shows its latest result under Doing now and on its own screen.

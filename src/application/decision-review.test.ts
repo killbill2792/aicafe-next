@@ -126,6 +126,26 @@ describe("what changed since before",()=>{
   const job=(better:"more"|"less"="more")=>({id:"job",employeeId:"e",status:"waiting",at:0,settledAt:null,work:{title:"Window display",result:"Moved the bells to the window.",turns:[],attempts:[],about:[{id:"bell",name:"Bell"}],method:{id:"how",revision:1},
     review:{metric:"Bells sold",unit:"bells",better,before:4,period:{from:"2026-01-05",through:"2026-01-11"}}}}) as Job;
   const check=(amount:number|null,before:number|null,coverage:"complete"|"partial"="complete")=>({amount,before,coverage,how:"Counted",session:"s",reads:[{call:"c",tool:"t"}]});
+  // What the owner said of each case, before any figure was worked out: better than usual is met, the same or worse is not, and what cannot be compared is neither.
+  it.each<[string,"more"|"less",number|null,number|null,"complete"|"partial",string,RegExp]>([
+    ["more than usual","more",12,32,"complete","met",/12 bells.*8 bells on average/],["one more than usual","more",9,32,"complete","met",/./],["exactly the usual","more",8,32,"complete","missed",/./],["one below the usual","more",7,32,"complete","missed",/./],
+    ["posted, and sold less","more",3,32,"complete","missed",/3 bells/],["less waste than usual","less",6,32,"complete","met",/./],["more waste than usual","less",9,32,"complete","missed",/./],
+    ["none before and some now","more",5,0,"complete","met",/0 bells on average/],["none before and none now","more",0,0,"complete","missed",/0 bells in 7 days/],["none now","more",0,32,"complete","missed",/0 bells in 7 days/],
+    ["no weeks before it","more",12,null,"complete","inconclusive",/before couldn't be read/],["no figure","more",null,32,"complete","inconclusive",/couldn't be read/],["only part of the days","more",12,32,"partial","inconclusive",/Only part of the time/],
+  ])("holds a job's result against what was usual: %s",(_case,better,amount,before,coverage,result,words)=>{
+    const {result:found,comparison}=jobFinding(job(better),check(amount,before,coverage),"shop").evidence.work;
+    expect([found,comparison]).toEqual([result,expect.stringMatching(words)]);
+    expect(comparison).not.toMatch(/NaN|Infinity|undefined|null|%/);
+  });
+  it("counts no figure that was only reported as a success or a failure of a way of working",()=>{
+    const how={id:"how",revision:1,kind:"playbook",subject:"Window",lesson:"x",status:"proposed"} as never as CafeKnowledge;
+    const finding=(id:string,amount:number,read:object)=>({id,revision:1,kind:"fact",status:"proposed",evidence:jobFinding(job(),{...check(amount,32),reads:[{call:"c",...read} as never]},"shop").evidence}) as never as CafeKnowledge;
+    const level=(...found:CafeKnowledge[])=>withResults([how],[how,...found])[0].record;
+    expect(level(finding("a",12,{tool:"computer"}),finding("b",2,{tool:"ask_someone",outside:true}))).toBeUndefined();
+    expect(level(finding("a",12,{tool:"t"}))).toEqual({level:"observed",met:1,missed:0});
+    expect(level(finding("a",12,{tool:"t"}),finding("b",2,{tool:"t"}),finding("c",14,{tool:"t"}))).toEqual({level:"mixed",met:2,missed:1});
+    expect(level(finding("a",2,{tool:"t"}),finding("b",2,{tool:"t"}))).toEqual({level:"observed",met:0,missed:2});
+  });
   it("compares an ordinary job with the usual before it, by the app's own arithmetic, and asks nobody to approve it",()=>{
     const value=jobFinding(job(),check(12,32),"shop");
     expect(value).toMatchObject({kind:"fact",status:"proposed",lesson:"Moved the bells to the window. Bells sold: 12 bells in 7 days. The 4 times 7 days before: 8 bells on average.",
