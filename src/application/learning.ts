@@ -211,7 +211,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     turn.entries.push(entry);
     const read = sourceRead(item);
     if (read) sources.set(entry, { ...read, ...session, turn: key, text: answerText(item) });
-    if (item.status === "completed" && !(item.type === "mcp_call" && mcpCallFailed(item))) succeeded.add(entry);
+    if ("status" in item && item.status === "completed" && !(item.type === "mcp_call" && mcpCallFailed(item))) succeeded.add(entry);
     if ("call_id" in item && typeof item.call_id === "string") calls.set(item.call_id, entry);
   }
   const all = [...turns].filter(([key, turn]) => keep.has(key) || turn.owner || (!turn.written && turn.used && !held.has(key)))
