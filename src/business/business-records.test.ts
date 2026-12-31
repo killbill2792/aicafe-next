@@ -7002,16 +7002,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await same(businessId, "counter sign, mocha")).toBeUndefined();
   });
 
-  /** A business with two employees, their work played by the test and everything else done by the app. */
+  /** A business with three employees, their work played by the test and everything else done by the app. */
   const workplace = async (mark: string, business = businessId) => {
-    const principal = { businessId: business, userId: randomUUID() }, played = playedAgents<ManagedAgents>(), [asker, helper] = [randomUUID(), randomUUID()];
+    const principal = { businessId: business, userId: randomUUID() }, played = playedAgents<ManagedAgents>(), [asker, helper, third] = [randomUUID(), randomUUID(), randomUUID()];
     await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [business, principal.userId]);
     const workforce = new Workforce(played.agents, store, "jobs-" + mark, undefined, true);
     const inner = workforce as unknown as Record<"learningResources" | "recordSessionSpend" | "sessionAllowance", () => Promise<unknown>>;
     vi.spyOn(inner, "learningResources").mockResolvedValue({ memory: "notes", history: "history" });
     vi.spyOn(inner, "sessionAllowance").mockResolvedValue(100);
     vi.spyOn(inner, "recordSessionSpend").mockImplementation((async (id: string, remove?: boolean) => { if (remove) played.sessions.delete(id); return true; }) as never);
-    for (const [id, name] of [[asker, "Ines"], [helper, "Tomas"]]) {
+    for (const [id, name] of [[asker, "Ines"], [helper, "Tomas"], [third, "Noor"]]) {
       await store.lock(id, connection => store.reserve(connection, principal, id, { name, role: "Buyer", objectives: "Keep the shop supplied", autonomous: true }, "grant-" + id));
       await admin.query("update aicafe_workforce.employees set state='active',agent_id=$2,work_session_id=$3 where id=$1", [id, played.agentOf(id), mark + "-work-" + id]);
     }
@@ -7031,7 +7031,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const receives = (id: string, from: string, message: string, replyTo?: string) => played.text("user", colleaguePrefix + JSON.stringify({ from: { id: from, name: "x", role: "Buyer" }, messageId: id, ...(replyTo ? { replyTo } : {}), message }));
     const lessons = async () => (await admin.query("select distinct on (id) subject, evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=any($2::uuid[]) order by id, revision desc", [business, [asker, helper]])).rows;
-    return { principal, played, workforce, asker, helper, open, jobs, sends, receives, lessons };
+    return { principal, played, workforce, asker, helper, third, open, jobs, sends, receives, lessons };
   };
 
   /** Another business of any kind, with nothing saved yet. Everything that reaches a later job here came from an earlier one. */
@@ -7578,6 +7578,64 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.learn(form.id);
       expect(Object.fromEntries((await jobs(asker)).map(job => [job.work.title, [job.status, job.work.why]]))).toEqual({ Hooks: ["unknown", "Nothing in the work shows it was looked up."], "And rails?": ["completed", undefined],
         "So three times as many hooks as rails?": ["completed", "It rests on what was looked at for an earlier question."] });
+    });
+
+    it("answers a later question from what an earlier one looked at, also after that one was learned from", async () => {
+      const { played, workforce, asker, open, jobs } = await shop("borrow-later"), chat = open("later-chat", asker, "conversation", { title: "Rails" });
+      const last = async () => (await jobs(asker)).sort((a, b) => b.at - a.at)[0], at = Math.floor(Date.now() / 1000);
+      let n = 0;
+      const ask = async (words: string, said: Record<string, unknown>[], from: string[], asked_for = "figures") => { played.run(chat, [played.text("user", words), ...said, played.text("assistant", "Ok.")], { at: at + ++n });
+        await workforce.learn(chat); const form = played.form()!, input = form.input; expect(form.fields("jobs")).toEqual(["job-1"]);
+        played.fill(form.id, { owner_messages: { "owner-1": { kind: "request", applies_to: "" } }, jobs: { "job-1": { asked_for, from, result: "Counted." } } }); await workforce.learn(form.id); return input; };
+      // Nothing was looked at yet, so the first form holds nothing earlier and the claim does not stand.
+      expect(await ask("Do we have rails?", [], ["read-1"])).not.toContain('"earlier"');
+      expect(await last()).toMatchObject({ status: "unknown" });
+      await ask("Count them.", [played.call("shelf_read", {}, "Rails 4, hooks 12", false, "zorblat")], ["read-1"]);
+      expect(await last()).toMatchObject({ status: "completed", work: { turns: [], done: [{ session: chat }] } });
+      const later = await ask("So three times as many hooks?", [], ["read-1"]);
+      expect(later).toContain('"earlier":true');
+      // Only what was looked at comes along, not the words of a question that is over.
+      expect(later.split("Record of the work")[1]).not.toContain("Count them.");
+      expect(await last()).toMatchObject({ status: "completed", work: { why: "It rests on what was looked at for an earlier question.", proof: { reads: [{ tool: "shelf_read" }] } } });
+      // It shows a figure, and never that something was done.
+      await ask("Order four more.", [], ["read-1"], "action");
+      expect(await last()).toMatchObject({ status: "unknown", work: { why: "Nothing in the work shows it was done." } });
+      // Another chat does not see it.
+      const other = open("later-other", asker, "conversation", { title: "Hooks" });
+      played.run(other, [played.text("user", "How many hooks?"), played.text("assistant", "12.")]);
+      await workforce.learn(other);
+      expect(played.form()!.input).not.toContain("Rails 4");
+    });
+
+    it("lets no colleague vouch for another's word in the same job", async () => {
+      const { played, workforce, asker, helper, third, open, jobs, sends, receives, owner } = await shop("two-helpers");
+      const run = async (mark: string, asked_for: string, act: Record<string, unknown>, from: string[]) => {
+        const chat = open(mark + "-chat", asker, "conversation", { title: mark }), one = open(mark + "-one", helper, "work"), two = open(mark + "-two", third, "work");
+        const asks = [await sends(asker, helper, chat, one), await sends(asker, third, chat, two)];
+        played.run(chat, [played.text("user", mark), ...[helper, third].map((id, i) => played.call("message_coworker", { requestId: asks[i], employeeId: id, message: "Please" })), played.text("assistant", "Asked.")]);
+        await workforce.learn(chat);
+        const words = played.form()!;
+        expect(words.fields("jobs")).toEqual([]);
+        played.fill(words.id, { owner_messages: owner });
+        await workforce.learn(words.id);
+        played.run(one, [receives(asks[0], asker, "Please"), act, played.text("assistant", "Done.")]);
+        played.run(two, [receives(asks[1], asker, "Please"), played.text("assistant", "Done.")]);
+        const answers = [await sends(helper, asker, one, chat, asks[0]), await sends(third, asker, two, chat, asks[1])];
+        for (const work of [one, two]) expect(await workforce.learn(work)).toBe(true);
+        played.run(chat, [receives(answers[0], helper, "Done.", asks[0]), receives(answers[1], third, "Done.", asks[1]), played.text("assistant", "All done.")]);
+        await workforce.learn(chat);
+        const form = played.form()!;
+        played.fill(form.id, { jobs: { "job-1": { asked_for, from, result: "Done." } } });
+        await workforce.learn(form.id);
+        return (await jobs(asker)).find(job => job.work.title === mark)!;
+      };
+      const ordered = played.call("order_place", {}, "Order 5", false, "zorblat"), read = played.call("computer", { action: "screenshot" }, "Hooks 12", false, "aicafe");
+      expect(await run("did-self", "action", ordered, ["told-1"])).toMatchObject({ status: "completed", work: { helped: { [helper]: "did", [third]: "said" } } });
+      expect(await run("did-other", "action", ordered, ["told-2"])).toMatchObject({ status: "unknown" });
+      expect(await run("read-self", "figures", read, ["told-1"])).toMatchObject({ status: "completed", work: { helped: { [helper]: "looked", [third]: "said" } } });
+      expect(await run("read-other", "figures", read, ["told-2"])).toMatchObject({ status: "unknown" });
+      // Looking is not doing, and doing also covers what had to be looked up.
+      expect(await run("read-not-did", "action", read, ["told-1"])).toMatchObject({ status: "unknown" });
     });
 
     it("keeps a colleague's answer with the first job when the owner's second message sent the question", async () => {

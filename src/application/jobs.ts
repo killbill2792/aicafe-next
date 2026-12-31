@@ -105,11 +105,12 @@ export const newJob = (work: Pick<JobWork, "title"> & Partial<JobWork>): JobWork
 const sameTurn = (a: JobTurn) => (b: JobTurn) => a.session === b.session && a.turn === b.turn;
 const distinct = <T>(...lists: (readonly T[] | undefined)[]) => [...new Set(lists.flatMap(list => list ?? []))];
 
-/** The job with what this turn adds: the turn itself when its own employee did it, and everything it now waits for. */
-export function withTurn(work: JobWork, session: string, facts: TurnFacts, own: boolean, steps: readonly JobStep[]): JobWork {
+/** The job with what this turn adds: the turn itself when its own employee did it and not a `colleague`, and everything it now waits for. */
+export function withTurn(work: JobWork, session: string, facts: TurnFacts, colleague: string | undefined, steps: readonly JobStep[]): JobWork {
   const turn = { session, turn: facts.turn }, asked = work.asked ?? {};
   // What a colleague did for it shows that it was done, when only the colleague's message reaches the one who asked.
-  const helped = own ? work.helped : work.helped === "did" || facts.changed ? "did" as const : facts.looked ? "looked" as const : work.helped ?? "said" as const;
+  const own = colleague === undefined, before = own ? undefined : work.helped?.[colleague];
+  const helped = own ? work.helped : { ...work.helped, [colleague]: before === "did" || facts.changed ? "did" as const : facts.looked ? "looked" as const : before ?? "said" as const };
   // In a chat the owner's next words close the questions before them.
   const open = (asked.questions ?? []).filter(q => !(q.session === session && (facts.from.by === "owner" || facts.answered.includes(q.call))));
   return { ...work, ...(own && !work.turns.some(sameTurn(turn)) ? { turns: [...work.turns, turn] } : {}), ...(helped ? { helped } : {}), asked: {
@@ -134,7 +135,7 @@ export const unsettled: ReadonlySet<JobStatus> = new Set(["unknown", "failed", "
 /** An earlier job with what a later one in the same chat adds to it. The owner's words there answered what was asked before them. */
 export function joined(earlier: JobWork, later: JobWork, session: string): JobWork {
   const { wait: _wait, why: _why, form: _form, ...work } = earlier, { asked = {} } = earlier, more = later.asked ?? {};
-  return { ...work, turns: [...work.turns, ...later.turns.filter(turn => !work.turns.some(sameTurn(turn)))], ...(later.helped ? { helped: later.helped } : {}), asked: {
+  return { ...work, turns: [...work.turns, ...later.turns.filter(turn => !work.turns.some(sameTurn(turn)))], ...(later.helped ? { helped: { ...work.helped, ...later.helped } } : {}), asked: {
     questions: [...(asked.questions ?? []).filter(q => q.session !== session), ...more.questions ?? []], messages: distinct(asked.messages, more.messages), steps: [...asked.steps ?? [], ...more.steps ?? []] } };
 }
 /** Why a job failed whose run the AI service ended early: nothing its employee did. */

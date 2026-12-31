@@ -191,7 +191,7 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   /** What the business already has that this work names, and the saved ways of working it may have followed. */
   things?: { id: string; name: string; what: string }[]; methods?: KnowledgeVersion[];
   /** The jobs it asks about, each with the turns that were done for it, and the turns of jobs that are not over yet. */
-  jobs?: { id: string; turns: JobTurn[]; /** The turns since its result was due, when this form is to measure it. */ measure?: string[]; must?: readonly string[];
+  jobs?: { id: string; turns: JobTurn[]; /** Turns of earlier jobs in the same chat that were learned from already: only what was looked at in them. */ before?: JobTurn[]; /** The turns since its result was due, when this form is to measure it. */ measure?: string[]; must?: readonly string[];
     /** The jobs already open in the same chat, one of which these words may go on with. */ chat?: { id: string; turns: JobTurn[] }[] }[]; held?: string[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
@@ -467,6 +467,8 @@ export type JobWork = {
   plan?: string;
   /** What its employee did for it that nothing was learned from yet. */
   turns: JobTurn[];
+  /** Where it was last worked on, once it is over: a later question in the same chat can rest on what was looked at there. */
+  done?: JobTurn[];
   /** Every try and how it ended, oldest first. With `request` it was one request made for the job, not a run of the job itself. */
   attempts: { at: number; status: JobStatus; session?: string; why?: string; request?: WorkRequest["kind"] }[];
   asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: JobStep[] };
@@ -474,8 +476,8 @@ export type JobWork = {
   /** What it is to change, for a job whose result shows only later: the days to count, and how many stretches of the same length before them. */
   review?: { metric: string; unit: string; better: "more" | "less"; before: number; period: ReviewPeriod };
   outcome?: { result: "met" | "missed" | "inconclusive"; comparison: string };
-  /** What a colleague's own work for it shows: that something was looked at, or done. */
-  helped?: "said" | "looked" | "did";
+  /** What each colleague's own work for it shows, by their ID: that something was looked at, or done. One never vouches for another. */
+  helped?: Record<string, "said" | "looked" | "did">;
   /** The jobs that were open in the same chat when the owner asked for this. Its employee says whether it goes on with one of them. */
   chat?: string[];
   /** Why it was done this way, and what shows how it ended: the calls that did it, the reads made and the words received. */
@@ -1473,15 +1475,16 @@ export class WorkforceStore {
   }
 
   /** The owner's jobs, newest first: the open ones, and with a time also every one since then. */
-  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids, methods, asking, refusedIn }: { employeeId?: string; since?: number; ids?: readonly string[]; methods?: readonly string[]; asking?: { session: string; calls: readonly string[] }; refusedIn?: string } = {}) {
+  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids, methods, asking, refusedIn, doneIn }: { employeeId?: string; since?: number; doneIn?: string; ids?: readonly string[]; methods?: readonly string[]; asking?: { session: string; calls: readonly string[] }; refusedIn?: string } = {}) {
     return (await connection.query<{ id: string; employeeId: string; status: JobStatus; at: Date; settledAt: Date | null; work: JobWork }>(
       `select request_id as id, recipient_id as "employeeId", job_status as status, job_at as at, job_settled_at as "settledAt", job as work
        from aicafe_workforce.work_requests where business_id=$1 and requester_id=$2 and kind='job' and ($3::uuid is null or recipient_id=$3)
          and case when $5::uuid[] is not null then request_id=any($5) when $6::text[] is not null then job#>>'{method,id}'=any($6)
            when $8::text[] is not null then exists (select from unnest($8) as call where job @> jsonb_build_object('asked',jsonb_build_object('questions',jsonb_build_array(jsonb_build_object('session',$7::text,'call',call)))))
            when $9::text is not null then job_status='refused' and job @> jsonb_build_object('attempts',jsonb_build_array(jsonb_build_object('session',$9::text)))
+           when $10::text is not null then job @> jsonb_build_object('done',jsonb_build_array(jsonb_build_object('session',$10::text)))
            else job_settled_at is null or job_at >= to_timestamp($4::float8/1000) end
-       order by job_at desc, request_id`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null, methods ?? null, asking?.session ?? null, asking?.calls ?? null, refusedIn ?? null])).rows
+       order by job_at desc, request_id limit case when $10::text is not null then 5 end`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null, methods ?? null, asking?.session ?? null, asking?.calls ?? null, refusedIn ?? null, doneIn ?? null])).rows
       .map((row): Job => ({ ...row, at: row.at.getTime(), settledAt: row.settledAt?.getTime() ?? null }));
   }
 

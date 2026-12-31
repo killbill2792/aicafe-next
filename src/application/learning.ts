@@ -14,7 +14,7 @@ import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeLink, R
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
 // names a role, a task or a provider.
 
-type Entry = { id: string; owner?: string; asked?: string; told?: string; me?: string; tool?: string; args?: string; result?: string };
+type Entry = { id: string; earlier?: true; owner?: string; asked?: string; told?: string; me?: string; tool?: string; args?: string; result?: string };
 export type LearningNote = { id: string; path: string; content: string; revision: number; updated_at: number };
 
 const shown = 300, replyShown = 2_000, recordBudget = 24_000, entryLimit = 150;
@@ -68,7 +68,7 @@ function ownerAnswers(output: unknown) {
 const ownMemory = /^(notes|history)\.|^list_mcp_/;
 /** The read this item is, when it brought something from outside the app's own memory and team: any connected service, the
  * café computer or the web. The one test for a plan's check, a lesson and an everyday save alike. */
-function sourceRead(item: AgentSessionItem): SourceRead | undefined {
+export function sourceRead(item: AgentSessionItem): SourceRead | undefined {
   if (item.type === "web_search_call") return item.id && item.status === "completed" ? { call: item.id, tool: item.type, outside: true } : undefined;
   if (item.type !== "mcp_call" || !item.id || !item.name || item.status !== "completed" || item.name === connectionStep
     || ownTools.has(item.name) || drawingTools.has(item.name) || ownMemory.test(item.name) || mcpCallFailed(item)) return;
@@ -163,8 +163,9 @@ export function withProof<K extends CafeKnowledge>(row: K) {
  * Turns in `keep` stay whatever happened in them. Those in `held` belong to a job that is not over: only the owner's words
  * bring one in. `reads` are the entries that brought something from outside the app's own memory and team, `said` the
  * messages behind an entry, `worked` the entries that show something was read, done or answered, `did` those where something was
- * sent, made or changed, `acts` the calls that did it, `tried` those that looked and got nothing back, `part` what an act did not reach, `told` who sent each message of the team, and `turnOf` the turn of each entry. `elsewhere` names the session of a turn from another one. */
-export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet<string> = new Set(), held: ReadonlySet<string> = new Set(), elsewhere: ReadonlyMap<string, string> = new Map()) {
+ * sent, made or changed, `acts` the calls that did it, `tried` those that looked and got nothing back, `part` what an act did not reach, `told` who sent each message of the team, and `turnOf` the turn of each entry. `elsewhere` names the session of a turn from another one,
+ * and `earlier` the turns that were learned from before. */
+export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet<string> = new Set(), held: ReadonlySet<string> = new Set(), elsewhere: ReadonlyMap<string, string> = new Map(), earlier: ReadonlySet<string> = new Set()) {
   type Turn = { entries: Omit<Entry, "id">[]; owner: boolean; written: boolean; used: boolean };
   const sources = new Map<Omit<Entry, "id">, SourceRead & { turn: string; text: string }>(), spoken = new Map<Omit<Entry, "id">, SavedProof["messages"][number]>(), succeeded = new Set<Omit<Entry, "id">>(), changed = new Set<Omit<Entry, "id">>(), senders = new Map<Omit<Entry, "id">, string>(), refused = new Set<Omit<Entry, "id">>(), made = new Map<Omit<Entry, "id">, SourceRead>(), short = new Map<Omit<Entry, "id">, string>(), madeIn = new Map<Omit<Entry, "id">, string>();
   const turns = new Map<string, Turn>();
@@ -219,7 +220,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
       changed.add(entry);
       continue;
     }
-    const entry = { tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
+    const entry = { ...(earlier.has(key) ? { earlier: true as const } : {}), tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
       ...("output" in item && item.output != null ? { result: cut(resultText(item.output), shown) }
         : "error" in item && item.error != null ? { result: "Failed: " + cut(JSON.stringify(item.error), shown) } : {}) };
     turn.used = true;
@@ -231,7 +232,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     if (changedSomething(item)) { changed.add(entry); if (item.id) made.set(entry, { call: item.id, tool: name, ...session }); }
     if ("call_id" in item && typeof item.call_id === "string") calls.set(item.call_id, { entry, item });
   }
-  const all = [...turns].filter(([key, turn]) => keep.has(key) || turn.owner || (!turn.written && turn.used && !held.has(key)))
+  const all = [...turns].filter(([key, turn]) => keep.has(key) || earlier.has(key) || turn.owner || (!turn.written && turn.used && !held.has(key)))
     .flatMap(([key, turn]) => turn.entries.map(entry => (madeIn.set(entry, key), entry)));
   // Every word of the owner stays; the latest other entries fill what is left.
   const kept = new Set(all.filter(entry => entry.owner !== undefined));
@@ -419,6 +420,7 @@ export const learningInput = (record: readonly Entry[], notes: readonly { conten
     return { id: "waiting-" + (i + 1), title: row.subject, plan: row.lesson, period, method, material, who: who?.name };
   }))] : []),
   ...(plans?.people.length ? ["People:\n" + JSON.stringify(plans.people.map(({ name, role }, i) => ({ id: "person-" + (i + 1), name, role })))] : []),
+  ...(record.some(entry => entry.earlier) ? ["Entries marked earlier were looked at for a question that is already closed. They only show what a later answer rests on: learn nothing new from them."] : []),
   "Record of the work that just ended:\n" + JSON.stringify(record),
 ].join("\n");
 

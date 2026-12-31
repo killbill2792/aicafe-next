@@ -9,7 +9,7 @@ import { goalOf, planText, withoutOwnDays } from "./plan-words";
 import { cafeDay, cafeNow, cafeTimes, clockTime, dueWords, fallbackZone, inCafeTime, localClock, momentWords, noteTime, sourceBusinessDay, zoneName } from "./cafe-clock";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
-import { checkedResult, checkReads, conceptNames, cut, isLog, formJobs, ownersAnswer, requestWords, teamsWords, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, isThing, lessonLinks, namedProof, namedThings, noteShown, onlyOutside, plainEntry, plainName, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, workRecord, workThings, type Concept, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, conceptNames, cut, isLog, formJobs, ownersAnswer, requestWords, teamsWords, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, isThing, lessonLinks, namedProof, namedThings, noteShown, onlyOutside, plainEntry, plainName, proofLater, proofOnly, recordTopic, repeatedEntries, rests, resultsPath, savedEntries, withProof, sourceRead, workRecord, workThings, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -418,7 +418,7 @@ export function responsibilityLibrary(employee: Pick<Employee, "id" | "business_
 }
 
 /** Every turn a job in a form can be answered from, its own first. */
-const jobTurns = (job: NonNullable<LearningForm["jobs"]>[number]) => [...job.turns, ...(job.chat ?? []).flatMap(open => open.turns)];
+const jobTurns = (job: NonNullable<LearningForm["jobs"]>[number]) => [...job.before ?? [], ...job.turns, ...(job.chat ?? []).flatMap(open => open.turns)];
 /** Which of these jobs each turn was for. */
 const jobsOfTurns = (jobs: NonNullable<LearningForm["jobs"]>) => { const of = new Map<string, string[]>(); for (const { id, turns } of jobs) for (const { turn } of turns) of.set(turn, [...of.get(turn) ?? [], id]); return of; };
 /** What a responsibility of the library is measured by. The owner's own have the defaults. */
@@ -3643,9 +3643,10 @@ export class Workforce {
       if (!followed) return false;
       if (behind) await this.keepProof(owner, employee, source.id, behind, followed.jobOf);
       const jobs = followed.judged;
+      const before = new Set(jobs.flatMap(job => job.before ?? []).map(({ turn }) => turn));
       const readWork = async (checks: LearningForm["checks"] & {}, plans: LearningForm["plans"] & {}) => {
-        const earlier = await this.workedEarlier(source.id, [...checks.flatMap(check => check.turns.map(turn => ({ session: source.id, turn }))), ...jobs.flatMap(jobTurns)], unread);
-        return { asked: earlier.asked, ...workRecord([...earlier.items, ...unread], new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn), ...jobs.flatMap(job => jobTurns(job).map(({ turn }) => turn))]), new Set(followed.held), earlier.elsewhere) };
+        const earlier = await this.workedEarlier(source.id, [...checks.flatMap(check => check.turns.map(turn => ({ session: source.id, turn }))), ...jobs.flatMap(jobTurns)], unread, before);
+        return { asked: earlier.asked, ...workRecord([...earlier.items, ...unread], new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn), ...jobs.flatMap(job => jobTurns(job).map(({ turn }) => turn))]), new Set(followed.held), earlier.elsewhere, before) };
       };
       const work = await readWork(checks, plans), { record, reads } = work, to = unread.length ? work.to : state.learned;
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
@@ -3799,7 +3800,7 @@ export class Workforce {
           // What was left of it went to a later job, or its own employee has finished it: a colleague's later words change neither.
           if (next.work.into || (settledJob(next.status) && !own(next))) continue;
           const { wait: _wait, why: _why, result, nothingNew: _nothing, ...rest } = next.work, work = rest.review && result ? { ...rest, result } : rest;
-          const did = withTurn(settledJob(next.status) || !next.work.plan ? work : next.work, source.id, next.work.plan ? { ...fact, questions: [], messages: [] } : fact, own(next), next.work.plan ? [] : steps);
+          const did = withTurn(settledJob(next.status) || !next.work.plan ? work : next.work, source.id, next.work.plan ? { ...fact, questions: [], messages: [] } : fact, own(next) ? undefined : current.id.toLowerCase(), next.work.plan ? [] : steps);
           entry.next = { ...next, status: settledJob(next.status) || next.status === "scheduled" ? "in_progress" : next.status, work: run?.failed ? noted(did, run.failed, at, source.id) : did };
           entry.touched = run?.failed ?? "worked";
           if (!next.work.plan) {
@@ -3861,10 +3862,18 @@ export class Workforce {
       }
       await this.carryEarlier(owner, ran, zone, connection);
       if (changed) await this.store.signalActivity(connection, owner);
-      return { judged: judged.map(({ id, work }): NonNullable<LearningForm["jobs"]>[number] => {
+      // A question can rest on what was looked at for one before it in the same chat, also when that was learned from already.
+      const asks = judged.filter(job => !job.work.occurrence && !job.work.plan), given = new Set(judged.flatMap(job => job.work.turns.map(({ turn }) => turn)));
+      const fresh = new Set(facts.map(({ turn }) => turn));
+      const near = !asks.length ? [] : [...new Map([...await this.store.jobs(owner, connection, { employeeId: current.id, doneIn: source.id }), ...mine().filter(job => !judged.includes(job))].map(job => [job.id, job])).values()]
+        .sort((a, b) => a.at - b.at).flatMap(job => [...job.work.done ?? [], ...job.work.turns].flatMap(turn => turn.session === source.id && !fresh.has(turn.turn) ? [{ at: job.at, turn }] : [])).slice(-6);
+      return { judged: judged.map(({ id, at, work }): NonNullable<LearningForm["jobs"]>[number] => {
         const must = work.review ? undefined : cardMeasures(work.occurrence?.key)?.reads;
         const chat = (work.chat ?? []).flatMap(id => { const open = jobs.get(id)?.next; return open && (!settledJob(open.status) || open.status === "refused") ? [{ id, turns: open.work.turns }] : []; });
-        return { id, turns: work.turns, ...(must ? { must } : {}), ...(chat.length ? { chat } : {}), ...(work.review ? { measure: work.turns.flatMap(({ turn }) => facts.some(fact => fact.turn === turn) ? [turn] : []) } : {}) };
+        for (const { turns } of chat) for (const { turn } of turns) given.add(turn);
+        const before = !asks.some(job => job.id === id) ? [] : near.flatMap(({ at: then, turn }) => !given.has(turn.turn) && (then <= at || work.turns.some(({ turn }) => fresh.has(turn))) ? [turn] : []);
+        for (const { turn } of before) given.add(turn);
+        return { id, turns: work.turns, ...(before.length ? { before } : {}), ...(must ? { must } : {}), ...(chat.length ? { chat } : {}), ...(work.review ? { measure: work.turns.flatMap(({ turn }) => facts.some(fact => fact.turn === turn) ? [turn] : []) } : {}) };
       }), held: [...held], jobOf };
     });
   }
@@ -3872,7 +3881,7 @@ export class Workforce {
   /** A job in its new state. One that is over keeps no turns to learn from and waits for nothing. */
   private endJob(job: Job, { status, wait, why, result, nothingNew, nothing }: JobState, now: number, session?: string, how: Pick<JobWork, "said" | "because" | "proof"> = {}): Job {
     const { wait: _wait, why: _why, form: _form, chat, ...work } = job.work, over = settledJob(status);
-    return { ...job, status, work: { ...(over || status === "blocked" ? noted(work, status, now, session, why) : work), ...(over ? { turns: [] } : {}), ...(wait ? { wait } : {}), ...(why ? { why } : {}),
+    return { ...job, status, work: { ...(over || status === "blocked" ? noted(work, status, now, session, why) : work), ...(over ? { turns: [], ...(work.turns.length ? { done: [...(work.done ?? []).filter(({ session, turn }) => !work.turns.some(now => now.session === session && now.turn === turn)), ...work.turns].slice(-6) } : {}) } : {}), ...(wait ? { wait } : {}), ...(why ? { why } : {}),
       ...(result ? { result } : {}), ...(nothingNew ? { nothingNew } : {}), ...(nothing ? { nothing } : {}), ...(over ? how : chat ? { chat } : {}) } };
   }
 
@@ -3912,8 +3921,8 @@ export class Workforce {
       const found = await this.store.jobs(owner, connection, { ids: [...asked.keys()] });
       const team = new Set((await this.store.employees(owner, connection)).map(e => e.id.toLowerCase()));
       // A colleague's answer is weighed once it is known what they did for it, and their work can be read a little later than their answer.
-      const rests = (job: Job) => { const named = answer?.jobs["job-" + (asked.get(job.id)! + 1)]; return [...named?.from ?? [], ...Object.values(named?.looked ?? {})].some(id => team.has(work?.told.get(id ?? "") ?? "")); };
-      if (now - form.at < unreadSenderMs && found.some(job => !job.work.helped && job.work.form?.session === sessionId && rests(job))) return;
+      const rests = (job: Job) => { const named = answer?.jobs["job-" + (asked.get(job.id)! + 1)]; return [...named?.from ?? [], ...Object.values(named?.looked ?? {})].some(id => { const sender = work?.told.get(id ?? "") ?? ""; return team.has(sender) && !job.work.helped?.[sender]; }); };
+      if (now - form.at < unreadSenderMs && found.some(job => job.work.form?.session === sessionId && rests(job))) return;
       // The check of a plan was settled just before, so its job may be over as well.
       const plans = (await this.store.jobs(owner, connection, { employeeId: current.id })).filter(job => job.work.plan && !asked.has(job.id));
       const facts = await this.store.jobFacts(owner, plans, connection), over = new Set<string>(), open = new Set<string>();
@@ -3931,10 +3940,10 @@ export class Workforce {
         // Something else has happened to it since the form asked: that decides.
         if (!named || !work) return this.endJob(job, { status: "unknown", why: "The work ended without saying what came of it." }, now, sessionId, { said: "app" });
         const inside = new Set(turns.map(({ turn }) => turn)), its = (id: string) => inside.has(work.turnOf.get(id) ?? ""), told = [...work.told].filter(([id]) => its(id));
-        const of = (enough: boolean) => told.flatMap(([id, sender]) => sender && (!team.has(sender) || enough) ? [id] : []);
-        const did = new Set([...[...work.did].filter(its), ...of(job.work.helped === "did")]), own = new Set([...[...work.reads.keys()].filter(its), ...of(job.work.helped === "did" || job.work.helped === "looked")]);
+        const of = (...enough: ("looked" | "did")[]) => told.flatMap(([id, sender]) => { const helped = job.work.helped?.[sender]; return sender && (!team.has(sender) || (helped && helped !== "said" && enough.includes(helped))) ? [id] : []; });
+        const did = new Set([...[...work.did].filter(its), ...of("did")]), own = new Set([...[...work.reads.keys()].filter(its), ...of("looked", "did")]);
         // The next question in a chat can be answered from what was looked at for an earlier one, never from what came later. It then says so.
-        const order = [...new Set(work.turnOf.values())], began = Math.min(...order.flatMap((turn, i) => inside.has(turn) ? [i] : [])), reads = job.work.occurrence ? own : new Set([...own, ...[...work.reads.keys()].filter(id => order.indexOf(work.turnOf.get(id)!) < began)]);
+        const order = [...new Set(work.turnOf.values())], last = Math.max(...order.flatMap((turn, i) => inside.has(turn) ? [i] : [])), reads = job.work.occurrence ? own : new Set([...own, ...[...work.reads.keys()].filter(id => order.indexOf(work.turnOf.get(id)!) < last)]);
         const borrowed = named.asked_for === "figures" && !named.from.some(id => own.has(id));
         const acts = named.asked_for === "action" ? named.from.flatMap(id => its(id) ? work.acts.get(id) ?? [] : []) : [], shown = [...named.from, ...Object.values(named.looked).flatMap(id => id ?? [])];
         // What was asked for in a chat has turns of its own, so everything looked at in them was for it.
@@ -5647,14 +5656,14 @@ export class Workforce {
    * answered from, and those of a job that ends now, also from an earlier day's session. What was asked in them is not learned
    * from twice: `asked` only says what the job was, and an answer of the owner's is left out. What a colleague or staff member
    * said stands behind the job, so that is read again with it. */
-  private async workedEarlier(sessionId:string, turns:readonly JobTurn[], unread:readonly AgentSessionItem[]) {
+  private async workedEarlier(sessionId:string, turns:readonly JobTurn[], unread:readonly AgentSessionItem[], looked:ReadonlySet<string>) {
     const read=new Set(unread.flatMap(item=>"turn_id" in item && item.turn_id ? [item.turn_id] : []));
     const items:AgentSessionItem[]=[], elsewhere=new Map<string,string>(), asked=new Map<string,string>();
     for(const {session,turn} of new Map(turns.map(turn=>[turn.session+"/"+turn.turn,turn])).values())if(!read.has(turn)){
       if(session!==sessionId)elsewhere.set(turn,session);
       try{
         for await(const item of this.agents.turnItems(session,turn))
-          if("status" in item && item.status==="in_progress")continue;
+          if("status" in item && item.status==="in_progress" || looked.has(turn) && !sourceRead(item))continue;
           else if(item.type==="message" && item.role==="user"){ const words=requestWords(item); if(teamsWords(item))items.push(item); else if(words)asked.set(turn,words); }
           else if(!ownersAnswer(item))items.push(item);
         // A deleted chat has nothing left to learn from.

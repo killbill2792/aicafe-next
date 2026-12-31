@@ -5,7 +5,7 @@ import { jobStatuses } from "../business/workforce-store";
 import { libraryCards, type Due } from "../../lib/luna/workforce/responsibility-library";
 import { addCalendarDays, clockTime, dueWords, localClock } from "./cafe-clock";
 import { switchedOnResponsibilities } from "./workforce";
-import { cutOff, dueSince, jobEnd, jobEnding, jobEntry, jobLines, longestWaitMs, newJob, noted, periodOf, planState, runsAt, shownJob, turnFacts, waitsFor, withMoved, withTurn, workMeasures } from "./jobs";
+import { cutOff, dueSince, jobEnd, joined, jobEnding, jobEntry, jobLines, longestWaitMs, newJob, noted, periodOf, planState, runsAt, shownJob, turnFacts, waitsFor, withMoved, withTurn, workMeasures } from "./jobs";
 import { colleaguePrefix, planPrefix, standingInputs } from "./conversation-contract";
 
 let step = 0;
@@ -60,13 +60,20 @@ describe("what a run was for", () => {
 
   it("closes a question in a chat with the owner's next words, and keeps what was asked elsewhere", () => {
     const asked = turnFacts([says("a", "user", "Order cups"), item("a", { type: "function_call", name: "prompt_user", call_id: "q1", arguments: "{}" })])[0], next = turnFacts([says("b", "user", "The large ones")])[0];
-    const work = withTurn({ ...newJob({ title: "Cups" }), asked: { questions: [{ session: "other", call: "q0" }] } }, "chat", asked, true, []);
+    const work = withTurn({ ...newJob({ title: "Cups" }), asked: { questions: [{ session: "other", call: "q0" }] } }, "chat", asked, undefined, []);
     expect(work).toMatchObject({ turns: [{ session: "chat", turn: "a" }], asked: { questions: [{ session: "other", call: "q0" }, { session: "chat", call: "q1" }] } });
     // The same end delivered twice adds nothing.
-    expect(withTurn(work, "chat", asked, true, [])).toEqual(work);
-    expect(withTurn(work, "chat", next, true, []).asked?.questions).toEqual([{ session: "other", call: "q0" }]);
+    expect(withTurn(work, "chat", asked, undefined, [])).toEqual(work);
+    expect(withTurn(work, "chat", next, undefined, []).asked?.questions).toEqual([{ session: "other", call: "q0" }]);
     // A colleague's run adds what it asked for, and no turns of its own.
-    expect(withTurn(work, "helper", next, false, []).turns).toEqual(work.turns);
+    expect(withTurn(work, "helper", next, "helper", []).turns).toEqual(work.turns);
+    // Each colleague's part is kept apart, the most that they did counts, and a run of its own adds nothing to it.
+    const adds = (work: JobWork, who: string | undefined, did: object) => withTurn(work, "s", { ...next, ...did }, who, []);
+    const both = adds(adds(adds(work, "a", { changed: true }), "b", {}), "a", { looked: true });
+    expect(both.helped).toEqual({ a: "did", b: "said" });
+    expect(adds(both, "b", { looked: true }).helped).toEqual({ a: "did", b: "looked" });
+    expect(adds(both, undefined, { changed: true }).helped).toEqual(both.helped);
+    expect(joined(both, adds(work, "c", { looked: true }), "s").helped).toEqual({ a: "did", b: "said", c: "looked" });
   });
 
   it("reads a plan's state from the owner's answer and its own finding", () => {
