@@ -88,7 +88,20 @@ export type Lesson = {
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
 /** Source identities reference evidence, never a permission or copied vendor row. */
 export type KnowledgeReference = { system: string; scope: string; kind: string; id: string };
-export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
+/** How one thing relates to another. An amount and the version of the thing it is for are part of the relationship, so two sizes
+ * never look the same. When it holds is on the entry that carries it. */
+export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference; quantity?: number; unit?: string; variant?: string };
+/** Where this business's own entries are, for a link to one of them. */
+export const ownSystem = "cafe-knowledge";
+const linkEnds = (link: KnowledgeLink) => [link.from, link.to].map(ref => [ref.system, ref.scope, ref.kind, ref.id]);
+const plainWords = (text: string | undefined) => (text ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+/** What a link says, whole: the one comparison of two links, wherever links are compared. */
+export const linkKey = (link: KnowledgeLink) => JSON.stringify([...linkEnds(link), link.relation, link.quantity ?? null, plainWords(link.unit), plainWords(link.variant)]);
+/** A saved entry's links with these added. A new amount for the same relationship takes the place of the old one. */
+export function withLinks(saved: readonly KnowledgeLink[], added: readonly KnowledgeLink[]) {
+  const about = (link: KnowledgeLink) => JSON.stringify([...linkEnds(link), plainWords(link.relation), plainWords(link.variant)]), given = new Map(added.map(link => [about(link), link]));
+  return [...saved.filter(link => !given.has(about(link))), ...given.values()];
+}
 export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
 /** A completed call that brought something from outside the app, for any connected service, the café computer or the web. */
@@ -167,6 +180,8 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[];
   /** The employee's proposals the owner had not answered when this work measured a plan. */
   waiting?: KnowledgeVersion[];
+  /** What the business already has that this work names, and the saved ways of working it may have followed. */
+  things?: { id: string; name: string; what: string }[]; methods?: KnowledgeVersion[];
   /** The jobs it asks about, each with the turns that were done for it, and the turns of jobs that are not over yet. */
   jobs?: { id: string; turns: JobTurn[] }[]; held?: string[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
@@ -191,6 +206,10 @@ export const sameVersion = (row: Pick<CafeKnowledge, "id" | "revision" | "eviden
   (row.revision === ref.revision || (row.revision === ref.revision + 1 && row.evidence?.proof?.of === ref.revision));
 /** The same test for a later row, given the version named before it. */
 const onlyProof = (row: string, revision: string) => `(${row}.revision=${revision}+1 and not ${row}.retired and ${row}.evidence->'proof'->>'of'=(${revision})::text)`;
+
+/** An outside object that more current entries than this name is a place they share, such as the account or a whole report,
+ * and says nothing about what any two of them have in common. */
+const sharedBy = 20;
 
 /** One hop over a single, already authorized café snapshot. A citation is a
  * discovery key, never an assertion about what a source proves. Do not join
@@ -235,11 +254,10 @@ export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], busines
     };
     for (const [id] of row.source.matchAll(knowledgeIdPattern)) legacy(id);
     for (const link of row.links) for (const ref of [link.from, link.to]) {
-      if (ref.system === "cafe-knowledge" && ref.scope === businessId) legacy(ref.id);
-      // Only concrete legacy objects are useful discovery neighbors. All
-      // other identities remain searchable through the exact reference query.
-      if (!/^(ingredient|menuitem|modifier|variant|supplieritem|invoiceline|recipeversion)$/.test(
-        ref.kind.toLowerCase().replace(/[-_ ]/g,""))) continue;
+      // One of the business's own entries is cited, never a key: two entries about one thing meet at that thing.
+      if (ref.system === ownSystem) { if (ref.scope === businessId) legacy(ref.id); continue; }
+      // An account or a location is where things are, not one of them.
+      if (ref.id === ref.scope) continue;
       ids.add("endpoint:" + JSON.stringify([ref.system, ref.scope, ref.kind, ref.id]));
     }
     keys.set(row.id, [...ids]);
@@ -249,6 +267,7 @@ export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], busines
       else byKey.set(key, [row]);
     }
   }
+  for (const [key, group] of byKey) if (group.length > sharedBy) byKey.delete(key);
   // Expand each key and claim once even when many lexical hits share it.
   return (id: string, visited = new Set<string>()) => {
     const neighbors = new Set<K>();
@@ -268,7 +287,7 @@ export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], busines
     for (const key of keys.get(id) ?? []) {
       if (visited.has(key)) continue;
       visited.add(key);
-      for (const record of byKey.get(key)!) discovery.add(record);
+      for (const record of byKey.get(key) ?? []) discovery.add(record);
     }
     for (const record of direct) addCompeting(record);
     for (const record of discovery) add(record);
@@ -331,6 +350,7 @@ function dayResult(row: CafeKnowledge, labels: Readonly<Record<string, string>>)
   return { result: JSON.stringify([id, day, plain(about.replace(/[-–—:;,.()|·]+/g, " "))]), measured: measure && JSON.stringify(
     [measure.metric, measure.unit, measure.grain, measure.variant ?? "", undated(measure.period, period)].map(plain)) };
 }
+export const isDayResult = (row: CafeKnowledge, labels: Readonly<Record<string, string>>) => !!dayResult(row, labels);
 
 /** The words that may widen a search which nothing fully matches. Whatever the search states exactly is a condition,
  * not a hint: a quote, a negation, a calendar date, or an identifier (a record UUID, or a source ID such as
@@ -440,6 +460,8 @@ export type JobWork = {
   attempts: { at: number; status: JobStatus; session?: string; why?: string }[];
   asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: number[] };
   wait?: JobWait; why?: string; result?: string;
+  /** What of the business it was about, and the saved way of working that was followed. */
+  about?: { id: string; name: string }[]; method?: KnowledgeVersion;
   /** Everything it had to look at was looked at, and nothing had changed. */
   nothingNew?: true;
   /** The later job that took over what was left of this one. */
@@ -1856,9 +1878,7 @@ export class WorkforceStore {
     // Preserve case-sensitive provider identities and relationship direction.
     // Repeating an identical link or concept does not create another location.
     const scope = (links: KnowledgeLink[], concepts: string[]) => {
-      const key = (ref: KnowledgeReference) => [ref.system, ref.scope, ref.kind, ref.id];
-      const relationships = links.map(l => JSON.stringify([key(l.from),l.relation,key(l.to)]));
-      return JSON.stringify([[...new Set(relationships)].sort(), [...new Set(concepts)].sort()]);
+      return JSON.stringify([[...new Set(links.map(linkKey))].sort(), [...new Set(concepts)].sort()]);
     };
     const requested = scope(value.links ?? [], value.conceptIds ?? []);
     const subject = normalize(value.subject), topic = normalize(value.topic), since = Date.parse(value.effectiveFrom ?? "");
@@ -1936,16 +1956,19 @@ export class WorkforceStore {
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
 
-  /** A replacement is a complete new version under the same rules as a first contribution;
-   * retirement copies the current version. Prior revisions stay as immutable evidence. */
+  /** A replacement is a complete new version under the same rules as a first contribution, except that the links and concepts
+   * it does not name stay as they are: a lesson put in better words is still about the same things. Retirement copies the
+   * current version. Prior revisions stay as immutable evidence. */
   async reviseCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, revision: number,
     value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const version = value
-      ? "$6,$7,$8,$9,$10::text[],coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
+      ? "$6,$7,$8,$9,coalesce($10::text[],concept_ids),coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,false,coalesce($13::jsonb,links),$14,$15,$16,$17::jsonb"
       : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,evidence";
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
     const args = [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])];
+    if (value && !value.conceptIds) args[9] = null;
+    if (value && !value.links) args[12] = null;
     const inserted = (await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links,kind,status,role,evidence)
@@ -1969,9 +1992,9 @@ export class WorkforceStore {
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and (revision=$5::int+1 or ${onlyProof("k", "($5::int+1)")}) and not retired
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
-       and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
+       and subject=$6 and topic=$7 and lesson=$8 and source=$9 and ($10::text[] is null or concept_ids=$10::text[])
        and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
-       and links=$13::jsonb and kind=$14 and role is not distinct from $16 and ${sameEvidence("$15", "$17")}
+       and ($13::jsonb is null or links=$13::jsonb) and kind=$14 and role is not distinct from $16 and ${sameEvidence("$15", "$17")}
        and not exists (select from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
   }

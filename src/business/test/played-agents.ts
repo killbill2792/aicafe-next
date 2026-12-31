@@ -51,11 +51,12 @@ export function playedAgents() {
     /** The open form, and what an employee answers in it: everything it leaves out is empty. */
     form: () => { const [id, form] = [...forms].find(([id]) => sessions.has(id)) ?? []; return id && form ? { id, ...form, fields: (name: string) => Object.keys(form.schema.properties[name]?.properties ?? {}) } : undefined; },
     fill: (id: string, value: Record<string, unknown>) => {
-      const form = forms.get(id)!, fields = (name: string) => Object.keys(form.schema.properties[name]?.properties ?? {}), empty = (name: string, answer: object) => Object.fromEntries(fields(name).map(key => [key, answer]));
+      const form = forms.get(id)!, nothing = { now: "completed", from: [], result: "", needs: "", about: [], method: null }, fields = (name: string) => Object.keys(form.schema.properties[name]?.properties ?? {}), empty = (name: string, answer: object) => Object.fromEntries(fields(name).map(key => [key, answer]));
       sessions.get(id)!.status = "idle";
       turns.set(id, [{ id: "answer", status: "completed", created_at: seconds(), completed_at: seconds(), subagent_id: null }]);
       items.set(id, [{ id: next("item"), turn_id: "answer", ...text("assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: empty("shared", { repeats: null }), results: {}, plans: {}, waiting: {},
-        owner_messages: empty("owner_messages", { kind: "request", applies_to: "" }), jobs: empty("jobs", { now: "completed", from: [], result: "", needs: "" }), menu: [], ...value })) } as Item]);
+        owner_messages: empty("owner_messages", { kind: "request", applies_to: "" }), things: [], ...value,
+        ...(value.team ? { team: (value.team as object[]).map(lesson => ({ about: [], links: [], ...lesson })) } : {}), jobs: { ...empty("jobs", nothing), ...Object.fromEntries(Object.entries(value.jobs ?? {}).map(([job, said]) => [job, { ...nothing, ...said as object }])) } })) } as Item]);
     },
   };
 }

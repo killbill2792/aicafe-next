@@ -6,7 +6,9 @@ import { cardWords } from "./generative-ui";
 import { mcpCallFailed, serviceRead } from "./mcp-calls";
 import { goalPieces } from "../integration/business-mcp";
 import { computerTool } from "../integration/vercel-desktop";
-import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeEvidence, SavedProof, SourceRead } from "../business/workforce-store";
+import { v5 as uuidv5 } from "uuid";
+import { ownSystem, withLinks } from "../business/workforce-store";
+import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck, KnowledgeLink, KnowledgeEvidence, SavedProof, SourceRead } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
@@ -235,11 +237,13 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0, jobs = 0) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0, jobs = 0, things = 0, methods = 0) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
   const entries = shared.map((_, i) => "shared-" + (i + 1)), seen = entries.filter((_, i) => shared[i].whole);
+  const listed = (kind: string, count: number) => Array.from({ length: count }, (_, i) => kind + "-" + (i + 1));
+  const about = z.array(z.string()).describe("The names of the things under things that this is about. Empty when it is about none of them");
   const measure = z.strictObject({
     aim: z.string().describe(goalPieces.aim), direction: z.enum(["at_least", "at_most"]), target: z.number(),
     unit: z.string().describe(goalPieces.unit),
@@ -273,6 +277,12 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       lesson: z.string().describe("What stays true for later work. Figures from one day and one-time requests are already kept elsewhere"), from,
       already: oneOf(entries, "The shared entry that already says this, whoever wrote it, or null"),
       replaces: oneOf(seen, "The shared entry this one takes the place of, or null for a new entry"),
+      about,
+      links: z.array(z.strictObject({
+        from: z.string().describe("The name of one of the things"), relation: z.string().describe("Such as: uses, supplies, made on, promotes"), to: z.string().describe("The name of the other one"),
+        quantity: z.number().nullable().describe("The amount the record gives for it, or null"), unit: z.string().describe("The amount's unit as the record has it, such as: oz. Empty without an amount"),
+        variant: z.string().describe("The size, style or version it is for, such as: iced, small. Empty when it is the same for all"),
+      })).describe("How the things in this lesson relate to each other, one for each version that differs. Only what the entries in from show, never what is usual elsewhere"),
     })),
     shared: z.strictObject(Object.fromEntries(seen.map(id => [id, z.strictObject({
       repeats: oneOf(entries.filter(other => other !== id), "The other entry that already says everything this one says, or null"),
@@ -301,13 +311,17 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       from: from.describe("The entries that show it. For completed: where it was done, sent, made, read or answered. For nothing_new: the reads that were looked at"),
       result: z.string().describe("What came of it, in one plain sentence with its figure if there is one. Empty when it is not over"),
       needs: z.string().describe("For waiting, could_not_check and blocked: who or what it needs, in a few words. Otherwise empty"),
+      about,
+      method: oneOf(listed("method", methods), "The saved way of working that was followed for it, or null when none of them was"),
     })]))),
-    menu: z.array(z.strictObject({
-      item: z.string().describe("Its name exactly as this café sells it"),
-      from: from.describe("The entries that show this café already sells it: its own menu or sales, or the owner saying so. Empty when it was only an idea, a plan or a question"),
-      sold_as: z.array(roles.length ? z.enum(roles) : z.string()).describe("Every way it is sold. Empty when that is not known"),
-      ingredients: z.array(z.string()).describe("The few main ingredients an item like this is usually made with, whether or not the record says them, each as one plain everyday name. Empty when the item is not known"),
-    })).describe("Every food, drink and product this café sells that the record names, not supplies it buys"),
+    things: z.array(z.strictObject({
+      name: z.string().describe("Its name exactly as this business calls it"),
+      known: oneOf(listed("thing", things), "The thing the business already has that this is, under whatever name, or null when it has none"),
+      what: z.string().describe("What it is, in one or two everyday words, such as: supplier, machine, campaign, product, form"),
+      from: from.describe("The entries that show the business has it, uses it or sells it: its own records, or the owner saying so. Empty when it was only an idea, a plan or a question"),
+      sold_as: z.array(roles.length ? z.enum(roles) : z.string()).describe("For something sold to customers, every way it is sold. Otherwise, or when that is not known, empty"),
+      ingredients: z.array(z.string()).describe("For food and drink sold to customers: the few main ingredients an item like this is usually made with, whether or not the record says them, each as one plain everyday name. Otherwise empty"),
+    })).describe("Everything sold to customers that the record names, and any other lasting thing of the business that a lesson or a job here is about. Not people, dates, figures, or the tools and systems the work was done with"),
   });
 }
 export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
@@ -316,13 +330,16 @@ export const learningInstructions = (employee: { name: string; role: string }) =
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
-  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }, jobs: readonly { title: string; began: string; asked?: string }[] = []) => [
+  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }, jobs: readonly { title: string; began: string; asked?: string }[] = [],
+  known: { things?: readonly { name: string; what: string }[]; methods?: readonly string[] } = {}) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related entries the team already shares:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
   ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
     const { metric, unit, period, method } = evidence!.review!;
     return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
   }))] : []),
+  ...(known.things?.length ? ["Things the business already has:\n" + JSON.stringify(known.things.map(({ name, what }, i) => ({ id: "thing-" + (i + 1), name, what })))] : []),
+  ...(known.methods?.length ? ["Saved ways of working:\n" + JSON.stringify(known.methods.map((title, i) => ({ id: "method-" + (i + 1), title })))] : []),
   ...(jobs.length ? ["Jobs in this work:\n" + JSON.stringify(jobs.map((job, i) => ({ id: "job-" + (i + 1), ...job })))] : []),
   ...(plans?.rows.length ? ["Proposals from this work that have no measure yet, on " + plans.today + ":\n" + JSON.stringify(plans.rows.map((row, i) => ({ id: "plan-" + (i + 1), title: row.subject, proposal: row.lesson })))] : []),
   ...(plans?.waiting.length ? ["Your plans the owner has not answered yet, on " + plans.today + ":\n" + JSON.stringify(plans.waiting.map((row, i) => {
@@ -398,20 +415,57 @@ export function conceptNames(records: readonly { concept_id: string; label: stri
   return names;
 }
 
-/** The menu items this work showed the café sells, as shared facts that say what each one is in words every café shares. An
- * item that was only suggested or asked about is left out, and an ingredient with no published name keeps the word that was used. */
-export function menuFacts(answer: LearningAnswer, record: readonly Entry[], roles: ReadonlyMap<string, Concept>, concepts: ReadonlyMap<string, Concept>) {
-  // Only what a tool returned or the owner said can show that something is sold. An employee's own words never do.
+/** The one entry of a thing in the whole business, whatever kind of thing it is, by its plain name. ("menu-" is how the first ones were made.) */
+export const thingId = (name: string, businessId: string) => uuidv5("menu-" + plainName(name), businessId);
+/** The entries that stand for a thing of the business itself, not for something learned about it. */
+export const isThing = (row: Pick<CafeKnowledge, "id" | "subject">, businessId: string) => row.id === thingId(row.subject, businessId);
+
+/** The things of the business a record may be about, closest first: those it names whole, then those it names in part, such as a
+ * supplier by its first word. No model is asked, and what is not named is not listed. */
+export function namedThings(rows: readonly CafeKnowledge[], record: readonly Entry[], businessId: string, limit = 12) {
+  const said = " " + plainName(record.map(e => [e.asked, e.owner, e.told, e.me, e.args, e.result].filter(Boolean).join(" ")).join(" ")) + " ";
+  return rows.flatMap(row => {
+    const name = plainName(row.subject), parts = name.split(" ").filter(part => part.length > 2);
+    if (row.retired || !name || !isThing(row, businessId)) return [];
+    const near = said.includes(" " + name + " ") ? 2 : parts.filter(part => said.includes(" " + part + " ")).length / (parts.length || 1);
+    return near > 0 ? [{ near, row }] : [];
+  }).sort((a, b) => b.near - a.near || a.row.subject.localeCompare(b.row.subject)).slice(0, limit)
+    .map(({ row }) => ({ id: row.id, name: row.subject, what: row.topic.toLowerCase() }));
+}
+
+/** The things this work showed the business has, each with the entry that stands for it, by the plain names the form uses. One
+ * that was only suggested or asked about is left out. Something new becomes a shared fact that says what it is: anything that is
+ * sold, in words every business shares, and otherwise only what a lesson or a job was about. */
+export function workThings(answer: LearningAnswer, record: readonly Entry[], known: readonly { id: string; name: string; what: string }[], businessId: string, roles: ReadonlyMap<string, Concept>, concepts: ReadonlyMap<string, Concept>) {
+  // Only what a tool returned or the owner said can show that the business has something. An employee's own words never do.
   const shown = new Map(record.map(entry => [entry.id, " " + plainName([entry.owner, entry.result].filter(Boolean).join(" ")) + " "]));
-  const facts = new Map<string, Pick<CafeKnowledgeInput, "subject" | "topic" | "lesson" | "conceptIds"> & { from: string[] }>();
-  for (const { item, from, sold_as, ingredients } of answer.menu) {
-    const name = plainName(item), sold = [...new Set(sold_as)].flatMap(role => roles.get(role) ?? []);
-    const seen = from.filter(id => shown.get(id)?.includes(" " + name + " "));
-    if (!name || !sold.length || facts.has(name) || !seen.length) continue;
-    const parts = [...new Set(ingredients.map(part => part.trim().toLowerCase()).filter(Boolean))];
-    const found = [item, ...parts].flatMap(part => namedConcept(part, concepts) ?? []);
-    facts.set(name, { from: seen, subject: item.trim(), topic: "Menu", conceptIds: [...new Set([...sold, ...found].map(concept => concept.id))],
-      lesson: item.trim() + ": " + sold.map(concept => concept.label.toLowerCase()).join(", ") + "." + (parts.length ? " Usual main ingredients: " + parts.join(", ") + "." : "") + " Not a recipe or an allergen check." });
+  const named = new Set([...answer.team.flatMap(lesson => [...lesson.about, ...lesson.links.flatMap(link => [link.from, link.to])]), ...Object.values(answer.jobs).flatMap(job => job.about)].map(plainName));
+  const things = new Map<string, { id: string; what: string; name: string; fact?: Pick<CafeKnowledgeInput, "subject" | "topic" | "lesson" | "conceptIds"> & { from: string[] } }>();
+  for (const { id, name, what } of known) things.set(plainName(name), { id, name, what });
+  for (const { name: title, known: is, what: kind, from, sold_as, ingredients } of answer.things) {
+    const name = plainName(title), same = is ? known[Number(is.slice("thing-".length)) - 1] : undefined, what = kind.trim().toLowerCase();
+    if (same) things.set(name, { id: same.id, name: same.name, what: same.what });
+    const sold = [...new Set(sold_as)].flatMap(role => roles.get(role) ?? []), seen = from.filter(id => shown.get(id)?.includes(" " + name + " "));
+    if (!name || things.has(name) || !seen.length || !(sold.length || (what && named.has(name)))) continue;
+    const parts = sold.length ? [...new Set(ingredients.map(part => part.trim().toLowerCase()).filter(Boolean))] : [];
+    const found = sold.length ? [title, ...parts].flatMap(part => namedConcept(part, concepts) ?? []) : [], topic = what || "product";
+    things.set(name, { id: thingId(name, businessId), name: title.trim(), what: topic, fact: { from: seen, subject: title.trim(), topic: topic[0].toUpperCase() + topic.slice(1), conceptIds: [...new Set([...sold, ...found].map(concept => concept.id))],
+      lesson: title.trim() + ": " + (sold.length ? sold.map(concept => concept.label.toLowerCase()).join(", ") : what) + "." + (parts.length ? " Usual main ingredients: " + parts.join(", ") + "." : "") + (sold.length ? " Not a recipe or an allergen check." : "") } });
   }
-  return facts;
+  return things;
+}
+
+/** The links of a lesson: what it is about, and what it says of how those things relate, with the amount and the version it is for. */
+export function lessonLinks(lesson: Pick<LearningAnswer["team"][number], "about" | "links">, entry: string, things: ReturnType<typeof workThings>, businessId: string): KnowledgeLink[] {
+  const ref = (name: string) => { const thing = things.get(plainName(name)); return thing && { system: ownSystem, scope: businessId, kind: thing.what, id: thing.id }; };
+  const between = lesson.links.flatMap(({ from: one, relation, to: other, quantity, unit, variant }) => {
+    const from = ref(one), to = ref(other);
+    return !from || !to || from.id === to.id || !relation.trim() ? [] : [{ from, relation: relation.trim(), to,
+      ...(quantity !== null && Number.isFinite(quantity) && unit.trim() ? { quantity, unit: unit.trim() } : {}), ...(variant.trim() ? { variant: variant.trim() } : {}) }];
+  });
+  const met = new Set(between.flatMap(link => [link.from.id, link.to.id]));
+  return withLinks([], [...between, ...lesson.about.flatMap(name => {
+    const to = ref(name);
+    return !to || to.id === entry || met.has(to.id) ? [] : [{ from: { system: ownSystem, scope: businessId, kind: "lesson", id: entry }, relation: "about", to }];
+  })]);
 }

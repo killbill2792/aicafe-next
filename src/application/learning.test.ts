@@ -2,8 +2,9 @@ import { drainSessionEvents } from "./managed-lifecycle";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
+import { linkKey, withLinks, type CafeKnowledge } from "../business/workforce-store";
 import { colleaguePrefix, planPrefix, planReply, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { answerSource, checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, namedProof, proofLater, recordTopic, repeatedEntries, savedEntries, withProof, workRecord, type LearningAnswer } from "./learning";
+import { answerSource, checkedResult, checkReads, learnedNotes, learningForm, learningInput, lessonLinks, namedConcept, namedProof, namedThings, proofLater, recordTopic, repeatedEntries, savedEntries, thingId, withProof, workRecord, workThings, type LearningAnswer } from "./learning";
 import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { toastReads } from "../integration/business-mcp";
 import { toolkitLabel } from "../integration/composio";
@@ -12,6 +13,7 @@ import { googleScopes, googleTools } from "../integration/google-workspace";
 import { squareGuides, squareLabel } from "../integration/square-mcp";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
 import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
+const shop = "5d0c7f6e-1111-4222-8333-000000000001";
 
 let n = 0;
 const item = (value: Record<string, unknown>) => ({ id: "item-" + ++n, status: "completed", ...value }) as unknown as AgentSessionItem;
@@ -92,7 +94,7 @@ describe("the record of work that ended", () => {
     expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", root))).toEqual(["Tart", expect.stringContaining("render_spec: ")]);
     expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
     // A name only the employee wrote, on a card or in a reply, does not show that the café sells it.
-    expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", from: record.map(entry => entry.id), sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual([]);
+    expect([...workThings({ team: [], jobs: {}, things: [{ name: "Honeycomb", known: null, what: "snack", from: record.map(entry => entry.id), sold_as: ["sweet-snack"], ingredients: [] }] } as unknown as LearningAnswer, record, [], shop, menuRoles(), foodNames()).keys()]).toEqual([]);
   });
 });
 
@@ -162,7 +164,7 @@ describe("what stands behind a save", () => {
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, jobs: {}, menu: [],
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, jobs: {}, things: [],
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -177,7 +179,7 @@ describe("the form about it", () => {
     expect(form.safeParse(answer({ shared, owner_messages: { "owner-1": { kind: "request", applies_to: "" } } })).success).toBe(false);
     // The same holds for a long shared entry: it can be what another one repeats, never the one that goes.
     const cut = learningForm(record, [], [{ whole: true }, { whole: false }]);
-    const team = (replaces: string) => [{ kind: "fact" as const, title: "Cases", lesson: "Round up.", from: [], already: null, replaces }];
+    const team = (replaces: string) => [{ kind: "fact" as const, title: "Cases", lesson: "Round up.", from: [], already: null, replaces, about: [], links: [] }];
     expect(cut.safeParse(answer({ shared: { "shared-1": { repeats: "shared-2" } }, team: team("shared-1") })).success).toBe(true);
     expect(cut.safeParse(answer({ shared: { "shared-1": { repeats: null } }, team: team("shared-2") })).success).toBe(false);
     expect(cut.safeParse(answer({ shared })).success).toBe(false);
@@ -297,15 +299,15 @@ describe("the form about it", () => {
 });
 
 describe("what a café sells, in words every café shares", () => {
-  const sells = (item: string, sold_as: string[], ingredients: string[], from = ["read-1", "owner-1"]) => ({ item, from, sold_as, ingredients });
-  const facts = (record: object[], menu: LearningAnswer["menu"]) =>
-    [...menuFacts({ menu } as LearningAnswer, record as never, menuRoles(), foodNames()).values()];
+  const sells = (name: string, sold_as: string[], ingredients: string[], from = ["read-1", "owner-1"]) => ({ name, known: null, what: "menu item", from, sold_as, ingredients });
+  const facts = (record: object[], things: LearningAnswer["things"]) =>
+    [...workThings({ team: [], jobs: {}, things } as unknown as LearningAnswer, record as never, [], shop, menuRoles(), foodNames()).values()].flatMap(thing => thing.fact ?? []);
   const names = (ids: readonly string[] = []) => ids.map(id => [...menuRoles().values(), ...foodNames().values()].find(concept => concept.id === id)?.label);
 
   it("finds the same kind of item in cafés whose menus share no name", () => {
     const [samosa] = facts([{ id: "read-1", tool: "orders", result: "Samosa sold 12." }], [sells("Samosa", ["savory-snack"], ["Potato", "peas", "potato"])]);
     const [roll] = facts([{ id: "owner-1", owner: "Push the Knysz roll" }], [sells("Knysz Roll", ["savory-snack"], ["potatoes", "pastry"])]);
-    expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu", lesson: "Samosa: savory snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
+    expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu item", lesson: "Samosa: savory snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
     expect(names(samosa.conceptIds?.filter(id => roll.conceptIds?.includes(id)))).toEqual(["Savory snack", "potato food product"]);
   });
 
@@ -326,13 +328,56 @@ describe("what a café sells, in words every café shares", () => {
 
   it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
     const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
-    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, jobs: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
+    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, jobs: {}, owner_messages: {}, things: [sells("Samosa", sold_as, [])] }).success;
     expect([given(["savory-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
     const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
     const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savory-snack"] }), rule = entry("deliveries");
     const opening = (related: never[]) => workingContext([], [menu, rule] as never, "Any role", Date.parse("2026-01-04"), 12_000, [], related);
     expect(opening([])).toMatch(/deliveries[\s\S]*samosa/);
     expect(opening([menu] as never)).toMatch(/samosa[\s\S]*deliveries/);
+  });
+});
+
+describe("what a lesson and a job are about, for any business", () => {
+  const thing = (name: string, what: string, more: Partial<LearningAnswer["things"][number]> = {}) => ({ name, known: null, what, from: ["read-1"], sold_as: [], ingredients: [], ...more });
+  const link = (from: string, relation: string, to: string, quantity: number | null = null, unit = "", variant = "") => ({ from, relation, to, quantity, unit, variant });
+  const lesson = (about: string[], links: ReturnType<typeof link>[] = []) => ({ kind: "fact" as const, title: "t", lesson: "l", from: ["read-1"], already: null, replaces: null, about, links });
+  const entry = (name: string, topic: string, more = {}) => ({ id: thingId(name, shop), subject: name, topic, retired: false, ...more }) as CafeKnowledge;
+  const ref = (kind: string, name: string) => ({ system: "cafe-knowledge", scope: shop, kind, id: thingId(name, shop) });
+  const things = (answer: object, record: object[], known: ReturnType<typeof namedThings> = []) =>
+    workThings({ team: [], jobs: {}, ...answer } as unknown as LearningAnswer, record as never, known, shop, menuRoles(), foodNames());
+
+  it("lists only what the record names of what the business has, by its whole name first and then by a part of it", () => {
+    const rows = [entry("Hartley Dairy", "Supplier"), entry("Label printer", "Machine"), entry("Old scale", "Machine", { retired: true }), entry("Rain sale", "Campaign"), { ...entry("Rain", "Lesson"), id: "a-lesson" }];
+    expect(namedThings(rows, [{ id: "owner-1", owner: "Ask Hartley about Friday and check the old scale." }, { id: "read-1", tool: "x", result: "Label printer: offline" }], shop))
+      .toEqual([{ id: thingId("label printer", shop), name: "Label printer", what: "machine" }, { id: thingId("Hartley Dairy", shop), name: "Hartley Dairy", what: "supplier" }]);
+    expect(namedThings(rows, [{ id: "owner-1", owner: "Good morning" }], shop)).toEqual([]);
+  });
+
+  it("keeps one identity for a thing whatever it was called, and adds a new one only when the work shows it and something is about it", () => {
+    const known = namedThings([entry("Hartley Dairy", "Supplier")], [{ id: "owner-1", owner: "hartley" }], shop);
+    const found = things({ team: [lesson(["Hartley", "Pallet jack", "Dream kiosk"])], things: [thing("Hartley", "supplier", { known: "thing-1" }), thing("Pallet jack", "machine"),
+      thing("Dream kiosk", "machine"), thing("Tape gun", "tool")] }, [{ id: "read-1", tool: "x", result: "Pallet jack repaired. Tape gun on shelf." }, { id: "reply-1", me: "Dream kiosk" }], known);
+    expect(found.get("hartley")).toEqual({ id: thingId("Hartley Dairy", shop), name: "Hartley Dairy", what: "supplier" });
+    expect(found.get("pallet jack")).toMatchObject({ id: thingId("Pallet jack", shop), fact: { subject: "Pallet jack", topic: "Machine", lesson: "Pallet jack: machine.", conceptIds: [], from: ["read-1"] } });
+    // One the employee only imagined, and one nothing was learned about, are not added.
+    expect([found.has("dream kiosk"), found.has("tape gun")]).toEqual([false, false]);
+  });
+
+  it("links a lesson to what it is about, with each amount kept for the version it is for", () => {
+    const found = things({ team: [lesson(["Wrap", "Film", "Bench"])], things: [thing("Wrap", "service"), thing("Film", "supply"), thing("Bench", "place")] }, [{ id: "read-1", tool: "x", result: "Wrap Film Bench" }]);
+    expect(lessonLinks(lesson(["Wrap", "Bench", "Unknown"], [link("Wrap", "uses", "Film", 8, "ft", "large"), link("Wrap", "uses", "Film", 5, "ft", "small"), link("Wrap", "uses", "Nothing", 1, "ft"), link("Film", "is", "Film")]), "entry", found, shop)).toEqual([
+      { from: ref("service", "Wrap"), relation: "uses", to: ref("supply", "Film"), quantity: 8, unit: "ft", variant: "large" },
+      { from: ref("service", "Wrap"), relation: "uses", to: ref("supply", "Film"), quantity: 5, unit: "ft", variant: "small" },
+      { from: { system: "cafe-knowledge", scope: shop, kind: "lesson", id: "entry" }, relation: "about", to: ref("place", "Bench") }]);
+    // A number without its unit is not an amount.
+    expect(lessonLinks(lesson([], [link("Wrap", "uses", "Film", 8)]), "entry", found, shop)).toEqual([{ from: ref("service", "Wrap"), relation: "uses", to: ref("supply", "Film") }]);
+  });
+
+  it("takes two amounts for the same only when the version differs, and a new amount in place of the old one", () => {
+    const uses = (quantity: number, variant?: string) => ({ from: ref("service", "Wrap"), relation: "uses", to: ref("supply", "Film"), quantity, unit: "ft", ...(variant ? { variant } : {}) });
+    expect(new Set([uses(8, "Hot, small"), uses(5, "Iced, small"), uses(8, "hot,  small"), uses(8)].map(linkKey)).size).toBe(3);
+    expect(withLinks([uses(8, "large"), uses(5, "small")], [uses(9, "Large")])).toEqual([uses(5, "small"), uses(9, "Large")]);
   });
 });
 

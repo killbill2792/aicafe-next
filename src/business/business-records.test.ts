@@ -54,7 +54,7 @@ const isSavedAgentRead = (path: string, method?: string) =>
 
 /** An answer for every job a form asks about: finished, as far as the employee says. */
 const jobsAnswered = (form: { agent: Record<string, unknown> }) => Object.fromEntries(Object.keys((form.agent.text as { format: { schema: { properties: { jobs: { properties?: object } } } } }).format.schema.properties.jobs.properties ?? {})
-  .map(job => [job, { now: "completed", from: [], result: "", needs: "" }]));
+  .map(job => [job, { now: "completed", from: [], result: "", needs: "", about: [], method: null }]));
 
 function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCredential?: (employee: string, token: string) => void) {
   const original = options?.fetch;
@@ -85,7 +85,7 @@ it("keeps a precise invoice ahead of restaurant, endpoint and classification noi
     concept_ids:["FOODON:00004515"], retired:false, contributor_id:employeeId, contributor_kind:"employee",
     author_id:employeeId, author:"employee", lesson:"unspecified", kind:"fact", effective_from:"2026-01-01",
     effective_until:null, recorded_at:"2026-01-01", status:"proposed", role:null,
-    links:[{from:{system:"toast",scope:businessId,kind:"restaurant",id:String(Math.floor(i/6))},
+    links:[{from:{system:"toast",scope:String(Math.floor(i/6)),kind:"restaurant",id:String(Math.floor(i/6))},
       relation:"reported by",to:{system:"toast",scope:businessId,kind:"endpoint",id:"orders/v2/ordersBulk"}}]
   }));
   const [invoice, quote] = rows;
@@ -96,6 +96,22 @@ it("keeps a precise invoice ahead of restaurant, endpoint and classification noi
   expect(neighbors(quote.id)).toEqual([invoice]);
   expect(neighbors(invoice.id)).toEqual([quote]);
   expect(rows.slice(2).every(row => !neighbors(row.id).length)).toBe(true);
+});
+
+it("finds what two entries have in common whatever kind of thing it is, and never through a place they all share", () => {
+  const account = { system: "till", scope: "shop-9", kind: "location", id: "shop-9" };
+  const entry = (kind: string, id: string, i: number) => ({ id: randomUUID(), revision: 1, subject: kind + i, topic: id, source: "x", concept_ids: [], retired: false, contributor_id: employeeId, contributor_kind: "employee",
+    author_id: employeeId, author: "employee", lesson: "l", kind: "fact", effective_from: "2026-01-01", effective_until: null, recorded_at: "2026-01-01", status: "proposed", role: null,
+    links: [{ from: account, relation: "has", to: { system: "till", scope: "shop-9", kind, id } }] }) as CafeKnowledge;
+  for (const kind of ["supplier", "machine", "campaign", "member of staff", "bike frame"]) {
+    const rows = [entry(kind, "a", 1), entry(kind, "a", 2), entry(kind, "b", 3)], near = evidenceNeighbors(rows, businessId);
+    expect(near(rows[0].id), kind).toEqual([rows[1]]);
+    expect(near(rows[2].id), kind).toEqual([]);
+  }
+  // A whole report that many entries came from is no more a subject than the account is.
+  const report = Array.from({ length: 21 }, (_, i) => entry("report", "sales", i));
+  expect(evidenceNeighbors(report, businessId)(report[0].id)).toEqual([]);
+  expect(evidenceNeighbors(report.slice(0, 20), businessId)(report[0].id)).toHaveLength(19);
 });
 
 it("follows a direct café citation with competing claims but never a second hop", () => {
@@ -5289,7 +5305,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const answers = (form: Session, value: Record<string, unknown>) => {
       form.status = "idle";
-      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, jobs: jobsAnswered(form), owner_messages: {}, ...value }))]);
+      // Only entries of the employee's own can be answered for, so what a test says of a colleague's is left out.
+      const own = Object.keys((form.agent.text as { format: { schema: { properties: { shared: { properties?: object } } } } }).format.schema.properties.shared.properties ?? {}), said = (value.shared ?? {}) as Record<string, object>;
+      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], results: {}, plans: {}, jobs: jobsAnswered(form), owner_messages: {}, ...value,
+        shared: Object.fromEntries(own.map(entry => [entry, said[entry] ?? { repeats: null }])),
+        ...(value.team ? { team: (value.team as object[]).map(lesson => ({ about: [], links: [], ...lesson })) } : {}) }))]);
     };
     const lesson = (value: Record<string, unknown>) => ({ kind: "how_i_do_it", title: "Closing the walk-in", note: "Check the seal, then log it.", applies_to: "Every close", from: ["owner-1"], replaces: null, ...value });
     const current = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,author_id from aicafe_workforce.cafe_knowledge
@@ -5365,7 +5385,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await work("talk", "conversation", says("t3", "user", "Is the walk-in seal checked at close?"), says("t3", "assistant", "Yes."));
     await workforce.learn("talk");
     const fourth = forms()[0];
-    const entries = JSON.parse(fourth.input!.split("\n")[3]) as { id: string; lesson: string }[];
+    const entries = (JSON.parse(fourth.input!.split("\n")[3]) as { id: string; title: string; lesson: string }[]).filter(entry => entry.title === "Walk-in");
     expect(entries).toHaveLength(2);
     const fuller = entries.find(entry => entry.lesson.includes("photographed"))!.id, brief = entries.find(entry => !entry.lesson.includes("photographed"))!.id;
     answers(fourth, { owner_messages: { "owner-1": { kind: "request", applies_to: "" } }, shared: { [brief]: { repeats: fuller }, [fuller]: { repeats: null } } });
@@ -5373,16 +5393,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await current()).filter(row => !row.retired).map(row => row.lesson)).toEqual(["The walk-in seal is checked and photographed at close."]);
 
     // What the café sells is kept once for the whole team, in words every café shares, whoever met it first.
-    const sells = (item: string, sold_as: string[], ingredients: string[] = []) => ({ item, from: ["owner-1"], sold_as, ingredients });
-    const sold = async (turn: string, session: string, menu: object[]) => {
+    const sells = (name: string, sold_as: string[], ingredients: string[] = []) => ({ name, known: null, what: "menu item", from: ["owner-1"], sold_as, ingredients });
+    const sold = async (turn: string, session: string, things: object[]) => {
       await work(session, "conversation", says(turn, "user", "How did the Knysz and the Basbousa do?"), says(turn, "assistant", "Knysz 9, Basbousa 7."));
       await workforce.learn(session);
       const form = forms()[0], shown = Object.keys((form.agent.text as { format: { schema: { properties: { shared: { properties: object } } } } }).format.schema.properties.shared.properties);
-      answers(form, { status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } }, shared: Object.fromEntries(shown.map(entry => [entry, { repeats: null }])), menu });
+      answers(form, { status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } }, shared: Object.fromEntries(shown.map(entry => [entry, { repeats: null }])), things });
       expect(await Promise.all([workforce.learn(form.id), workforce.learn(form.id)])).toContain(true);
     };
     const onMenu = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,revision,concept_ids from aicafe_workforce.cafe_knowledge
-      where business_id=$1 and topic='Menu' order by id,revision desc`, [businessId])).rows.sort((a, b) => a.subject.localeCompare(b.subject));
+      where business_id=$1 and topic in ('Menu item','Menu') order by id,revision desc`, [businessId])).rows.sort((a, b) => a.subject.localeCompare(b.subject));
     await sold("m1", "talk", [sells("Knysz", ["savory-snack"], ["potato"]), sells("Basbousa", ["sweet-snack"], ["semolina", "sugar"]), sells("Espresso", ["hot-drink"]), sells("9", [])]);
     expect(await onMenu()).toMatchObject([{ subject: "Basbousa", status: "proposed", revision: 1 },
       { subject: "Knysz", lesson: "Knysz: savory snack. Usual main ingredients: potato. Not a recipe or an allergen check.", concept_ids: ["AICAFE:savory-snack", "FOODON:00001148"] }]);
@@ -7055,6 +7075,69 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     for (const session of ["ask-chat", "help-work", "ask-next"]) await expect(workforce.learn(session)).resolves.toBe(true);
     expect(played.form()).toBeUndefined();
     expect(await jobs(asker)).toHaveLength(1);
+  });
+
+  it("ties a lesson and a job to what they are about, once for the whole business, in a shop with no menu", async () => {
+    const { played, workforce, asker, helper, open, jobs } = await workplace("links");
+    const current = async () => (await admin.query(`select * from (select distinct on (id) id,revision,subject,topic,lesson,links,retired,author_id from aicafe_workforce.cafe_knowledge
+      where business_id=$1 and contributor_id=any($2::uuid[]) order by id,revision desc) k order by subject,lesson`, [businessId, [asker, helper]])).rows;
+    const save = (value: Record<string, unknown>) => store.withConnection(connection => store.transaction(connection, () => store.rememberCafeKnowledge(businessId, { kind: "employee", id: helper }, randomUUID(),
+      { topic: "How we work", source: "Tomas", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), status: "proposed", ...value } as never, connection)));
+    const method = (await save({ subject: "Reordering tubes", lesson: "Count, then order to twelve.", kind: "playbook" }))!;
+    const none = { "owner-1": { kind: "request", applies_to: "" } }, thing = (name: string, what: string, known: string | null = null) => ({ name, known, what, from: ["read-1"], sold_as: [], ingredients: [] });
+    const uses = (quantity: number, variant: string) => ({ from: "Tube repair", relation: "uses", to: "Rim glue", quantity, unit: "ml", variant });
+    const list = (name: string) => JSON.parse(played.form()!.input.split("\n").find((_, i, lines) => lines[i - 1]?.startsWith(name)) ?? "[]") as { id: string; name?: string; title?: string; lesson?: string }[];
+
+    open("tubes", asker, "conversation", { title: "Tubes" });
+    played.run("tubes", [played.text("user", "Order tubes and check the glue for repairs."), played.call("orders_read", {}, "Bay Cycles: 12 tubes, Tuesday. Tube repair, Rim glue: 3 ml road, 5 ml cargo."), played.text("assistant", "Done.")]);
+    await workforce.learn("tubes");
+    expect(list("Things the business")).toEqual([]);
+    const at = list("Saved ways").findIndex(row => row.title === "Reordering tubes") + 1;
+    expect(at).toBeGreaterThan(0);
+    played.fill(played.form()!.id, { owner_messages: none, jobs: { "job-1": { from: ["read-1"], result: "Ordered 12.", about: ["Bay Cycles"], method: "method-" + at } },
+      things: [thing("Bay Cycles", "supplier"), thing("Tube repair", "service"), thing("Rim glue", "supply"), thing("Dream kiosk", "idea")],
+      team: [{ kind: "fact", title: "Bay deliveries", lesson: "Bay Cycles delivers on Tuesdays.", from: ["read-1"], already: null, replaces: null, about: ["Bay Cycles", "Dream kiosk"] },
+        { kind: "fact", title: "Repair glue", lesson: "A cargo tube needs more glue.", from: ["read-1"], already: null, replaces: null, links: [uses(3, "road"), uses(5, "cargo")] }] });
+    await workforce.learn(played.form()!.id);
+    const first = await current(), named = (subject: string) => first.find(row => row.subject === subject)!;
+    expect(first.map(row => [row.subject, row.topic])).toEqual([["Bay Cycles", "Supplier"], ["Bay deliveries", "What we know"], ["Reordering tubes", "How we work"], ["Repair glue", "What we know"], ["Rim glue", "Supply"], ["Tube repair", "Service"]]);
+    expect(named("Bay deliveries").links).toMatchObject([{ from: { id: named("Bay deliveries").id }, relation: "about", to: { system: "cafe-knowledge", kind: "supplier", id: named("Bay Cycles").id } }]);
+    expect(named("Repair glue").links).toMatchObject([{ relation: "uses", quantity: 3, unit: "ml", variant: "road", to: { id: named("Rim glue").id } }, { quantity: 5, variant: "cargo" }]);
+    expect(await jobs(asker)).toMatchObject([{ status: "completed", work: { about: [{ id: named("Bay Cycles").id, name: "Bay Cycles" }], method: { id: method.id, revision: method.revision } } }]);
+    // From the supplier, everything learned about it is one step away, whoever asks.
+    const near = await store.withConnection(connection => store.transaction(connection, () => store.cafeKnowledge(businessId, { relatedTo: named("Bay Cycles").id }, connection))) as { subject: string }[];
+    expect(near.map(row => row.subject)).toEqual(["Bay deliveries"]);
+
+    // A colleague calls it by a shorter name. It is still the same supplier, and what the team knows about it is shown, not written again.
+    open("bay", helper, "conversation", { title: "Bay" });
+    played.run("bay", [played.text("user", "When does Bay deliver?"), played.call("orders_read", {}, "Bay delivers Tuesdays"), played.text("assistant", "Tuesday deliveries.")]);
+    await workforce.learn("bay");
+    expect(list("Things the business")[0]).toMatchObject({ id: "thing-1", name: "Bay Cycles" });
+    const known = list("Related entries").find(row => row.title === "Bay deliveries")!.id;
+    // The entries that stand for things are names to choose from, not lessons to rewrite.
+    expect(list("Related entries").map(row => row.title)).not.toContain("Bay Cycles");
+    played.fill(played.form()!.id, { owner_messages: none, jobs: { "job-1": { from: ["read-1"], about: ["Bay"] } }, things: [thing("Bay", "vendor", "thing-1")],
+      team: [{ kind: "fact", title: "Bay", lesson: "Bay brings orders on Tuesday.", from: ["read-1"], already: known, replaces: null, about: ["Bay"] }] });
+    await workforce.learn(played.form()!.id);
+    expect(await current()).toEqual(first);
+    expect(await jobs(helper)).toMatchObject([{ work: { about: [{ id: named("Bay Cycles").id, name: "Bay Cycles" }] } }]);
+
+    // Better words for a lesson keep what it was about, and a new amount takes the old one's place for that version only.
+    open("glue", asker, "conversation", { title: "Glue" });
+    played.run("glue", [played.text("user", "How much glue does a cargo tube repair need?"), played.call("orders_read", {}, "Tube repair, Rim glue: 6 ml cargo"), played.text("assistant", "6 ml.")]);
+    await workforce.learn("glue");
+    const things = list("Things the business"), old = list("Related entries").find(row => row.title === "Repair glue")!.id;
+    played.fill(played.form()!.id, { owner_messages: none, jobs: { "job-1": { from: ["read-1"] } }, things: ["Tube repair", "Rim glue"].map(name => thing(name, "", things.find(row => row.name === name)!.id)),
+      team: [{ kind: "fact", title: "Repair glue", lesson: "A cargo tube needs twice the glue.", from: ["read-1"], already: null, replaces: old, links: [uses(6, "cargo")] }] });
+    await workforce.learn(played.form()!.id);
+    const after = (await current()).find(row => row.id === named("Repair glue").id)!;
+    expect(after).toMatchObject({ revision: 2, lesson: "A cargo tube needs twice the glue.", links: [{ quantity: 3, variant: "road" }, { quantity: 6, variant: "cargo" }] });
+    // The same holds when the employee corrects it with its own tool and says nothing about the links.
+    const reworded = await store.withConnection(connection => store.transaction(connection, () => store.reviseCafeKnowledge(businessId, { kind: "employee", id: asker }, after.id, 2,
+      { subject: "Repair glue", topic: "What we know", lesson: "Cargo: twice the glue.", source: "Ines", effectiveFrom: new Date().toISOString() }, connection)));
+    expect(reworded).toMatchObject({ revision: 3, links: after.links });
+    // The tests that follow share this business.
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=any($2::uuid[])", [businessId, [asker, helper]]);
   });
 
   it("says a job is finished only when something in the work shows it, and never takes words for a check", async () => {
