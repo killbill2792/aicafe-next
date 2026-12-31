@@ -119,6 +119,21 @@ async function fixture(options?: { checkInWait?: number; signInWaits?: typeof qu
 }
 
 describe("Café computer", () => {
+  it("installs no copy of zod or Next.js that a known security advisory names, the copies its own tools bring included", () => {
+    // GHSA advisories of December 2026: zod before 4.6.6 (memory exhaustion) and Next.js 16 before 16.5.2.
+    const patched: Record<string, number[]> = { zod: [4, 6, 6], next: [16, 5, 2] };
+    const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8")) as { packages: Record<string, { version?: string }> };
+    const older = (version: string, least: number[]) => {
+      const parts = version.split(/[.-]/).map(Number), at = least.findIndex((number, index) => number !== parts[index]);
+      return at !== -1 && parts[at] < least[at];
+    };
+    for (const [name, least] of Object.entries(patched)) {
+      const copies = Object.entries(packages).filter(([place]) => place.endsWith("node_modules/" + name));
+      expect(copies.length).toBeGreaterThan(0);
+      expect(copies.filter(([, { version }]) => older(version ?? "0", least)).map(([place, { version }]) => place + " " + version)).toEqual([]);
+    }
+  });
+
   it("counts what the computer used, and does not start past the café's weekly limit", async () => {
     const { agent, owner, meter, provider, box } = await fixture();
     await agent({ type: "open", url: "https://example.test" });

@@ -33,6 +33,25 @@ it("connects native tool activity received on the stream to Assistant UI parts",
   }]);
 });
 
+it("reads every live event once however the network cuts the stream, and passes over what is not an event", async () => {
+  const events = ["Stock — 4 l", "Café ☕ is open", "Done"].map((text, index) =>
+    ({ type: "agent.session.turn.output_text.delta", item_id: "m1", turn_id: "t1", content_index: index, text }));
+  const block = (event: object, end: string) => ["event: message", "id: 7", "data: " + JSON.stringify(event), "", ""].join(end);
+  // A byte order mark, a keep-alive comment, each kind of line ending, a line that is no field, and an event the connection never finished.
+  const bytes = new TextEncoder().encode("\uFEFF" + block(events[0], "\n") + ": keep-alive\n\n" + block(events[1], "\r\n") +
+    "nonsense\n" + block(events[2], "\r") + "data: {\"type\":\"cut");
+  for (const size of [1, 2, 3, 7, 64, bytes.length]) {
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({ start(controller) {
+      controller.enqueue(new Uint8Array());
+      for (let at = 0; at < bytes.length; at += size) controller.enqueue(bytes.slice(at, at + size));
+      controller.close();
+    } });
+    const read: unknown[] = [];
+    for await (const event of readConversationEvents(new Response(body))) read.push(event);
+    expect(read, "chunks of " + size).toEqual(events);
+  }
+});
+
 it("projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery", async () => {
   const prompt: ConversationItem = {
     id: "stock-question", type: "function_call", call_id: "stock-call", turn_id: "t1",
