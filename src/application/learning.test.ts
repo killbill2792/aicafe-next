@@ -2,6 +2,7 @@ import { drainSessionEvents } from "./managed-lifecycle";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
+import { jobEnd } from "./jobs";
 import { linkKey, withLinks, type CafeKnowledge } from "../business/workforce-store";
 import { colleaguePrefix, planPrefix, planReply, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
 import { answerSource, evidenceLabel, checkedResult, checkReads, learnedNotes, learningForm, learningInput, lessonLinks, namedConcept, namedProof, namedThings, proofLater, recordTopic, repeatedEntries, savedEntries, shownIn, thingId, withProof, workRecord, workThings, type LearningAnswer } from "./learning";
@@ -214,6 +215,19 @@ describe("the form about it", () => {
     const schema = JSON.stringify(z.toJSONSchema(form));
     expect(schema).not.toContain("$ref");
     expect(learningInput(record, [{ content: "x".repeat(9_000) }], []).length).toBeLessThan(2_000);
+  });
+
+  it("stays inside what OpenAI takes as one form, however much a day's work held", () => {
+    const entries = Array.from({ length: 150 }, (_, i) => ({ id: (i < 20 ? "owner-" : i < 110 ? "read-" : "reply-") + i })), whole = (length: number) => Array.from({ length }, () => ({ whole: true }));
+    const form = z.toJSONSchema(learningForm(entries, whole(5), whole(8), [["read-20"], entries.map(entry => entry.id).filter(id => id.startsWith("read-"))], 3, 12, [...menuRoles().keys()], 5, Array.from({ length: 14 }, () => ["a", "b", "c"]), 12, 30));
+    const count = (value: unknown): { choices: number; fields: number } => !value || typeof value !== "object" ? { choices: 0, fields: 0 } : Object.entries(value).reduce((sum, [key, inner]) => {
+      const { choices, fields } = count(inner);
+      return { choices: sum.choices + choices + (key === "enum" && Array.isArray(inner) ? inner.length : 0), fields: sum.fields + fields + (key === "properties" ? Object.keys(inner as object).length : 0) };
+    }, { choices: 0, fields: 0 });
+    expect(count(form).choices).toBeLessThan(1_000);
+    expect(count(form).fields).toBeLessThan(5_000);
+    // Text the app did not give as an ID counts for nothing.
+    expect(jobEnd({ now: "completed", from: ["read-999"], result: "Done", needs: "" }, { worked: new Set(["read-1"]), reads: new Map() }, {}, 0)).toMatchObject({ status: "unknown" });
   });
 
   it("asks for each decision's figure and accepts it only from reads made since its check was delivered", () => {

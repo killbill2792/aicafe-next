@@ -345,16 +345,17 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       now: z.enum(["keep", "change", "drop"]).describe("keep: nothing in the result changes it. change: the owner is asked about the changed plan instead. drop: the owner is no longer asked"),
       changed: z.strictObject({ measure, ...plan }).nullable().describe("The whole plan as it is to be, for change. Null for keep and drop"),
     })]))),
-    // What became of each piece of work, where no record of the app's own says it.
+    // What became of each piece of work, where no record of the app's own says it. There can be many, and OpenAI limits how
+    // many choices one form may hold, so these name entries by their ID as text. The app takes only the ones it gave.
     jobs: z.strictObject(Object.fromEntries(jobs.map((must, i) => ["job-" + (i + 1), z.strictObject({
       now: z.enum(["completed", "nothing_new", "could_not_check", "waiting", "blocked", "no_longer_needed", "not_done"]).describe("completed: all of it is done. nothing_new: everything it had to look at was looked at, and nothing needed doing. could_not_check: something it had to read was not available. "
         + "waiting: it still needs someone's answer or a later step. blocked: an access, information or ability is missing. no_longer_needed: its chance has passed, it was called off, or nothing was asked for. not_done: nothing was done for it in this work"),
-      from: from.describe("The entries that show it. For completed: where it was done, sent, made, read or answered. For nothing_new: the reads that were looked at"),
+      from: z.array(z.string()).describe("The IDs of the entries that show it. For completed: where it was done, sent, made, read or answered. For nothing_new: the reads that were looked at"),
       result: z.string().describe("What came of it, in one plain sentence with its figure if there is one. Empty when it is not over"),
       needs: z.string().describe("For waiting, could_not_check and blocked: who or what it needs, in a few words. Otherwise empty"),
-      looked: z.strictObject(Object.fromEntries(must.map((what, j) => ["must-" + (j + 1), oneOf(ids.filter(id => id.startsWith("read-")), "The read that shows this was looked at, or null: " + what)]))),
+      looked: z.strictObject(Object.fromEntries(must.map((what, j) => ["must-" + (j + 1), z.string().nullable().describe("The ID of the read that shows this was looked at, or null: " + what)]))),
       about,
-      method: oneOf(listed("method", methods), "The saved way of working that was followed for it, or null when none of them was"),
+      method: methods ? z.string().nullable().describe("The ID of the saved way of working that was followed for it, or null when none of them was") : z.null(),
     })]))),
     things: z.array(z.strictObject({
       name: z.string().describe("Its name exactly as this business calls it"),
