@@ -161,11 +161,11 @@ describe("what a run was for", () => {
       expect(libraryCards.filter(card => !fits[says[card.id]](begins(card.due))).map(card => card.id)).toEqual([]);
     });
     it("is the same whatever language the owner writes in, and never read out of the words", () => {
-      const due = { every: "week", on: [1, 2, 3, 4, 5] } as const;
+      const due = { every: "week", on: [1, 2, 3, 4, 5] } as const, uuid = (n: number) => "00000000-0000-4000-8000-00000000000" + n, who = { id: uuid(1), business_id: uuid(2), authorized_by: uuid(3) };
       for (const instructions of ["Every Friday count the till.", "Cada viernes cuenta la caja.", "हर शुक्रवार गल्ला गिनो।", ""])
-        expect(switchedOnResponsibilities({ id: "e", business_id: "b", authorized_by: "o" }, [{ card_id: "AICAFE:own-1", active: true, title: "Till", instructions: instructions || "x", due: { ...due, on: [...due.on] }, changed_at: "" }]).map(card => begins(card.due).length)).toEqual([261]);
+        expect(switchedOnResponsibilities(who, [{ card_id: "AICAFE:own-1", active: true, title: "Till", instructions: instructions || "x", due: { ...due, on: [...due.on] }, changed_at: "" }]).map(card => begins(card.due).length)).toEqual([261]);
       // Without stated times nobody can say that it was missed.
-      expect(switchedOnResponsibilities({ id: "e", business_id: "b", authorized_by: "o" }, [{ card_id: "AICAFE:own-1", active: true, title: "Till", instructions: "Every Friday count the till.", due: null, changed_at: "" }]).map(card => dueSince(card.due, "2027-03-05"))).toEqual([undefined]);
+      expect(switchedOnResponsibilities(who, [{ card_id: "AICAFE:own-1", active: true, title: "Till", instructions: "Every Friday count the till.", due: null, changed_at: "" }]).map(card => dueSince(card.due, "2027-03-05"))).toEqual([undefined]);
     });
     it.each<[string, Due, string, string | undefined]>([
       ["the 31st in a month that has 30 days is its last day", { every: "month", on: [31] }, "2027-04-30", "2027-04-30"],
