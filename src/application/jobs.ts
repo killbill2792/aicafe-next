@@ -109,7 +109,7 @@ const distinct = <T>(...lists: (readonly T[] | undefined)[]) => [...new Set(list
 export function withTurn(work: JobWork, session: string, facts: TurnFacts, own: boolean, steps: readonly JobStep[]): JobWork {
   const turn = { session, turn: facts.turn }, asked = work.asked ?? {};
   // What a colleague did for it shows that it was done, when only the colleague's message reaches the one who asked.
-  const helped = own ? work.helped : work.helped === "did" || facts.changed ? "did" as const : work.helped ?? (facts.looked ? "looked" as const : undefined);
+  const helped = own ? work.helped : work.helped === "did" || facts.changed ? "did" as const : facts.looked ? "looked" as const : work.helped ?? "said" as const;
   // In a chat the owner's next words close the questions before them.
   const open = (asked.questions ?? []).filter(q => !(q.session === session && (facts.from.by === "owner" || facts.answered.includes(q.call))));
   return { ...work, ...(own && !work.turns.some(sameTurn(turn)) ? { turns: [...work.turns, turn] } : {}), ...(helped ? { helped } : {}), asked: {
@@ -141,6 +141,8 @@ export function joined(earlier: JobWork, later: JobWork, session: string): JobWo
 export const cutOff = "It was cut off before it finished.";
 /** How long after the end of a wait what was waited for can still arrive. */
 export const lateMs = 86_400_000;
+/** How long a colleague's work is left unread while the work that asked for it has not been read either. */
+export const unreadSenderMs = 30 * 60_000;
 /** What the records show a job waits for. Nothing when no one and no time is waited for any longer. */
 export function waitsFor(work: JobWork, facts: JobFacts, now: number): JobWait | undefined {
   const waits: JobWait[] = [

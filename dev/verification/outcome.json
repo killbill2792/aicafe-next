@@ -103,7 +103,9 @@
       "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization follows one job through a colleague and into the next day's session, and learns from it once, when it is over",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules counts what a fast colleague did, whether their work or their answer is read before the work that asked",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization the rest of the owner's rules keeps a colleague's answer with the first job when the owner's second message sent the question"
       ]
     },
     "deadlines": {

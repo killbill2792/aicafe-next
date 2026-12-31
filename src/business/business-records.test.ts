@@ -7297,6 +7297,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(shown).toHaveLength(2);
       expect(shown.find(job => job.id === first.id)).toMatchObject({ status: "waiting", work: { wait: { on: "colleague" }, turns: [{}, {}] } });
       // The colleague answers, and there is one end, with what was said the second time in it.
+      played.run("asks-help", [place(request, asker), played.text("assistant", "Friday.")]);
+      await workforce.learn("asks-help");
       const reply = await sends(helper, asker, "asks-help", chat, request);
       played.run(chat, [place(reply, helper, request), played.text("assistant", "आ गए।")]);
       await workforce.learn(chat);
@@ -7306,7 +7308,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // What the colleague says counts when their own work shows that they looked. Here it shows nothing.
       expect((await jobs(asker)).find(job => job.id === first.id)).toMatchObject({ status: "unknown", work: { why: "Nothing in the work shows it was looked up." } });
       expect((await admin.query("select count(*)::int as n from aicafe_workforce.work_requests where business_id=$1 and kind='job' and job_settled_at is null", [business])).rows).toEqual([{ n: 0 }]);
-      function place(id: string, from: string, replyTo: string) { return played.text("user", colleaguePrefix + JSON.stringify({ from: { id: from, name: "x", role: "Buyer" }, messageId: id, replyTo, message: "Friday." })); }
+      function place(id: string, from: string, replyTo?: string) { return played.text("user", colleaguePrefix + JSON.stringify({ from: { id: from, name: "x", role: "Buyer" }, messageId: id, ...(replyTo ? { replyTo } : {}), message: "Friday." })); }
     });
 
     it("waits for both people it asked, over midnight, and ends once, on the asker's job, with their evidence", async () => {
@@ -7588,6 +7590,60 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const reply = await sends(helper, asker, help, chat, request);
       await say([receives(reply, helper, "Norte Parts has it.", request), played.call("order_place", {}, "Order 3", false, "zorblat")], { asked_for: "action", from: ["read-1"], result: "Ordered blue paint." });
       expect((await jobs(asker)).filter(job => !job.work.into)).toMatchObject([{ id: first.id, status: "completed", work: { result: "Ordered blue paint." } }]);
+    });
+
+    it("ends one job once when what goes on with it is read together with it, in whatever order, and lets thanks change nothing", async () => {
+      const { played, workforce, asker, open, jobs } = await shop("together"), act = (order: string) => played.call("order_place", {}, order, false, "zorblat");
+      const read = async (chat: string, answers: object[]) => { await workforce.learn(chat); const form = played.form()!, rows = JSON.parse(form.input.split("Jobs in this work:\n")[1].split("\n")[0]) as { id: string; title: string }[];
+        expect(rows).toHaveLength(answers.length);
+        played.fill(form.id, { owner_messages: Object.fromEntries(form.fields("owner_messages").map(id => [id, { kind: "request", applies_to: "" }])), jobs: Object.fromEntries(rows.map((row, i) => [row.id, answers[i]])) }); await workforce.learn(form.id); return rows.map(row => row.title); };
+      const at = Math.floor(Date.now() / 1000), shown = async (title: string) => (await jobs(asker)).filter(job => !job.work.into && job.work.title === title);
+      // Order, change it, change it again, then thanks: one job, and the last change decides what it came to.
+      const one = open("together-one", asker, "conversation", { title: "Tape" });
+      ["Order tape.", "Make it blue.", "And ten of them.", "Thanks!"].forEach((words, i) => played.run(one, [played.text("user", words), ...(i === 1 ? [] : i === 3 ? [] : [act("Order " + i)]), played.text("assistant", "Ok.")], { at: at + i * 10 }));
+      const order = (result: string, more: object = {}) => ({ asked_for: "action", from: ["read-1", "read-2"], result, ...more });
+      expect(await read(one, [order("Tape ordered."), { asked_for: "action", now: "not_done", part_of: "open-1" }, order("Ten blue tapes ordered.", { part_of: "open-2" }), { asked_for: "nothing", part_of: "open-1" }])).toEqual(["Tape", "Make it blue.", "And ten of them.", "Thanks!"]);
+      expect(await shown("Tape")).toMatchObject([{ status: "completed", work: { result: "Ten blue tapes ordered.", proof: { did: [{ tool: "order_place" }, { tool: "order_place" }] } } }]);
+      expect(await jobs(asker)).toHaveLength(4);
+      expect((await jobs(asker)).filter(job => !job.settledAt)).toEqual([]);
+      // Thanks for a try that is stuck leaves it stuck.
+      const two = open("together-two", asker, "conversation", { title: "Glue" });
+      played.run(two, [played.text("user", "Order glue."), played.text("assistant", "I need a card.")]);
+      await read(two, [{ asked_for: "action", now: "blocked", needs: "A card" }]);
+      played.run(two, [played.text("user", "Thanks."), played.text("assistant", "Sure.")]);
+      await read(two, [{ asked_for: "nothing", part_of: "open-1" }]);
+      expect(await shown("Glue")).toMatchObject([{ status: "blocked", settledAt: null, work: { why: "A card" } }]);
+    });
+
+    it("counts what a fast colleague did, whether their work or their answer is read before the work that asked", async () => {
+      const { played, workforce, asker, helper, open, jobs, sends, receives, owner, trace } = await shop("fast"), chat = open("fast-chat", asker, "conversation", { title: "Paint" }), help = open("fast-help", helper, "work");
+      const request = await sends(asker, helper, chat, help);
+      // The colleague is done while the one who asked is still at work. Nothing says yet what it was for, so it is not read yet.
+      played.run(help, [receives(request, asker, "Who has paint?"), played.call("vendor_get", {}, "Norte Parts", false, "zorblat"), played.text("assistant", "Norte Parts.")]);
+      expect(await workforce.learn(help)).toBe(false);
+      expect(await jobs(helper)).toEqual([]);
+      // The answer arrives before that work is read, and is read with it.
+      const reply = await sends(helper, asker, help, chat, request);
+      played.run(chat, [played.text("user", "Who has blue paint?"), played.call("message_coworker", { requestId: request, employeeId: helper, message: "Who has paint?" }), played.text("assistant", "Asked.")]);
+      played.run(chat, [receives(reply, helper, "Norte Parts.", request), played.text("assistant", "Norte Parts has it.")]);
+      await workforce.learn(chat);
+      const [{ id }] = await jobs(asker);
+      expect(await jobs(asker)).toMatchObject([{ work: { title: "Paint", turns: [{ session: chat }, { session: chat }] } }]);
+      const form = played.form()!.id;
+      played.fill(form, { owner_messages: owner, jobs: { "job-1": { asked_for: "figures", from: ["told-1"], result: "Norte Parts has it." } } });
+      // It rests on the colleague's answer, and what they did for it is read a moment later. Until then nothing is decided.
+      expect(await workforce.learn(form)).toBe(false);
+      expect((await jobs(asker))[0].settledAt).toBeNull();
+      expect(await workforce.learn(help)).toBe(true);
+      expect(await workforce.learn(form)).toBe(true);
+      expect(await trace(id)).toMatchObject({ asked: ["colleague"], ended: "completed", because: undefined });
+      expect((await jobs()).filter(job => job.employeeId === helper)).toEqual([]);
+      // A message whose own work is never read holds nobody up for ever.
+      const stray = await sends(asker, helper, "gone", help);
+      played.run(help, [receives(stray, asker, "Anything new?"), played.call("vendor_get", {}, "No", false, "zorblat"), played.text("assistant", "No.")]);
+      expect(await workforce.learn(help)).toBe(false);
+      await admin.query("update aicafe_workforce.work_requests set message_first_attempt_at=now()-interval '31 minutes' where request_id=$1", [stray]);
+      expect(await workforce.learn(help)).toBe(true);
     });
 
     it("does weekly work again the next week and never twice in one, and goes on the next day with what was blocked", async () => {

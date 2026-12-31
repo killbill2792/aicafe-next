@@ -475,7 +475,7 @@ export type JobWork = {
   review?: { metric: string; unit: string; better: "more" | "less"; before: number; period: ReviewPeriod };
   outcome?: { result: "met" | "missed" | "inconclusive"; comparison: string };
   /** What a colleague's own work for it shows: that something was looked at, or done. */
-  helped?: "looked" | "did";
+  helped?: "said" | "looked" | "did";
   /** The jobs that were open in the same chat when the owner asked for this. Its employee says whether it goes on with one of them. */
   chat?: string[];
   /** Why it was done this way, and what shows how it ended: the calls that did it, the reads made and the words received. */
@@ -1585,6 +1585,13 @@ export class WorkforceStore {
          and j.job#>'{asked,messages}' ? m.message_reply_to::text
        where m.business_id=$1 and m.kind='message' and m.request_id=any($3::uuid[]) and coalesce(m.job_id, o.job_id, j.request_id) is not null`,
       [owner.businessId, owner.userId, messages])).rows.map(row => [row.id, row.job]));
+  }
+
+  /** Whether one of these messages between employees was sent since then. */
+  async sentSince(owner: Owner, messages: readonly string[], since: number, connection: WorkforceConnection) {
+    return !!messages.length && !!(await connection.query(
+      `select 1 from aicafe_workforce.work_requests where business_id=$1 and kind='message' and request_id=any($2::uuid[]) and message_first_attempt_at>=to_timestamp($3::float8/1000)
+         and requester_id in (select id from aicafe_workforce.employees where business_id=$1 and authorized_by=$4) limit 1`, [owner.businessId, messages, since, owner.userId])).rowCount;
   }
 
   /** What these jobs still wait for in the app's own records. */

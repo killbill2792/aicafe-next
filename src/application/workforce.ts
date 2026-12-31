@@ -19,7 +19,7 @@ import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { actionFunctions, actionId, actionKey, actionProblem, actionWords, approvedText, orderTerms, photoLimit, readAction, serviceNames, services, socialServices, type ActionAnswer, type ActionPlace, type EmailPurpose, type KnownAction, type ServiceId, type SocialService } from "./owner-actions";
-import { cutOff, daysBefore, daysWork, jobEnd, jobEnding, joined, jobLines, lateMs, dueSince, newJob, noted, planState, reviewFrom, reviewReady, runsAt, startGraceMs, switchedOff, turnFacts, unsettled, waitsFor, waitWords, withMoved, withTurn, type JobState } from "./jobs";
+import { cutOff, daysBefore, daysWork, jobEnd, jobEnding, joined, jobLines, lateMs, dueSince, newJob, noted, planState, reviewFrom, reviewReady, runsAt, startGraceMs, switchedOff, turnFacts, unreadSenderMs, unsettled, waitsFor, waitWords, withMoved, withTurn, type JobState } from "./jobs";
 import { earlierReceiptKinds, earlierRequest, earlierTools } from "./earlier-requests";
 import { parseRoutineAction, routineFunctions, routineNameLimit, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
@@ -3637,6 +3637,8 @@ export class Workforce {
       // Which jobs this work was for, what the app's own records say became of them, and which only the employee can say.
       const formId = randomUUID(), followed = state.form ? { judged: state.form.jobs ?? [], held: state.form.held ?? [], jobOf: jobsOfTurns(state.form.jobs ?? []) }
         : await this.followJobs(owner, employee, source, unread, formId, !state.learned);
+      // A colleague asked, and the work they asked it for has not been read yet. This is read once that is known.
+      if (!followed) return false;
       if (behind) await this.keepProof(owner, employee, source.id, behind, followed.jobOf);
       const jobs = followed.judged;
       const readWork = async (checks: LearningForm["checks"] & {}, plans: LearningForm["plans"] & {}) => {
@@ -3678,6 +3680,7 @@ export class Workforce {
       if (answer) await this.keepResults(owner, employee);
       const kept = answer && await this.keepJobs(owner, employee, source.id, form, answer, work, (form.jobs ?? []).filter(job => job.measure)
         .map((job, i) => [job.id, checkedResult(answer, checks.length + i, usable[checks.length + i], reads, source.id)]));
+      if (answer && !kept) return false;
       if (answer && kept && await this.keepLearned(owner, employee, source.id, state, answer, work, new Set([...followed.held, ...kept.open]), kept.joined)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
       if (!session && !form.session && Date.now() - form.at < 60_000) return false;
@@ -3746,7 +3749,9 @@ export class Workforce {
         return jobFor(daysWork + ":" + day, at, newJob({ title: "Daily work", occurrence: { key: daysWork, day } }));
       };
       const inChat = () => mine().filter(job => !job.work.occurrence && !job.work.plan && job.work.turns.some(turn => turn.session === source.id));
-      const messages = await this.store.jobsOfMessages(owner, facts.flatMap(({ from }) => from.by === "message" ? [from.id] : []), connection);
+      const received = facts.flatMap(({ from }) => from.by === "message" ? [from] : []), messages = await this.store.jobsOfMessages(owner, received.map(({ id }) => id), connection);
+      const sent = new Set(facts.flatMap(fact => fact.messages)), sentFor = new Map<string, string>();
+      if (await this.store.sentSince(owner, received.flatMap(({ id, sender, replyTo }) => team.has(sender) && !messages.has(id) && !(replyTo && sent.has(replyTo)) ? [id] : []), now - unreadSenderMs, connection)) return;
       const proposed = await this.currentEvidence(current, connection, facts.flatMap(fact => fact.plans));
       const links = new Map<string, string[]>(), jobOf = new Map<string, string[]>();
       // What the service turned away in this chat can be asked for again.
@@ -3761,7 +3766,8 @@ export class Workforce {
           serves = [await jobFor("turn:" + turn, at, newJob({ title: first && fact === facts[0] && source.metadata.kind === "conversation" && source.metadata.title || cut(from.text, 80), ...(chat.length ? { chat } : {}) }))];
         }
         else if (from.by === "message") {
-          const job = messages.get(from.id);
+          // The answer can come before the work that asked is over, and is read with it.
+          const job = messages.get(from.id) ?? sentFor.get(from.replyTo ?? "");
           // A reply to a job that is over leaves its end as it is, and is looked at by itself.
           if (job) serves = await Promise.all((await known([job])).map(job => own(job) && settledJob(job.status) && !unsettled.has(job.status) ? jobFor("message:" + from.id, at, newJob({ title: job.work.title })) : job));
           else if (!team.has(from.sender)) serves = [await jobFor("message:" + from.id, at, newJob({ title: cut(from.text, 80) }))];
@@ -3794,7 +3800,10 @@ export class Workforce {
           const did = withTurn(settledJob(next.status) || !next.work.plan ? work : next.work, source.id, next.work.plan ? { ...fact, questions: [], messages: [] } : fact, own(next), next.work.plan ? [] : steps);
           entry.next = { ...next, status: settledJob(next.status) || next.status === "scheduled" ? "in_progress" : next.status, work: run?.failed ? noted(did, run.failed, at, source.id) : did };
           entry.touched = run?.failed ?? "worked";
-          if (!next.work.plan) links.set(id, [...links.get(id) ?? [], ...fact.messages, ...steps.map(step => step.request)]);
+          if (!next.work.plan) {
+            links.set(id, [...links.get(id) ?? [], ...fact.messages, ...steps.map(step => step.request)]);
+            for (const message of fact.messages) if (!sentFor.has(message)) sentFor.set(message, id);
+          }
         }
         if (fact.moved.length) for (const entry of jobs.values()) {
           const work = own(entry.next) && !settledJob(entry.next.status) ? withMoved(entry.next.work, fact.moved) : entry.next.work;
@@ -3897,11 +3906,15 @@ export class Workforce {
     return this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id), asked = new Map((form.jobs ?? []).map((job, i) => [job.id, i]));
       const found = await this.store.jobs(owner, connection, { ids: [...asked.keys()] });
+      const team = new Set((await this.store.employees(owner, connection)).map(e => e.id.toLowerCase()));
+      // A colleague's answer is weighed once it is known what they did for it, and their work can be read a little later than their answer.
+      const rests = (job: Job) => { const named = answer?.jobs["job-" + (asked.get(job.id)! + 1)]; return [...named?.from ?? [], ...Object.values(named?.looked ?? {})].some(id => team.has(work?.told.get(id ?? "") ?? "")); };
+      if (now - form.at < unreadSenderMs && found.some(job => !job.work.helped && job.work.form?.session === sessionId && rests(job))) return;
       // The check of a plan was settled just before, so its job may be over as well.
       const plans = (await this.store.jobs(owner, connection, { employeeId: current.id })).filter(job => job.work.plan && !asked.has(job.id));
       const facts = await this.store.jobFacts(owner, plans, connection), over = new Set<string>(), open = new Set<string>();
       const things = answer && work ? workThings(answer, work.record, form.things ?? [], owner.businessId, menuRoles(), foodNames()) : undefined;
-      const team = new Set((await this.store.employees(owner, connection)).map(e => e.id.toLowerCase())), said = (at: number) => answer?.jobs["job-" + (at + 1)];
+      const said = (at: number) => answer?.jobs["job-" + (at + 1)];
       /** What the form says the job was about and which way of working it followed: names it can only choose or show, so the app keeps their IDs. */
       const linked = (job: Job, at: number): Job => {
         const named = said(at), method = named?.method ? form.methods?.[Number(named.method.slice("method-".length)) - 1] : undefined;
@@ -3915,7 +3928,7 @@ export class Workforce {
         if (!named || !work) return this.endJob(job, { status: "unknown", why: "The work ended without saying what came of it." }, now, sessionId, { said: "app" });
         const inside = new Set(turns.map(({ turn }) => turn)), its = (id: string) => inside.has(work.turnOf.get(id) ?? ""), told = [...work.told].filter(([id]) => its(id));
         const of = (enough: boolean) => told.flatMap(([id, sender]) => sender && (!team.has(sender) || enough) ? [id] : []);
-        const did = new Set([...[...work.did].filter(its), ...of(job.work.helped === "did")]), own = new Set([...[...work.reads.keys()].filter(its), ...of(!!job.work.helped)]);
+        const did = new Set([...[...work.did].filter(its), ...of(job.work.helped === "did")]), own = new Set([...[...work.reads.keys()].filter(its), ...of(job.work.helped === "did" || job.work.helped === "looked")]);
         // The next question in a chat can be answered from what was looked at for an earlier one, never from what came later. It then says so.
         const order = [...new Set(work.turnOf.values())], began = Math.min(...order.flatMap((turn, i) => inside.has(turn) ? [i] : [])), reads = job.work.occurrence ? own : new Set([...own, ...[...work.reads.keys()].filter(id => order.indexOf(work.turnOf.get(id)!) < began)]);
         const borrowed = named.asked_for === "figures" && !named.from.some(id => own.has(id));
@@ -3935,29 +3948,29 @@ export class Workforce {
         changed = true;
         ran.push(next);
       };
-      const joinedTo = new Map<string, string>();
-      for (const job of found) {
-        const at = asked.get(job.id)!, turns = form.jobs![at].turns, mine = job.work.form?.session === sessionId && !settledJob(job.status);
+      const joinedTo = new Map<string, string>(), first = (id: string): string => joinedTo.has(id) ? first(joinedTo.get(id)!) : id;
+      /** Each job once: as it is saved, with everything that went on in it so far, and how that ends. Earlier words come first, so what is said last of a job decides. */
+      const results = new Map<string, { prior: Job; whole: Job; next: Job }>();
+      for (const job of found.toSorted((a, b) => a.at - b.at || asked.get(a.id)! - asked.get(b.id)!)) {
+        const at = asked.get(job.id)!, mine = job.work.form?.session === sessionId && !settledJob(job.status);
         const part = said(at)?.part_of, earlier = mine && part ? form.jobs![at].chat?.[Number(part.slice("open-".length)) - 1] : undefined;
-        const [target] = earlier ? await this.store.jobs(owner, connection, { ids: [earlier.id] }) : [];
-        let state = job.status;
-        if (target && (!settledJob(target.status) || target.status === "refused")) {
-          joinedTo.set(job.id, target.id);
-          await this.store.joinJob(owner, job.id, target.id, connection);
-          const whole = { ...linked(target, at), work: joined(linked(target, at).work, job.work, sessionId) };
+        const target = earlier && (results.get(first(earlier.id)) ?? (await this.store.jobs(owner, connection, { ids: [earlier.id] })).map(saved => ({ prior: saved, whole: saved }))[0]);
+        if (target && (!settledJob(target.prior.status) || target.prior.status === "refused")) {
+          const { prior, whole: before } = target, so = results.get(prior.id)?.next ?? prior;
+          joinedTo.set(job.id, prior.id);
+          await this.store.joinJob(owner, job.id, prior.id, connection);
+          // A word of thanks about it changes nothing of it.
+          const thanked = said(at)!.asked_for === "nothing", whole = thanked ? before : { ...linked(before, at), work: joined(linked(before, at).work, job.work, sessionId) };
           const wait = waitsFor(whole.work, (await this.store.jobFacts(owner, [whole], connection)).get(whole.id)!, now);
-          // One that this form asks about as well has its own answer there.
-          const next = asked.has(target.id) ? { ...whole, work: { ...whole.work, form: target.work.form } } : wait ? this.endJob(whole, { status: "waiting", wait }, now, sessionId) : ended(whole, at, whole.work.turns);
-          await save(target, next);
-          await save(job, this.endJob({ ...job, work: { ...job.work, into: target.id } }, { status: "no_longer_needed", why: "It went on with an earlier job." }, now, sessionId, { said: "employee" }));
-          state = next.status;
-        } else if (mine) {
-          const next = await this.withReview(owner, current, job, linked(ended(job, at, turns), at), figures.get(job.id), now, zone, sessionId, connection);
-          await save(job, next);
-          state = next.status;
-        }
-        for (const { turn } of turns) (settledJob(state) ? over : open).add(turn);
+          results.set(prior.id, { prior, whole, next: thanked ? so : wait ? this.endJob(whole, { status: "waiting", wait }, now, sessionId) : ended(whole, at, whole.work.turns) });
+          results.set(job.id, { prior: job, whole: job, next: this.endJob({ ...job, work: { ...job.work, into: prior.id } }, { status: "no_longer_needed", why: "It went on with an earlier job." }, now, sessionId, { said: "employee" }) });
+        } else results.set(job.id, { prior: job, whole: job, next: mine ? linked(ended(job, at, form.jobs![at].turns), at) : job });
       }
+      for (const [id, result] of results) {
+        if (asked.has(id) && result.next !== result.prior && !joinedTo.has(id)) result.next = await this.withReview(owner, current, result.prior, result.next, figures.get(id), now, zone, sessionId, connection);
+        await save(result.prior, result.next);
+      }
+      for (const { id, turns } of form.jobs ?? []) if (results.has(id)) for (const { turn } of turns) (settledJob(results.get(first(id))!.next.status) ? over : open).add(turn);
       for (const job of plans) {
         const state = planState(facts.get(job.id)!.plan, now), next = state ? this.endJob(job, state, now, sessionId, { said: "app" }) : job;
         await save(job, next);
