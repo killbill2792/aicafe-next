@@ -159,12 +159,14 @@ export const methodLevel=({met,missed}:{met:number;missed:number})=>met && misse
 export const resultWords:Record<NonNullable<KnowledgeEvidence["outcome"]>["result"],string> = {met:"Goal reached",missed:"Goal not reached",
   unimplemented:"Not done",unknown:"Was this done?",inconclusive:"No clear result"};
 
+/** Whether the figure behind a result is only what a page, a program or another assistant reported. It informs, and proves no way of working. */
+const reported=(finding:CafeKnowledge)=>!!finding.evidence?.check && onlyOutside(finding.evidence.check.reads);
 /** Saved entries with what came of them: a decision with its finding, a playbook with how often plans and ordinary jobs that
  * followed it as it is worded now did what they were for. Counted from the findings each time, so there is no tally to keep in step. */
 export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly CafeKnowledge[]):(K & {result?:string;record?:{level:ReturnType<typeof methodLevel>;met:number;missed:number}})[] {
   const findings=new Map(records.flatMap(r=>r.evidence?.outcome && !r.retired && !r.basis_changed && r.status!=="contradicted"
-    ? [[r.evidence.outcome.decision.id,r.evidence.outcome] as const] : []));
-  const jobs=records.filter(r=>r.evidence?.work && !r.retired && !r.basis_changed && r.status!=="contradicted");
+    ? [[r.evidence.outcome.decision.id,{...r.evidence.outcome,reported:reported(r)}] as const] : []));
+  const jobs=records.filter(r=>r.evidence?.work && !reported(r) && !r.retired && !r.basis_changed && r.status!=="contradicted");
   if(!findings.size && !jobs.length)return rows;
   // A finding belongs to the exact revision it measured, not to an earlier proposal or a later change.
   const measured=(decision:CafeKnowledge)=>{
@@ -178,7 +180,7 @@ export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly C
     }
     if(row.kind!=="playbook")return row;
     const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>sameVersion(row,b))
-      ? [measured(r)?.result] : []).concat(jobs.flatMap(r=>r.evidence!.basis.some(b=>sameVersion(row,b)) ? [r.evidence!.work!.result] : []));
+      ? [measured(r)] : []).flatMap(outcome=>outcome && !outcome.reported ? [outcome.result] : []).concat(jobs.flatMap(r=>r.evidence!.basis.some(b=>sameVersion(row,b)) ? [r.evidence!.work!.result] : []));
     const met=results.filter(r=>r==="met").length, missed=results.filter(r=>r==="missed").length;
     return met || missed ? {...row,record:{level:methodLevel({met,missed}),met,missed}} : row;
   });

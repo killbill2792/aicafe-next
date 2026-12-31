@@ -1,11 +1,11 @@
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { heldWindowMs, settledJob, type Job, type JobFacts, type JobStatus, type JobStep, type JobTurn, type JobWait, type JobWork } from "../business/workforce-store";
-import type { Measures } from "../../lib/luna/workforce/responsibility-library";
+import type { Due, Measures } from "../../lib/luna/workforce/responsibility-library";
 import type { JobEntry } from "./workspace-contract";
 import { addCalendarDays, cafeDay, clockTime, localClock } from "./cafe-clock";
 import { askedPlans, colleaguePrefix, planPrefix, promptUserName, standingInputs } from "./conversation-contract";
-import { decoded, mcpCallFailed } from "./mcp-calls";
-import { parseRoutineAction, routineToolName } from "./routines";
+import { changedSomething, decoded, functionOutput, lookedAt, mcpCallFailed } from "./mcp-calls";
+import { doneSteps, parseRoutineAction, routineToolName } from "./routines";
 
 // What became of each piece of work. The app decides everything it can from its own records and asks the employee, in the
 // form about the work (learning.ts), only what no record shows. Nothing here names a role, a business, a provider or a
@@ -31,22 +31,23 @@ export type TurnFacts = {
   /** Follow-ups set earlier that it moved, or stopped when there is no time. */
   moved: { id: string; at?: number }[];
   used: boolean;
+  /** Something outside was looked at. */
+  looked: boolean;
+  /** Something in it was done, not only looked at or said. */
+  changed: boolean;
 };
 
 const said = (item: Extract<AgentSessionItem, { type: "message" }>) => item.content.map(part => "text" in part && typeof part.text === "string" ? part.text : "").join("\n").trim();
 const record = (value: unknown) => { const read = decoded(value); return read && typeof read === "object" && !Array.isArray(read) ? read as Record<string, unknown> : {}; };
 const uuid = (value: unknown) => typeof value === "string" ? value.toLowerCase() : undefined;
 
-/** The app's answers to a request about a follow-up that mean it was done. */
-const doneSteps = new Set(["created", "already_scheduled", "combined", "updated"]);
-
 export function turnFacts(items: readonly AgentSessionItem[]): TurnFacts[] {
-  const turns = new Map<string, TurnFacts>(), callsOf = new Map<string, Set<string>>(), requested = new Map<string, (routine: Record<string, unknown>) => void>();
+  const turns = new Map<string, TurnFacts>(), callsOf = new Map<string, Set<string>>(), made = new Map<string, AgentSessionItem>(), requested = new Map<string, (routine: Record<string, unknown>) => void>();
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
     const key = "turn_id" in item && item.turn_id;
     if (!key) continue;
-    const turn: TurnFacts = turns.get(key) ?? { turn: key, from: { by: "clock" }, answered: [], messages: [], questions: [], plans: [], steps: [], moved: [], used: false };
+    const turn: TurnFacts = turns.get(key) ?? { turn: key, from: { by: "clock" }, answered: [], messages: [], questions: [], plans: [], steps: [], moved: [], used: false, looked: false, changed: false };
     const calls = callsOf.get(key) ?? new Set<string>();
     turns.set(key, turn);
     callsOf.set(key, calls);
@@ -63,7 +64,8 @@ export function turnFacts(items: readonly AgentSessionItem[]): TurnFacts[] {
     }
     if (item.type === "function_call_output") {
       // A follow-up is a next step only when the app said that it was set.
-      const answer = record(item.output);
+      const answer = record(functionOutput(item.output)), call = made.get(item.call_id);
+      turn.changed ||= !!call && changedSomething(call, answer);
       if (doneSteps.has(String(answer.status))) requested.get(item.call_id)?.(record(answer.routine));
       // An answer to a question from an earlier turn starts its own turn, without a message.
       if (calls.has(item.call_id)) continue;
@@ -74,6 +76,10 @@ export function turnFacts(items: readonly AgentSessionItem[]): TurnFacts[] {
     if (!item.type.endsWith("_call")) continue;
     if ("call_id" in item && typeof item.call_id === "string") calls.add(item.call_id);
     turn.used = true;
+    if (item.type === "function_call") made.set(item.call_id, item);
+    turn.looked ||= lookedAt(item);
+    // What was said to someone is told, not done: whoever asked reads it as their word.
+    turn.changed ||= !("name" in item && item.name === "message_coworker") && changedSomething(item);
     if (item.type === "function_call" && item.name === promptUserName) {
       turn.questions.push(item.call_id);
       turn.plans.push(...askedPlans(decoded(item.arguments)).map(id => id.toLowerCase()));
@@ -101,9 +107,11 @@ const distinct = <T>(...lists: (readonly T[] | undefined)[]) => [...new Set(list
 /** The job with what this turn adds: the turn itself when its own employee did it, and everything it now waits for. */
 export function withTurn(work: JobWork, session: string, facts: TurnFacts, own: boolean, steps: readonly JobStep[]): JobWork {
   const turn = { session, turn: facts.turn }, asked = work.asked ?? {};
+  // What a colleague did for it shows that it was done, when only the colleague's message reaches the one who asked.
+  const helped = own ? work.helped : work.helped === "did" || facts.changed ? "did" as const : work.helped ?? (facts.looked ? "looked" as const : undefined);
   // In a chat the owner's next words close the questions before them.
   const open = (asked.questions ?? []).filter(q => !(q.session === session && (facts.from.by === "owner" || facts.answered.includes(q.call))));
-  return { ...work, ...(own && !work.turns.some(sameTurn(turn)) ? { turns: [...work.turns, turn] } : {}), asked: {
+  return { ...work, ...(own && !work.turns.some(sameTurn(turn)) ? { turns: [...work.turns, turn] } : {}), ...(helped ? { helped } : {}), asked: {
     questions: [...open, ...facts.questions.filter(call => !open.some(q => q.session === session && q.call === call)).map(call => ({ session, call }))],
     messages: distinct(asked.messages, facts.messages), steps: [...asked.steps ?? [], ...steps.filter(step => !asked.steps?.some(set => set.at === step.at && set.id === step.id)).map(({ at, id }) => ({ at, ...(id ? { id } : {}) }))] } };
 }
@@ -119,9 +127,19 @@ export const noted = (work: JobWork, status: JobStatus, at: number, session?: st
   return { ...work, attempts: [...work.attempts, { at, status, ...(session ? { session } : {}), ...(why ? { why } : {}) }].slice(-20) };
 };
 
-export type JobState = { status: JobStatus; wait?: JobWait; why?: string; result?: string };
+export type JobState = { status: JobStatus; wait?: JobWait; why?: string; result?: string; nothingNew?: true; nothing?: true };
+/** Endings that say nothing was settled: what comes later goes on with the same job. Every other one stands. */
+export const unsettled: ReadonlySet<JobStatus> = new Set(["unknown", "failed", "refused", "not_started"]);
+/** An earlier job with what a later one in the same chat adds to it. The owner's words there answered what was asked before them. */
+export function joined(earlier: JobWork, later: JobWork, session: string): JobWork {
+  const { wait: _wait, why: _why, form: _form, ...work } = earlier, { asked = {} } = earlier, more = later.asked ?? {};
+  return { ...work, turns: [...work.turns, ...later.turns.filter(turn => !work.turns.some(sameTurn(turn)))], ...(later.helped ? { helped: later.helped } : {}), asked: {
+    questions: [...(asked.questions ?? []).filter(q => q.session !== session), ...more.questions ?? []], messages: distinct(asked.messages, more.messages), steps: [...asked.steps ?? [], ...more.steps ?? []] } };
+}
 /** Why a job failed whose run the AI service ended early: nothing its employee did. */
 export const cutOff = "It was cut off before it finished.";
+/** How long after the end of a wait what was waited for can still arrive. */
+export const lateMs = 86_400_000;
 /** What the records show a job waits for. Nothing when no one and no time is waited for any longer. */
 export function waitsFor(work: JobWork, facts: JobFacts, now: number): JobWait | undefined {
   const waits: JobWait[] = [
@@ -149,13 +167,6 @@ export function planState(plan: JobFacts["plan"], now: number): JobState | undef
   return undefined;
 }
 
-/** What a responsibility is measured by, where nothing says otherwise: how often its own words say it is due. */
-export function measuresOf({ instructions, measures }: { instructions: string; measures?: Measures }): Measures {
-  const [, often] = /\b(?:each|every|once an?|twice an?) (day|morning|evening|night|week|month|quarter|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.exec(instructions) ?? [], said = often?.toLowerCase();
-  const every = !said ? undefined : said === "week" || said === "month" || said === "quarter" ? said : /^(?:day|morning|evening|night)$/.test(said) ? "day" as const : "week" as const;
-  return { ...(every ? { every } : {}), ...measures };
-}
-
 /** The days a finished job's result is counted over, from the first whole day after it. */
 export function reviewFrom({ metric, unit, better, days, before }: NonNullable<Measures["result"]>, day: string): NonNullable<JobWork["review"]> {
   return { metric, unit, better, before, period: { from: addCalendarDays(day, 1), through: addCalendarDays(day, days) } };
@@ -163,30 +174,59 @@ export function reviewFrom({ metric, unit, better, days, before }: NonNullable<M
 /** When a job's result can be counted: once its last day is over. */
 export const reviewReady = (review: NonNullable<JobWork["review"]>, zone: string) => clockTime(addCalendarDays(review.period.through, 1), 0, zone);
 
-type JobAnswer = { now: "completed" | "nothing_new" | "could_not_check" | "waiting" | "blocked" | "no_longer_needed" | "not_done"; from: string[]; result: string; needs: string; looked?: Record<string, string | null> };
-/** What became of a job, from the employee's answer and what the app saw behind it. Finished means that something read, done
- * or answered in the work shows it: words alone finish only what the owner asked for in words. */
-export function jobEnd({ now: said, from, result, needs, looked = {} }: JobAnswer, { worked, reads }: { worked: ReadonlySet<string>; reads: ReadonlyMap<string, unknown> }, job: Pick<JobWork, "occurrence">, now: number, must: readonly string[] = []): JobState & { nothingNew?: true } {
-  // What it had to look at and no read shows.
-  const unseen = must.filter((_, i) => !reads.has(looked["must-" + (i + 1)] ?? "")), missed = unseen.join(", ").toLowerCase();
-  const came = result.trim(), lacks = needs.trim(), shown = from.some(id => worked.has(id) || (!job.occurrence && id.startsWith("reply-")));
-  if (said === "completed") return shown ? { status: "completed", ...(came ? { result: came } : {}), ...(missed ? { why: "Not looked at: " + missed + "." } : {}) } : { status: "unknown", why: "Nothing in the work shows it was finished." };
+type JobAnswer = { asked_for: "action" | "figures" | "answer" | "nothing"; now: "completed" | "nothing_new" | "could_not_check" | "waiting" | "blocked" | "no_longer_needed" | "not_done"; from: string[]; result: string; left?: string | null; needs: string; looked?: Record<string, string | null> };
+/** What the app saw in the entries of the work: `worked`, where something was read, done or answered; `did`, where something was sent,
+ * ordered, made or changed, by the employee, a colleague or a person who says so; `reads`, what was looked at, also by a colleague; `tried`, what
+ * was to be looked at and gave nothing; and `part`, what an act did not reach. */
+export type Seen = { worked: ReadonlySet<string>; did: ReadonlySet<string>; reads: { has(id: string): boolean }; tried: ReadonlySet<string>; part: ReadonlyMap<string, string> };
+/** What became of a job, from the employee's answer and what the app saw behind it. Finished means that something in the work shows
+ * it, and that everything it had to look at was looked at. Words finish only what words were asked for: a figure needs a read, and
+ * something to be done needs the act. */
+export function jobEnd({ asked_for: kind, now: said, from, result, left, needs, looked = {} }: JobAnswer, { worked, did, reads, tried, part }: Seen, job: Pick<JobWork, "occurrence">, now: number, must: readonly string[] = []): JobState {
+  if (kind === "nothing" && !job.occurrence) return { status: "no_longer_needed", nothing: true };
+  const acts = kind === "action" ? from.filter(id => did.has(id)) : [], short = from.flatMap(id => part.get(id) ?? []).join(", ");
+  // What it had to look at and no read shows. The act itself is not a look at anything.
+  const names = must.map((what, i) => ({ what, id: looked["must-" + (i + 1)] ?? "" })).filter(({ id }) => !reads.has(id) || acts.includes(id));
+  const list = (rows: typeof names) => rows.map(({ what }) => what).join(", ").toLowerCase(), refused = list(names.filter(({ id }) => tried.has(id))), missed = list(names);
+  const came = result.trim(), lacks = needs.trim(), words = !job.occurrence && from.some(id => id.startsWith("reply-"));
+  const shown = kind === "action" ? acts.length > 0 : kind === "figures" ? from.some(id => reads.has(id)) : words || from.some(id => worked.has(id));
+  const kept = came ? { result: came } : {};
+  if ((said === "completed" || said === "nothing_new") && refused) return { status: "blocked", ...kept, why: "It could not look at " + refused + "." };
+  if (said === "completed") {
+    if (kind === "action" && short) return { status: "failed", ...kept, why: "Only a part was done. Not done: " + short + "." };
+    if (!shown) return { status: "unknown", ...kept, why: kind === "action" ? "Nothing in the work shows it was done." : kind === "figures" ? "Nothing in the work shows it was looked up." : "Nothing in the work shows it was finished." };
+    if (missed) return { status: "unknown", ...kept, why: "It was not checked against " + missed + "." };
+    return left?.trim() ? { status: "failed", ...kept, why: "Only a part was done. Not done: " + left.trim().replace(/\.$/, "") + "." } : { status: "completed", ...kept };
+  }
   if (said === "nothing_new" && missed) return { status: "failed", why: "It said nothing was new without looking at " + missed + "." };
   if (said === "nothing_new") return must.length || from.some(id => reads.has(id)) ? { status: "completed", nothingNew: true, result: came || "Checked. Nothing new." } : { status: "failed", why: "It said nothing was new without checking." };
-  if (said === "waiting") return { status: "waiting", wait: { on: "later", ...(lacks ? { what: lacks } : {}), until: now + longestWaitMs } };
-  if (said === "blocked" || said === "could_not_check") return { status: "blocked", why: lacks || came || "Something it needs is missing." };
+  if (said === "waiting") return { status: "waiting", ...kept, wait: { on: "later", ...(lacks ? { what: lacks } : {}), until: now + longestWaitMs } };
+  if (said === "blocked" || said === "could_not_check") return { status: "blocked", ...kept, why: lacks || came || "Something it needs is missing." };
   if (said === "no_longer_needed") return { status: "no_longer_needed", ...(came ? { why: came } : {}) };
   // A responsibility with days left in its period is still due. The day's own work, and what was asked for, was not done.
   return job.occurrence && job.occurrence.key !== daysWork ? { status: "scheduled" } : { status: "failed", why: came || "It was not done." };
 }
 
-/** The day, week, month or quarter a repeating responsibility falls in, named by its first day. */
-export type Every = "day" | "week" | "month" | "quarter";
-export function periodOf(every: Every, day: string) {
+/** The day, week, month or quarter a day falls in, named by its first day. */
+export function periodOf(every: "day" | "week" | "month" | "quarter", day: string) {
   const [year, month] = day.split("-").map(Number), two = (n: number) => String(n).padStart(2, "0");
   if (every === "week") return addCalendarDays(day, -((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7));
   if (every === "month") return `${year}-${two(month)}-01`;
   return every === "quarter" ? `${year}-${two(month - (month - 1) % 3)}-01` : day;
+}
+
+/** The day a responsibility's current period began, which names that time of it: the last day on or before this one that it was due
+ * from. Nothing for one that is due when something happens. */
+export function dueSince(due: Due | undefined, day: string): string | undefined {
+  if (!due || "when" in due) return;
+  // A day that this month, or this year's February, does not have is its last one.
+  const real = (year: number, month: number, date: number) => new Date(Date.UTC(year, month - 1, Math.min(date, new Date(Date.UTC(year, month, 0)).getUTCDate()))).toISOString().slice(0, 10);
+  const last = (days: string[]) => days.filter(date => date <= day).sort().at(-1), [year, month] = day.split("-").map(Number);
+  if ("dates" in due) return last([year - 1, year].flatMap(y => due.dates.map(date => { const [m, d] = date.split("-").map(Number); return real(y, m, d); })));
+  const on = due.on?.length ? due.on : [1];
+  if (due.every === "month") return last([-1, 0].flatMap(n => { const first = new Date(Date.UTC(year, month - 1 + n, 1)); return on.map(date => real(first.getUTCFullYear(), first.getUTCMonth() + 1, date)); }));
+  const start = periodOf(due.every, day), before = periodOf(due.every, addCalendarDays(start, -1));
+  return last([before, start].flatMap(first => on.map(n => addCalendarDays(first, n - 1))));
 }
 
 const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -233,9 +273,9 @@ export const switchedOff = "You switched it off.";
 
 /** The employee's own jobs as its next session reads them: what is due, what is still open and why, what was missed, and what
  * is already done, so nothing is started twice or forgotten. A colleague's jobs can hold what only that colleague may read:
- * what the team may know of them is in café knowledge, which checks that. */
-export function jobLines(all: readonly Job[], employeeId: string, zone: string, now = Date.now(), must: (key: string) => readonly string[] = () => []) {
-  const jobs = all.filter(job => job.employeeId.toLowerCase() === employeeId.toLowerCase()), day = (job: Job) => cafeDay(job.at, zone);
+ * what the team may know of them is in café knowledge, which checks that. `like` are its older jobs that this work is about. */
+export function jobLines(all: readonly Job[], employeeId: string, zone: string, now = Date.now(), must: (key: string) => readonly string[] = () => [], like: readonly Job[] = []) {
+  const jobs = all.filter(job => job.employeeId.toLowerCase() === employeeId.toLowerCase() && !job.work.nothing), day = (job: Job) => cafeDay(job.at, zone);
   // A long reason or result is told in part: the job itself is what has to be seen.
   const brief = (words: string) => words.length > 400 ? words.slice(0, 399).trimEnd() + "…" : words;
   const line = (job: Job, words: string) => `- your job "${job.work.title}" (${day(job)}): ${brief(words)}`;
@@ -247,7 +287,17 @@ export function jobLines(all: readonly Job[], employeeId: string, zone: string, 
   const missed = jobs.filter(job => ["refused", "not_started", "failed"].includes(job.status) && !job.work.into)
     .map(job => line(job, "missed. " + (job.work.why ?? statusWords[job.status] + ".") + " Do what still matters of it with today's work, and leave out what is out of date."));
   const done = jobs.filter(job => job.status === "completed" && job.work.result).slice(0, 8).map(job => line(job, "already done: " + job.work.result));
-  return [...open, ...missed, ...done];
+  const older = like.filter(job => job.employeeId.toLowerCase() === employeeId.toLowerCase() && !jobs.some(other => other.id === job.id))
+    .map(job => { const { ended, result } = jobEnding(job, zone, employeeId); return line(job, "ended before: " + [ended, result].filter(Boolean).join(". ")); });
+  return [...open, ...missed, ...done, ...older];
+}
+
+/** How a finished job ended, beside what was learned from it, for whoever reads that. Its title can be someone's own words, so only
+ * its own employee sees those. */
+export function jobEnding(job: Job, zone: string, reader: string) {
+  const { result, outcome, method, title, because } = job.work, { status, why } = ownEnd(job), came = [result, outcome?.comparison].filter(Boolean).join(" ");
+  return { ...(job.employeeId.toLowerCase() === reader.toLowerCase() ? { title } : {}), day: cafeDay(job.at, zone), ended: [statusWords[status], why].filter(Boolean).join(": "), ...(came ? { result: came } : {}),
+    ...(because ? { because } : {}), ...(method ? { followed: method } : {}) };
 }
 
 /** The runs of a job: a request that was turned away along the way says nothing about whether its work could run. */
@@ -258,6 +308,8 @@ function ownEnd({ status, work }: Job) {
   return last ? { status: last.status, why: last.why } : { status, why };
 }
 
+/** Whether the owner is shown a job: not when nothing was asked for, or when it went on in an earlier one. */
+export const shownJob = ({ work }: Job) => !work.nothing && !(work.into && !work.occurrence);
 /** A job as the owner reads it. */
 export function jobEntry(job: Job, zone: string): JobEntry {
   const { title, wait, result, outcome, into, occurrence, attempts, turns } = job.work, { status, why } = ownEnd(job), never = ["refused", "not_started", "failed"].includes(status);

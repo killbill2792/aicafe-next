@@ -7,7 +7,7 @@ import { WorkforceStore, type ResponsibilitySwitch } from "../business/workforce
 const owner = { businessId: "11111111-1111-4111-8111-111111111111", userId: "22222222-2222-4222-8222-222222222222" };
 const starter = (key: string) => ({ id: starterId(owner, key), business_id: owner.businessId, authorized_by: owner.userId });
 const on_ = (card_id: string, extra: Partial<ResponsibilitySwitch> = {}): ResponsibilitySwitch =>
-  ({ card_id, active: true, title: null, instructions: null, changed_at: "2026-12-27 10:00:00+00", ...extra });
+  ({ card_id, active: true, title: null, instructions: null, due: null, changed_at: "2026-12-27 10:00:00+00", ...extra });
 
 describe("responsibilities library", () => {
   it("gives every starter employee cards, each with a unique AICAFE ID, owner group, three steps and short instructions", () => {
@@ -98,6 +98,8 @@ describe("responsibilities library", () => {
     const own = on_(id, { title: "Check the pastry case", instructions: "At 2 PM ask what is left." });
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [own]))).toContain(`${id} Check the pastry case: At 2 PM ask what is left.`);
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [{ ...own, active: false }]))).toBe("");
+    // When the owner said how often, the employee is told so in whatever language the rest is.
+    expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [{ ...own, title: "Revisar la caja", instructions: "Cuenta la caja.", due: { every: "week", on: [1, 5] } }]))).toContain(`${id} Revisar la caja (due every Monday and Friday): Cuenta la caja.`);
   });
 });
 

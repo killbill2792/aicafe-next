@@ -1,6 +1,7 @@
 import { postgresPool, workforceTransactionUrl, workforceSessionUrl } from "./postgres-connection";
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
+import type { Due } from "../../lib/luna/workforce/responsibility-library";
 
 export type WorkforceConnection = PoolClient;
 /** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
@@ -62,7 +63,7 @@ const siteLoginColumns = `id, site, page, login_enc, tried_call, outcome, ${canT
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
 /** One row of responsibility_switches: a library card's state, or an owner's own responsibility. */
-export type ResponsibilitySwitch = { card_id: string; active: boolean; title: string | null; instructions: string | null; changed_at: string };
+export type ResponsibilitySwitch = { card_id: string; active: boolean; title: string | null; instructions: string | null; due: Due | null; changed_at: string };
 /** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
  * `paused` by the admin, this week's `limit` reached, or `open`, `until` a day when it has one. Prices are cents
  * a month. `used` is the percent of the week's limit that is spent. */
@@ -106,13 +107,16 @@ export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
 /** A completed call that brought something from outside the app, for any connected service, the café computer or the web. */
 /** `session` only when it is not the one the record itself names. */
-export type SourceRead = { call: string; tool: string; session?: string };
+/** `outside` when it is what a page, a program or a service reported, and not a read of the records themselves. */
+export type SourceRead = { call: string; tool: string; session?: string; outside?: true };
 /** `before` is the same figure for the days it is compared with, all of them together. */
 export type DecisionCheck = { amount: number | null; before?: number | null; coverage: "complete" | "partial"; how: string;
   session: string; reads: SourceRead[]; shown?: SavedProof["shown"] };
 /** What the app itself saw an entry was saved on: the reads made and the words received in that work. The app adds it when the
  * work ends, as its own version of the entry: `of` is the version the employee saved, and `at` is when. */
 export type SavedProof = { session: string; reads: SourceRead[]; messages: { item: string; from: "owner" | "team"; session?: string }[]; of?: number; at?: string;
+  /** The jobs it was learned in, once the app knows. How they ended is read from them. */
+  jobs?: string[];
   /** Whether the figures it states are in what a read answered, or were worked out from it. Nothing when it states none. */
   shown?: "read" | "worked_out" };
 export type KnowledgeEvidence = {
@@ -188,7 +192,8 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   /** What the business already has that this work names, and the saved ways of working it may have followed. */
   things?: { id: string; name: string; what: string }[]; methods?: KnowledgeVersion[];
   /** The jobs it asks about, each with the turns that were done for it, and the turns of jobs that are not over yet. */
-  jobs?: { id: string; turns: JobTurn[]; /** The turns since its result was due, when this form is to measure it. */ measure?: string[]; must?: readonly string[] }[]; held?: string[] };
+  jobs?: { id: string; turns: JobTurn[]; /** The turns since its result was due, when this form is to measure it. */ measure?: string[]; must?: readonly string[];
+    /** The jobs already open in the same chat, one of which these words may go on with. */ chat?: { id: string; turns: JobTurn[] }[] }[]; held?: string[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -470,6 +475,16 @@ export type JobWork = {
   /** What it is to change, for a job whose result shows only later: the days to count, and how many stretches of the same length before them. */
   review?: { metric: string; unit: string; better: "more" | "less"; before: number; period: ReviewPeriod };
   outcome?: { result: "met" | "missed" | "inconclusive"; comparison: string };
+  /** What a colleague's own work for it shows: that something was looked at, or done. */
+  helped?: "looked" | "did";
+  /** The jobs that were open in the same chat when the owner asked for this. Its employee says whether it goes on with one of them. */
+  chat?: string[];
+  /** Why it was done this way, and what shows how it ended: the calls that did it, the reads made and the words received. */
+  because?: string; proof?: Pick<SavedProof, "session" | "reads" | "messages"> & { did?: SourceRead[] };
+  /** Who said how it ended: the app from its own records, or its employee, checked against them. */
+  said?: "app" | "employee";
+  /** Nothing was asked for, such as a greeting. The owner is not shown it. */
+  nothing?: true;
   /** What of the business it was about, and the saved way of working that was followed. */
   about?: { id: string; name: string }[]; method?: KnowledgeVersion;
   /** Everything it had to look at was looked at, and nothing had changed. */
@@ -621,7 +636,7 @@ export class WorkforceStore {
     if (inTransaction) await connection.query("savepoint responsibility_switches");
     try {
       const { rows } = await connection.query<ResponsibilitySwitch>(
-        `select card_id, active, title, instructions, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at from aicafe_workforce.responsibility_switches
+        `select card_id, active, title, instructions, to_jsonb(s)->'due' as due, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at from aicafe_workforce.responsibility_switches s
          where business_id = $1 and employee_id = $2 order by changed_at, card_id`,
         [businessId, employeeId],
       );
@@ -635,17 +650,17 @@ export class WorkforceStore {
   }
 
   /** Switches one responsibility for an employee of this owner; an owner's own one also keeps its words. */
-  async switchResponsibility(owner: Owner, employeeId: string, change: { cardId: string; active: boolean; title?: string; instructions?: string },
+  async switchResponsibility(owner: Owner, employeeId: string, change: { cardId: string; active: boolean; title?: string; instructions?: string; due?: Due },
     connection: Pool | PoolClient = this.pool) {
     return (await connection.query<ResponsibilitySwitch>(
-      `insert into aicafe_workforce.responsibility_switches as s (business_id, employee_id, card_id, active, title, instructions, changed_by)
-       select e.business_id, e.id, $4, $5, $6, $7, $2 from aicafe_workforce.employees e
+      `insert into aicafe_workforce.responsibility_switches as s (business_id, employee_id, card_id, active, title, instructions, due, changed_by)
+       select e.business_id, e.id, $4, $5, $6, $7, $8::jsonb, $2 from aicafe_workforce.employees e
        where e.business_id = $1 and e.authorized_by = $2 and e.id = $3 and e.state <> 'removed'
        on conflict (business_id, employee_id, card_id) do update
-         set active = excluded.active, title = coalesce(excluded.title, s.title), instructions = coalesce(excluded.instructions, s.instructions),
+         set active = excluded.active, title = coalesce(excluded.title, s.title), instructions = coalesce(excluded.instructions, s.instructions), due = coalesce(excluded.due, s.due),
              changed_by = excluded.changed_by, changed_at = now()
-       returning card_id, active, title, instructions, to_char(s.changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at`,
-      [owner.businessId, owner.userId, employeeId, change.cardId, change.active, change.title ?? null, change.instructions ?? null],
+       returning card_id, active, title, instructions, due, to_char(s.changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as changed_at`,
+      [owner.businessId, owner.userId, employeeId, change.cardId, change.active, change.title ?? null, change.instructions ?? null, change.due ? JSON.stringify(change.due) : null],
     )).rows[0];
   }
 
@@ -1456,13 +1471,50 @@ export class WorkforceStore {
   }
 
   /** The owner's jobs, newest first: the open ones, and with a time also every one since then. */
-  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids }: { employeeId?: string; since?: number; ids?: readonly string[] } = {}) {
+  async jobs(owner: Owner, connection: WorkforceConnection, { employeeId, since, ids, methods, asking }: { employeeId?: string; since?: number; ids?: readonly string[]; methods?: readonly string[]; asking?: { session: string; calls: readonly string[] } } = {}) {
     return (await connection.query<{ id: string; employeeId: string; status: JobStatus; at: Date; settledAt: Date | null; work: JobWork }>(
       `select request_id as id, recipient_id as "employeeId", job_status as status, job_at as at, job_settled_at as "settledAt", job as work
        from aicafe_workforce.work_requests where business_id=$1 and requester_id=$2 and kind='job' and ($3::uuid is null or recipient_id=$3)
-         and case when $5::uuid[] is not null then request_id=any($5) else job_settled_at is null or job_at >= to_timestamp($4::float8/1000) end
-       order by job_at desc, request_id`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null])).rows
+         and case when $5::uuid[] is not null then request_id=any($5) when $6::text[] is not null then job#>>'{method,id}'=any($6)
+           when $8::text[] is not null then exists (select from unnest($8) as call where job @> jsonb_build_object('asked',jsonb_build_object('questions',jsonb_build_array(jsonb_build_object('session',$7::text,'call',call)))))
+           else job_settled_at is null or job_at >= to_timestamp($4::float8/1000) end
+       order by job_at desc, request_id`, [owner.businessId, owner.userId, employeeId ?? null, since ?? null, ids ?? null, methods ?? null, asking?.session ?? null, asking?.calls ?? null])).rows
       .map((row): Job => ({ ...row, at: row.at.getTime(), settledAt: row.settledAt?.getTime() ?? null }));
+  }
+
+  /** An employee's own finished jobs that share words with this text, closest first, however long ago they were. A word that
+   * many of them have counts little, and one common word is not enough. */
+  async likeJobs(owner: Owner, employeeId: string, words: string, connection: WorkforceConnection, limit = 3) {
+    if (!words.trim()) return [];
+    const found = (await connection.query<{ id: string }>(
+      `with finished as (select request_id as id, job_at, (job->>'title') || ' ' || coalesce(job->>'result','') || ' ' || coalesce(job->>'why','') || ' ' || coalesce(jsonb_path_query_array(job,'$.about[*].name')::text,'') as document
+         from aicafe_workforce.work_requests where business_id=$1 and requester_id=$2 and kind='job' and recipient_id=$3 and job_settled_at is not null and not job ?| array['into','nothing']
+           and job_status in ('completed','failed','declined','unknown') and (job ? 'result' or job ? 'why') order by job_at desc limit 2000), ${sharedWords("finished", 4, 5)}
+       select id from (select id, job_at, cardinality(shared_words) as shared, ${sharedScore} as score from worded) s where shared>1 order by score desc, job_at desc limit $6`,
+      [owner.businessId, owner.userId, employeeId, words, null, limit])).rows.map(row => row.id);
+    return found.length ? this.jobs(owner, connection, { ids: found }) : [];
+  }
+
+  /** What was asked for in one job goes on in an earlier one: its requests serve that one from now on. */
+  async joinJob(owner: Owner, from: string, into: string, connection: WorkforceConnection) {
+    await connection.query("update aicafe_workforce.work_requests set job_id=$4 where business_id=$1 and requester_id=$2 and job_id=$3", [owner.businessId, owner.userId, from, into]);
+  }
+
+  /** The open jobs of employees who are no longer on the team, which nobody will finish. */
+  async endLeftJobs(why: string) {
+    return this.withConnection(async connection => (await connection.query<{ business_id: string; requester_id: string }>(
+      `update aicafe_workforce.work_requests w set job_status=case when job ? 'review' then 'completed' else 'no_longer_needed' end, job_settled_at=now(),
+         job=(job - 'wait' - 'form') || jsonb_build_object('turns','[]'::jsonb,'said','app') || case when job ? 'review' then '{}'::jsonb else jsonb_build_object('why',$1::text) end
+       from aicafe_workforce.employees e where w.kind='job' and w.job_settled_at is null and e.id=w.recipient_id and e.business_id=w.business_id and e.state='removed'
+       returning w.business_id, w.requester_id`, [why])).rows);
+  }
+
+  /** The owner deleted a chat: a job begun in it no longer carries the words it was asked in. */
+  async forgetChat(owner: Owner, session: string, title: string, connection: WorkforceConnection) {
+    await connection.query(
+      `update aicafe_workforce.work_requests set job=jsonb_set(job,'{title}',to_jsonb($4::text)) where business_id=$1 and requester_id=$2 and kind='job' and not job ? 'occurrence' and not job ? 'plan'
+         and (job @> jsonb_build_object('attempts',jsonb_build_array(jsonb_build_object('session',$3::text))) or job @> jsonb_build_object('turns',jsonb_build_array(jsonb_build_object('session',$3::text))))`,
+      [owner.businessId, owner.userId, session, title]);
   }
 
   /** Saves a job as it is now. False when another delivery changed it since `prior` was read, or already made it. */

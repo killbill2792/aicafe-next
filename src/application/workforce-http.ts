@@ -13,7 +13,7 @@ import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
 import type { Chore, JobEntry, MethodEntry, ReviewEntry, WorkMeasures } from "./workspace-contract";
-import { jobEntry, workMeasures } from "./jobs";
+import { jobEntry, shownJob, workMeasures } from "./jobs";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
 import type { WorkspaceFile } from "../integration/vercel-desktop";
@@ -304,7 +304,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const chores: Chore[] = (await workforce.store.chores(owner.businessId,connection)).map(({at,...chore})=>({...chore,at:new Date(at).toISOString()}));
           const since = Date.now()-28*86_400_000, work = await workforce.store.jobs(owner,connection,{since}), current = employees.filter(e=>e.authorized_by===owner.userId);
           // A plan is listed as a plan, and what the owner has to answer is asked already.
-          const jobs: JobEntry[] = work.filter(job=>!job.work.plan && job.status!=="scheduled" && job.status!=="in_progress" && !(job.status==="waiting" && job.work.wait?.on==="owner")).map(job=>jobEntry(job,timeZone));
+          const jobs: JobEntry[] = work.filter(job=>shownJob(job) && !job.work.plan && job.status!=="scheduled" && job.status!=="in_progress" && !(job.status==="waiting" && job.work.wait?.on==="owner")).map(job=>jobEntry(job,timeZone));
           const measures: WorkMeasures[] = current.map(e=>({employeeId:e.id,...workMeasures(work.filter(job=>job.employeeId===e.id),
             records.flatMap(({contributor_id,retired,basis_changed,recorded_at,evidence})=>{
               const result = evidence?.work?.result ?? evidence?.outcome?.result;
@@ -444,7 +444,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const change = request.method === "PATCH" && child
         ? { cardId: child, ...await input(request, z.object({ active: z.boolean() })) }
         : request.method === "POST" && !child
-          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600) }))
+          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600), due: z.strictObject({ every: z.enum(["day", "week", "month", "quarter"]), on: z.array(z.number().int().min(1).max(31)).min(1).max(31).optional() }).optional() }))
           : undefined;
       if (change) {
         const saved = await workforce.switchResponsibility(owner, id, change);

@@ -2,7 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
-import type { Measures } from "../../lib/luna/workforce/responsibility-library";
+import type { Due, Measures } from "../../lib/luna/workforce/responsibility-library";
 import type { CafeAccess, SpendKind } from "../business/workforce-store";
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
@@ -84,6 +84,7 @@ export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type Responsibility = { id: string; label: string; summary: string };
 
+export type { Due };
 /** A card from AI Cafe's responsibilities library, as the owner reads it. The employee's instructions are never sent. */
 export type LibraryCardView = {
   id: string; group: string; title: string; line: string; gives: string; shows: string;
@@ -91,11 +92,12 @@ export type LibraryCardView = {
   steps: [string, string, string]; active: boolean; changedAt: string | null;
   /** For a card that posts: where it does so now, and where it could once connected. */
   posts?: { on: string[]; connect: string[] };
-  /** When it is due, what it looks at, and the figure it is meant to move. */
+  due: Due;
+  /** What it looks at, and the figure it is meant to move. */
   measures?: Measures;
 };
-/** A responsibility the owner wrote for an employee ("Add your own"). */
-export type OwnResponsibility = { id: string; title: string; instructions: string; active: boolean; changedAt: string };
+/** A responsibility the owner wrote for an employee ("Add your own"). Without `due` it is done when it comes up. */
+export type OwnResponsibility = { id: string; title: string; instructions: string; due?: Due; active: boolean; changedAt: string };
 export type ResponsibilityLibrary = { cards: LibraryCardView[]; own: OwnResponsibility[] };
 
 /** The part of a café knowledge record the responsibility log reads. */

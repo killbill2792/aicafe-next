@@ -19,3 +19,6 @@ create index work_requests_open_jobs on aicafe_workforce.work_requests (business
   where kind = 'job' and job_settled_at is null;
 create index work_requests_jobs on aicafe_workforce.work_requests (business_id, job_at) where kind = 'job';
 create index work_requests_of_job on aicafe_workforce.work_requests (business_id, job_id) where job_id is not null;
+-- When the owner's own responsibility is due, as they stated it, such as {"every":"week"}. Nothing means when it comes up.
+alter table aicafe_workforce.responsibility_switches
+  add column due jsonb check (jsonb_typeof(due) = 'object');

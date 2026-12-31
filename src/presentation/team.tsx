@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { workspaceEndpoints } from "../application/workspace-contract";
-import type { EmployeeSummary, EmployeeTemplate, LessonSummary, MethodEntry, ResponsibilityEntry, ResponsibilityLibrary, WorkMeasures } from "../application/workspace-contract";
+import type { Due, EmployeeSummary, EmployeeTemplate, LessonSummary, MethodEntry, ResponsibilityEntry, ResponsibilityLibrary, WorkMeasures } from "../application/workspace-contract";
 import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
 import { cafeWords, dateTime, dayWords, deviceWords, fallbackZone, localClock } from "../application/cafe-clock";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
@@ -311,10 +311,10 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       nav.toast(error instanceof Error ? error.message : "That didn't change. Try again.");
     }
   };
-  const addOwn = async (own: { title: string; instructions: string }) => {
+  const addOwn = async (own: { title: string; instructions: string; due?: Due }) => {
     try {
-      const saved = await request<{ card_id: string; active: boolean; title: string; instructions: string; changed_at: string }>(workspaceEndpoints.responsibilities(id), { method: "POST", json: own });
-      setLibrary((l) => l && { ...l, own: [...l.own, { id: saved.card_id, title: saved.title, instructions: saved.instructions, active: saved.active, changedAt: saved.changed_at }] });
+      const saved = await request<{ card_id: string; active: boolean; title: string; instructions: string; due: Due | null; changed_at: string }>(workspaceEndpoints.responsibilities(id), { method: "POST", json: own });
+      setLibrary((l) => l && { ...l, own: [...l.own, { id: saved.card_id, title: saved.title, instructions: saved.instructions, ...(saved.due ? { due: saved.due } : {}), active: saved.active, changedAt: saved.changed_at }] });
       nav.toast(`${own.title} added. It's off until you switch it on.`);
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "That wasn't added. Try again.");

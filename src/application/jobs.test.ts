@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import type { Job, JobFacts, JobStatus, JobWork } from "../business/workforce-store";
-import { libraryCards } from "../../lib/luna/workforce/responsibility-library";
-import { cutOff, jobEnd, longestWaitMs, measuresOf, newJob, noted, periodOf, planState, runsAt, turnFacts, waitsFor, withMoved, withTurn, workMeasures } from "./jobs";
+import { libraryCards, type Due } from "../../lib/luna/workforce/responsibility-library";
+import { addCalendarDays, clockTime, dueWords, localClock } from "./cafe-clock";
+import { switchedOnResponsibilities } from "./workforce";
+import { cutOff, dueSince, jobEnd, longestWaitMs, newJob, noted, periodOf, planState, runsAt, turnFacts, waitsFor, withMoved, withTurn, workMeasures } from "./jobs";
 import { colleaguePrefix, planPrefix, standingInputs } from "./conversation-contract";
 
 let step = 0;
 const item = (turn_id: string, value: object) => ({ id: "i" + (++step), turn_id, status: "completed", ...value }) as unknown as AgentSessionItem;
+/** What a function call gave, as OpenAI returns it. */
+const given = (value: object) => [{ type: "input_text", text: JSON.stringify(value) }];
 const says = (turn: string, role: "user" | "assistant", text: string) => item(turn, { type: "message", role, content: [{ type: role === "user" ? "input_text" : "output_text", text }] });
 const facts = (more: Partial<JobFacts> = {}): JobFacts => ({ questions: [], staff: [], messages: [], ...more });
 
@@ -20,10 +24,10 @@ describe("what a run was for", () => {
       item("owner", { type: "function_call", name: "manage_routine", call_id: "r2", arguments: JSON.stringify({ action: { operation: "create", schedule: { type: "once", name: "Reply?", run_at: 3_000, instructions: "Any reply?", purpose: "reply_check" } } }) }),
       // A follow-up the app did not set is no next step, whatever was asked for.
       ...["r3", "r4"].map(call => item("owner", { type: "function_call", name: "manage_routine", call_id: call, arguments: JSON.stringify({ action: { operation: "create", schedule: { type: "once", name: "Check", run_at: 4_000, instructions: "Check it" } } }) })),
-      ...[["r1", "created"], ["r2", "created"], ["r3", "not_scheduled"], ["r4", "rejected"]].map(([call, status]) => item("owner", { type: "function_call_output", call_id: call, output: JSON.stringify({ status, routine: { id: "native-" + call } }) })),
+      ...[["r1", "created"], ["r2", "created"], ["r3", "not_scheduled"], ["r4", "rejected"]].map(([call, status]) => item("owner", { type: "function_call_output", call_id: call, output: given({ status, routine: { id: "native-" + call } }) })),
       item("owner", { type: "mcp_call", name: "message_coworker", arguments: JSON.stringify({ requestId: id.toUpperCase() }), output: "{}" }),
       item("owner", { type: "mcp_call", name: "message_coworker", arguments: JSON.stringify({ requestId: reply }), output: { isError: true, content: [] } }),
-      item("answer", { type: "function_call_output", call_id: "q1", output: "{}" }),
+      item("answer", { type: "function_call_output", call_id: "q1", output: given({}) }),
       item("clock", { type: "mcp_call", name: "stock_read", arguments: "{}", output: "3" }), item("clock", { type: "function_call_output", call_id: "q9", output: "{}" }),
       says("reply", "user", colleaguePrefix + JSON.stringify({ from: { id: from }, messageId: reply, replyTo: id, message: "Friday" })),
       says("untraced", "user", colleaguePrefix + "Friday"), says("plan", "user", planPrefix + "Order twice a week\n" + JSON.stringify({ decision: { id: plan, revision: 2 } })),
@@ -46,7 +50,7 @@ describe("what a run was for", () => {
   });
 
   it("moves and drops its next step with the follow-up it set, and only when that was done", () => {
-    const ask = (call: string, action: object, status: string) => [item("t", { type: "function_call", name: "manage_routine", call_id: call, arguments: JSON.stringify({ action }) }), item("t", { type: "function_call_output", call_id: call, output: JSON.stringify({ status }) })];
+    const ask = (call: string, action: object, status: string) => [item("t", { type: "function_call", name: "manage_routine", call_id: call, arguments: JSON.stringify({ action }) }), item("t", { type: "function_call_output", call_id: call, output: given({ status }) })];
     const work: JobWork = { ...newJob({ title: "Cups" }), asked: { steps: [{ at: 1, id: "a" }, { at: 2, id: "b" }] } };
     const moved = (...items: Parameters<typeof turnFacts>[0]) => withMoved(work, turnFacts(items)[0].moved).asked!.steps;
     expect(moved(...ask("1", { operation: "stop", id: "a" }, "updated"), ...ask("2", { operation: "reschedule", id: "b", run_at: 9 }, "updated"))).toEqual([{ at: 9_000, id: "b" }]);
@@ -74,32 +78,116 @@ describe("what a run was for", () => {
     expect(planState({ ...plan, withdrawn: true }, now)).toMatchObject({ status: "no_longer_needed" });
   });
 
-  it("keeps a responsibility due until its period ends, and a request that was not done as not done", () => {
-    const seen = { worked: new Set(["read-1"]), reads: new Map([["read-1", {}]]) }, answer = (now: string, from: string[] = []) => ({ now, from, result: "", needs: "" }) as Parameters<typeof jobEnd>[0];
-    expect(jobEnd(answer("not_done"), seen, { occurrence: { key: "AICAFE:own-1", day: "2027-03-01" } }, 0)).toEqual({ status: "scheduled" });
-    expect(jobEnd(answer("not_done"), seen, { occurrence: { key: "day", day: "2027-03-01" } }, 0)).toMatchObject({ status: "failed" });
-    // An answer in words finishes what was asked in words, never scheduled work.
-    expect(jobEnd(answer("completed", ["reply-1"]), seen, {}, 0)).toMatchObject({ status: "completed" });
-    expect(jobEnd(answer("completed", ["reply-1"]), seen, { occurrence: { key: "day", day: "2027-03-01" } }, 0)).toMatchObject({ status: "unknown" });
+  /** The rules for how a job ends, as the owner gave them. `do` is one entry of work: read, act, told (someone's word that counts), reply, or a read that failed. */
+  describe("how a job ends", () => {
+    type Answer = Parameters<typeof jobEnd>[0];
+    const seen = { worked: new Set(["read-1", "read-2", "act-1", "told-1"]), did: new Set(["act-1", "told-1"]), reads: new Set(["read-1", "read-2", "told-1"]), tried: new Set(["bad-1"]), part: new Map([["half-1", "facebook"]]) };
+    const end = (asked_for: Answer["asked_for"], now: Answer["now"], from: string[], more: Partial<Answer> & { key?: string; must?: string[] } = {}) => {
+      const { key, must, ...rest } = more;
+      return jobEnd({ asked_for, now, from, result: "", needs: "", ...rest }, seen, key ? { occurrence: { key, day: "2027-03-01" } } : {}, 0, must);
+    };
+    const day = { key: "day" }, card = { key: "AICAFE:own-1" };
+    it.each<[string, JobStatus, ReturnType<typeof end>]>([
+      ["an act that worked finishes what had to be done", "completed", end("action", "completed", ["act-1"])],
+      ["someone's word that they did it finishes it too", "completed", end("action", "completed", ["told-1"])],
+      ["words alone never finish something to be done", "unknown", end("action", "completed", ["reply-1"])],
+      ["a look never finishes something to be done", "unknown", end("action", "completed", ["read-1"])],
+      ["an act that failed finishes nothing", "unknown", end("action", "completed", ["bad-1", "reply-1"])],
+      ["naming nothing finishes nothing", "unknown", end("action", "completed", [])],
+      ["naming an entry that is not there finishes nothing", "unknown", end("action", "completed", ["read-99", "act-7"])],
+      ["an answer in words finishes a question that words answer", "completed", end("answer", "completed", ["reply-1"])],
+      ["a figure needs a read", "completed", end("figures", "completed", ["read-1"])],
+      ["a figure in words alone is not looked up", "unknown", end("figures", "completed", ["reply-1"])],
+      ["a figure from a read that failed is not looked up", "unknown", end("figures", "completed", ["bad-1"])],
+      ["scheduled work never ends on words", "unknown", end("answer", "completed", ["reply-1"], day)],
+      ["a run with no tool and no words is not finished", "unknown", end("answer", "completed", [], day)],
+      ["a request that reached some places only is not finished", "failed", end("action", "completed", ["act-1", "half-1"])],
+      ["a part that was not done is not finished", "failed", end("action", "completed", ["act-1"], { left: "The third post" })],
+      ["nothing left out is finished", "completed", end("action", "completed", ["act-1"], { left: " " })],
+      ["what needs someone waits", "waiting", end("action", "waiting", [], { needs: "The key" })],
+      ["what misses access is blocked", "blocked", end("figures", "blocked", [], { needs: "A sign-in" })],
+      ["what could not be read is not done and not failed", "blocked", end("figures", "could_not_check", ["bad-1"], { needs: "The till" })],
+      ["a chance that passed is no longer needed", "no_longer_needed", end("action", "no_longer_needed", [], { result: "The offer ended on Sunday." })],
+      ["what was asked and not done failed", "failed", end("action", "not_done", [])],
+      ["the day's own work that was not done failed", "failed", end("figures", "not_done", [], day)],
+      ["a responsibility with days left is still due", "scheduled", end("action", "not_done", [], card)],
+      ["thanks asks for nothing", "no_longer_needed", end("nothing", "completed", ["reply-1"])],
+    ])("%s", (_rule, status, state) => { expect(state.status).toBe(status); });
+
+    it("never ends or blocks a job without saying why", () => {
+      for (const state of [end("action", "completed", []), end("figures", "completed", []), end("action", "completed", ["half-1", "act-1"]), end("action", "blocked", []), end("figures", "could_not_check", []), end("action", "not_done", []), end("answer", "nothing_new", [])]) expect(state.why, state.status).toMatch(/\S/);
+      expect(end("action", "completed", ["act-1", "half-1"], { result: "On Instagram." })).toMatchObject({ result: "On Instagram.", why: "Only a part was done. Not done: facebook." });
+      expect(end("action", "completed", ["act-1"], { left: "The third post." })).toMatchObject({ why: "Only a part was done. Not done: The third post." });
+      expect(end("nothing", "completed", ["reply-1"])).toMatchObject({ nothing: true });
+      // Nothing to do on a scheduled day is still that day's work.
+      expect(end("nothing", "nothing_new", ["read-1"], day)).toMatchObject({ status: "completed", nothingNew: true });
+    });
+
+    const must = ["Sales", "Stock", "Orders"], look = (...ids: (string | null)[]) => ({ must, looked: Object.fromEntries(ids.map((id, i) => ["must-" + (i + 1), id])) });
+    it.each<[string, JobStatus, string | undefined, ReturnType<typeof end>]>([
+      ["everything was looked at", "completed", undefined, end("figures", "completed", ["read-1"], { ...card, ...look("read-1", "read-2", "read-1") })],
+      ["one check of three was never made, and it says done", "unknown", "It was not checked against orders.", end("figures", "completed", ["read-1"], { ...card, ...look("read-1", "read-2", null) })],
+      ["one check of three was never made, and it says nothing new", "failed", "It said nothing was new without looking at orders.", end("figures", "nothing_new", ["read-1"], { ...card, ...look("read-1", "read-2", null) })],
+      ["a check was tried and gave nothing, and it says done", "blocked", "It could not look at orders.", end("figures", "completed", ["read-1"], { ...card, ...look("read-1", "read-2", "bad-1") })],
+      ["a check was tried and gave nothing, and it says nothing new", "blocked", "It could not look at orders.", end("figures", "nothing_new", ["read-1"], { ...card, ...look("read-1", "read-2", "bad-1") })],
+      ["a check names an entry that is not there", "unknown", "It was not checked against orders.", end("figures", "completed", ["read-1"], { ...card, ...look("read-1", "read-2", "read-44") })],
+      ["a check names words", "unknown", "It was not checked against orders.", end("figures", "completed", ["read-1"], { ...card, ...look("read-1", "read-2", "reply-1") })],
+      ["the answer leaves the checks out", "unknown", "It was not checked against sales, stock, orders.", end("figures", "completed", ["read-1"], { ...card, must })],
+      ["the act itself is named as the check", "unknown", "It was not checked against orders.", end("action", "completed", ["act-1"], { ...card, ...look("read-1", "read-2", "act-1") })],
+      ["nothing new after every check", "completed", undefined, end("figures", "nothing_new", [], { ...card, ...look("read-1", "read-2", "read-1") })],
+      ["nothing new with nothing required and nothing read", "failed", "It said nothing was new without checking.", end("figures", "nothing_new", ["reply-1"], day)],
+    ])("holds it against what it had to look at: %s", (_case, status, why, state) => { expect([state.status, state.why]).toEqual([status, why]); });
   });
 
-  it("asks for everything that had to be looked at, and tells nothing new from not looked", () => {
-    const seen = { worked: new Set(["read-1"]), reads: new Map([["read-1", {}]]) }, answer = (now: string, looked = {}) => ({ now, from: ["read-1"], result: "", needs: "", looked }) as Parameters<typeof jobEnd>[0], must = ["Stock", "Orders"];
-    expect(jobEnd(answer("nothing_new", { "must-1": "read-1", "must-2": "read-1" }), seen, {}, 0, must)).toMatchObject({ status: "completed", nothingNew: true });
-    expect(jobEnd(answer("nothing_new", { "must-1": "read-1", "must-2": null }), seen, {}, 0, must)).toEqual({ status: "failed", why: "It said nothing was new without looking at orders." });
-    expect(jobEnd(answer("could_not_check"), seen, {}, 0, must)).toMatchObject({ status: "blocked" });
-    expect(jobEnd(answer("completed", { "must-1": "read-1", "must-2": null }), seen, {}, 0, must)).toEqual({ status: "completed", why: "Not looked at: orders." });
-  });
-
-  it("gives every responsibility the same measures, whoever wrote it, and takes only what its words say", () => {
-    const every = (instructions: string) => measuresOf({ instructions }).every;
-    expect([every("Each morning count the till."), every("On Friday, and each Monday, call the depot."), every("Once a month read the meters."), every("Twice a week sweep."), every("Every quarter review."), every("When a parcel comes, log it.")])
-      .toEqual(["day", "week", "month", "week", "quarter", undefined]);
-    expect(measuresOf({ instructions: "Each Monday post.", measures: { every: "month", reads: ["x"] } })).toEqual({ every: "month", reads: ["x"] });
-    // Every card of the library that says how often is due that often. The others are part of the day's work.
-    const due = Object.groupBy(libraryCards, card => measuresOf(card).every ?? "none");
-    expect(libraryCards.filter(card => card.measures).map(card => card.id)).toEqual(["AICAFE:feature-of-the-week"]);
-    expect([due.day!.map(card => card.id), due.none!.length < libraryCards.length / 2]).toEqual([["AICAFE:google-review-replies"], true]);
+  describe("when work is due", () => {
+    /** The days of 2027 on which a new time of this work begins. */
+    const begins = (due: Due | undefined) => { const days = new Set<string>(); for (let day = "2027-01-01"; day <= "2027-12-31"; day = addCalendarDays(day, 1)) { const since = dueSince(due, day); if (since === day) days.add(day); } return [...days]; };
+    const weekday = (day: string) => new Date(day + "T12:00:00Z").getUTCDay();
+    // Read from the words of each card, one by one, not from its `due`.
+    const says: Record<string, string> = Object.fromEntries(Object.entries({
+      daily: "google-review-replies pastry-order leftovers-count", mondays: "google-listing more-google-reviews feature-of-the-week guest-photo-repost short-staff-videos sales-tax-set-aside bills-ahead supplier-bill-check breaks-overtime schedule-draft weekly-scorecard holidays-events",
+      "twice a week": "delivery-refunds", monthly: "swipe-through-post meet-the-team neighbors-events inspection-ready responsibility-check-up", "on the 3rd": "accountant-pack", quarterly: "neighbor-collab small-price-check card-fees items-to-drop hours-worth-it",
+      "twice a year": "better-supplier-prices", "November and June": "minimum-wage", "before each season": "seasonal-drink",
+      "when it happens": "todays-special-story offer-post slow-hour-offer tax-dates tip-tax-credit supplies-order cost-per-drink equipment-care time-card-check tip-split call-out-cover new-hire-plan hiring-help day-off paperwork-dates",
+    }).flatMap(([how, ids]) => ids.split(" ").map(id => ["AICAFE:" + id, how])));
+    it("is stated for every card of the library, one by one, as its own words say it", () => {
+      expect(libraryCards.map(card => card.id).sort()).toEqual(Object.keys(says).sort());
+      const fits: Record<string, (days: string[]) => boolean> = {
+        daily: days => days.length === 365, mondays: days => days.length === 52 && days.every(day => weekday(day) === 1), "twice a week": days => days.length === 104 && new Set(days.map(weekday)).size === 2,
+        monthly: days => days.length === 12 && days.every(day => day.endsWith("-01")), "on the 3rd": days => days.length === 12 && days.every(day => day.endsWith("-03")),
+        quarterly: days => days.join() === "2027-01-01,2027-04-01,2027-07-01,2027-10-01", "twice a year": days => days.length === 2, "November and June": days => days.map(day => day.slice(5, 7)).join() === "06,11",
+        "before each season": days => days.length === 4 && ["03-20", "06-21", "09-22", "12-21"].every((season, i) => (Date.parse("2027-" + season) - Date.parse(days[i])) / 86_400_000 === 42), "when it happens": days => !days.length };
+      expect(libraryCards.filter(card => !fits[says[card.id]](begins(card.due))).map(card => card.id)).toEqual([]);
+    });
+    it("is the same whatever language the owner writes in, and never read out of the words", () => {
+      const due = { every: "week", on: [1, 2, 3, 4, 5] } as const;
+      for (const instructions of ["Every Friday count the till.", "Cada viernes cuenta la caja.", "हर शुक्रवार गल्ला गिनो।", ""])
+        expect(switchedOnResponsibilities({ id: "e", business_id: "b", authorized_by: "o" }, [{ card_id: "AICAFE:own-1", active: true, title: "Till", instructions: instructions || "x", due: { ...due, on: [...due.on] }, changed_at: "" }]).map(card => begins(card.due).length)).toEqual([261]);
+      // Without stated times nobody can say that it was missed.
+      expect(switchedOnResponsibilities({ id: "e", business_id: "b", authorized_by: "o" }, [{ card_id: "AICAFE:own-1", active: true, title: "Till", instructions: "Every Friday count the till.", due: null, changed_at: "" }]).map(card => dueSince(card.due, "2027-03-05"))).toEqual([undefined]);
+    });
+    it.each<[string, Due, string, string | undefined]>([
+      ["the 31st in a month that has 30 days is its last day", { every: "month", on: [31] }, "2027-04-30", "2027-04-30"],
+      ["the 31st in February is its last day", { every: "month", on: [31] }, "2027-03-01", "2027-02-28"],
+      ["the last day before it counts for the month before", { every: "month", on: [3] }, "2027-03-02", "2027-02-03"],
+      ["the first of a year belongs to the week that began in the old one", { every: "week" }, "2027-01-01", "2026-12-28"],
+      ["Thursday's half of the week holds until Sunday", { every: "week", on: [1, 4] }, "2027-03-07", "2027-03-04"],
+      ["February 29 in a year without one is the 28th", { dates: ["02-29"] }, "2027-02-28", "2027-02-28"],
+      ["February 29 in a leap year", { dates: ["02-29"] }, "2028-02-29", "2028-02-29"],
+      ["a yearly date before it came round is last year's", { dates: ["06-01", "11-01"] }, "2027-05-31", "2026-11-01"],
+      ["an empty list of days is the first one", { every: "quarter", on: [] }, "2027-05-05", "2027-04-01"],
+      ["what happens now and then is never due by the calendar", { when: "a parcel comes" }, "2027-05-05", undefined],
+    ])("counts days as people do: %s", (_case, due, day, since) => { expect(dueSince(due, day)).toBe(since); });
+    it("keeps nine in the morning at nine through a clock change, once a day, ahead of and behind UTC", () => {
+      for (const [zone, days] of [["America/Los_Angeles", ["2027-03-13", "2027-03-14", "2027-03-15", "2027-11-06", "2027-11-07", "2027-11-08"]], ["Europe/Madrid", ["2027-03-27", "2027-03-28", "2027-03-29", "2027-10-31"]], ["Asia/Kolkata", ["2027-01-01"]], ["Pacific/Auckland", ["2027-04-04", "2027-09-26"]]] as const)
+        for (const day of days) expect(localClock(clockTime(day, 9, zone), zone), zone + " " + day).toMatchObject({ today: day, minutes: 540 });
+      expect((clockTime("2027-03-14", 9, "America/Los_Angeles") - clockTime("2027-03-13", 9, "America/Los_Angeles")) / 3_600_000).toBe(23);
+      expect((clockTime("2027-11-07", 9, "America/Los_Angeles") - clockTime("2027-11-06", 9, "America/Los_Angeles")) / 3_600_000).toBe(25);
+    });
+    it("says it in the owner's words", () => {
+      expect([{ every: "day" }, { every: "week" }, { every: "week", on: [1, 4] }, { every: "month", on: [3] }, { every: "quarter" }, { dates: ["06-01", "11-01"] }, { when: "someone calls out" }].map(due => dueWords(due as Due)))
+        .toEqual(["Every day", "Every week", "Every Monday and Thursday", "Every month, from day 3", "Every quarter", "Every year on June 1 and November 1", "When someone calls out"]);
+    });
   });
 
   it("keeps whether work could run, whether the employee finished it and whether it helped apart", () => {

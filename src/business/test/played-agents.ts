@@ -45,17 +45,20 @@ export function playedAgents<Agents>() {
       sessions.get(session)!.status = status === "failed" ? "failed" : "idle";
       return turn;
     },
-    call: (name: string, args: unknown, output: unknown = "{}", failed = false) => ({ type: "mcp_call", server_label: "shop", name, status: "completed", arguments: JSON.stringify(args),
+    call: (name: string, args: unknown, output: unknown = "{}", failed = false, server_label = "shop") => ({ type: "mcp_call", server_label, name, status: "completed", arguments: JSON.stringify(args),
       output: JSON.stringify({ ...(failed ? { isError: true } : {}), content: [{ type: "text", text: typeof output === "string" ? output : JSON.stringify(output) }] }), error: null }),
+    /** A request to the app and what it answered, the way the provider lists both. */
+    ask: (name: string, args: unknown, output?: object) => { const call_id = next("call"); return [{ type: "function_call", name, call_id, status: "completed", arguments: JSON.stringify(args) },
+      ...(output ? [{ type: "function_call_output", call_id, status: "completed", output: [{ type: "input_text", text: JSON.stringify(output) }] }] : [])]; },
     /** The open form, and what an employee answers in it: everything it leaves out is empty. */
     form: () => { const [id, form] = [...forms].find(([id]) => sessions.has(id)) ?? []; return id && form ? { id, ...form, fields: (name: string) => Object.keys(form.schema.properties[name]?.properties ?? {}) } : undefined; },
     fill: (id: string, value: Record<string, unknown>) => {
-      const form = forms.get(id)!, must = (job: string) => ({ looked: Object.fromEntries(Object.keys((form.schema.properties.jobs?.properties?.[job] as { properties: { looked: { properties?: object } } } | undefined)?.properties.looked.properties ?? {}).map(key => [key, null])) }), nothing = { now: "completed", from: [], result: "", needs: "", about: [], method: null }, fields = (name: string) => Object.keys(form.schema.properties[name]?.properties ?? {}), empty = (name: string, answer: object) => Object.fromEntries(fields(name).map(key => [key, answer]));
+      const form = forms.get(id)!, must = (job: string) => ({ looked: Object.fromEntries(Object.keys((form.schema.properties.jobs?.properties?.[job] as { properties: { looked: { properties?: object } } } | undefined)?.properties.looked.properties ?? {}).map(key => [key, null])) }), nothing = { asked_for: "figures", now: "completed", part_of: null, from: [], result: "", left: null, because: "", needs: "", about: [], method: null }, fields = (name: string) => Object.keys(form.schema.properties[name]?.properties ?? {}), empty = (name: string, answer: object) => Object.fromEntries(fields(name).map(key => [key, answer]));
       sessions.get(id)!.status = "idle";
       turns.set(id, [{ id: "answer", status: "completed", created_at: seconds(), completed_at: seconds(), subagent_id: null }]);
       items.set(id, [{ id: next("item"), turn_id: "answer", ...text("assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: empty("shared", { repeats: null }), results: empty("results", { from: [], amount: null, before: null, coverage: "complete", how: "" }), plans: {}, waiting: {},
         owner_messages: empty("owner_messages", { kind: "request", applies_to: "" }), things: [], ...value,
-        ...(value.team ? { team: (value.team as object[]).map(lesson => ({ about: [], links: [], ...lesson })) } : {}), jobs: Object.fromEntries(fields("jobs").map(job => [job, { ...nothing, ...must(job), ...(value.jobs as Record<string, object> | undefined)?.[job] }])) })) } as Item]);
+        ...(value.team ? { team: (value.team as object[]).map(lesson => ({ about: [], links: [], job: null, ...lesson })) } : {}), jobs: Object.fromEntries(fields("jobs").map(job => [job, { ...nothing, ...must(job), ...(value.jobs as Record<string, object> | undefined)?.[job] }])) })) } as Item]);
     },
   };
 }
