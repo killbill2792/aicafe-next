@@ -727,6 +727,50 @@ test("what an employee plans to do once shows as a chore, never as a card to app
   await capture(page, "chore-did-not-run", testInfo);
 });
 
+test("Work says how each job ended and why, and Team keeps could run, finished and worked apart", async ({ page, request }, testInfo) => {
+  const login = await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: { email: ownerEmail, password: ownerPassword } });
+  const { access_token: bearer } = await login.json();
+  const { employees } = await (await request.get(url() + "/api/workforce", { headers: { Authorization: "Bearer " + bearer } })).json();
+  const alex = employees.find(e => e.name === "Alex"), card = "AICAFE:feature-of-the-week";
+  // The page's own read, with jobs added. The database tests cover how each of them comes to be.
+  await page.route("**/cafe-knowledge?brief=1", async route => {
+    const response = await route.fetch(), brief = await response.json(), at = new Date(Date.now() - 3 * 3_600_000).toISOString(), day = at.slice(0, 10);
+    const job = (title, state, words, more = {}) => ({ id: crypto.randomUUID(), employeeId: alex.id, title, state, words, at, day, sessions: [], ...more });
+    await route.fulfill({ response, json: { ...brief, jobs: [job("Feature of the week", "open", "Waiting for its result on Thu, Jan 14", { result: "Posted the pistachio latte.", responsibility: card }),
+      job("Reply to the review from Sunday", "open", "Blocked · A new Google sign-in"), job("Daily work", "missed", "Refused by the AI service · The AI service turned it away."),
+      job("Feature of the week", "over", "Done", { result: "Posted the date cake. Units sold of the item: 42 units in 7 days. The 4 times 7 days before: 35 units on average.", responsibility: card })],
+      measures: [{ employeeId: alex.id, ran: [22, 28], finished: [14, 16], worked: [2, 3] }],
+      methods: [{ id: crypto.randomUUID(), employeeId: alex.id, title: "One item, one photo", level: "mixed", met: 2, missed: 1 }, { id: crypto.randomUUID(), employeeId: alex.id, title: "Ask for the photo on Friday", level: "untested", met: 0, missed: 0 }] } });
+  });
+  await signIn(page);
+  await page.goto(url() + "/#work");
+  const open = page.locator("section[aria-label='Waiting or blocked']"), missed = page.locator("section[aria-label=\"Didn't run or finish\"]");
+  await expect(open.locator(".lrow small")).toHaveText(["Waiting for its result on Thu, Jan 14 · Posted the pistachio latte.", "Blocked · A new Google sign-in"], { timeout: 20_000 });
+  await expect(missed.locator(".lrow")).toHaveCount(1);
+  await expect(missed).toContainText("Refused by the AI service");
+  await noHorizontalScroll(page);
+  await open.scrollIntoViewIfNeeded();
+  await capture(page, "work-jobs", testInfo);
+  await page.goto(url() + "/#employee-" + alex.id);
+  const measures = page.locator(".g-row", { hasText: "Could run" });
+  await expect(measures).toContainText("22 of 28", { timeout: 20_000 });
+  await expect(page.locator(".g-row", { hasText: "Work Alex could act on" })).toContainText("14 of 16");
+  await expect(page.locator(".g-row", { hasText: "Results that were better" })).toContainText("2 of 3");
+  await measures.scrollIntoViewIfNeeded();
+  await noHorizontalScroll(page);
+  await capture(page, "employee-measures", testInfo);
+  await page.locator(".g-row", { hasText: "Ways of working" }).click();
+  await expect(page.locator(".g-row", { hasText: "One item, one photo" })).toContainText("Mixed · worked 2 of 3");
+  await expect(page.locator(".g-row", { hasText: "Ask for the photo on Friday" })).toContainText("Untested");
+  await capture(page, "employee-methods", testInfo);
+  await page.goto(url() + "/#employee-" + alex.id + "/" + card);
+  await expect(page.getByText("Every week. Units sold of the item for 7 days after, compared with the 4 times 7 days before.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Posted the date cake\. Units sold of the item: 42 units/)).toBeVisible();
+  await page.getByText("Lately", { exact: true }).scrollIntoViewIfNeeded();
+  await noHorizontalScroll(page);
+  await capture(page, "responsibility-lately", testInfo);
+});
+
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
@@ -5116,8 +5160,19 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await page.goBack();
   await page.getByRole("button", { name: "Your own", exact: true }).click();
   await page.getByRole("button", { name: /Add your own/ }).click();
+  // How often is a choice of its own, never read out of the words, so it can't be added without one.
+  const ownTitle = "Regar las plantas " + testInfo.project.name;
+  await page.getByLabel(/What should .* take on/).fill(ownTitle);
+  await page.getByLabel("How you want it done").fill("Riega las plantas de la entrada.");
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await page.getByLabel("How often?").selectOption({ label: "Monday to Friday" });
   await capture(page, "responsibilities-add-own", testInfo);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.locator(".duty-tile", { hasText: ownTitle }).locator(".duty-open").click();
+  await expect(page.getByText("Every Monday, Tuesday, Wednesday, Thursday and Friday.")).toBeVisible();
+  await capture(page, "responsibility-own", testInfo);
+  await page.goBack();
+  await page.getByRole("button", { name: "Your own", exact: true }).click();
   await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
 
   // A card that is on shows its latest result under Doing now and on its own screen.
@@ -5151,7 +5206,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
     await expect(page.locator(".duty-tile").first()).toBeVisible();
     await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
     // Every card, included or from the library, shows its own example picture; only the owner's own use the plain one.
-    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]');
+    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]:not([data-card^="AICAFE:own-"])');
     // What is included is there at once; the library follows when it is read.
     await expect(tiles.nth(5)).toBeVisible();
     expect(await tiles.locator(".duty-pic").count()).toBe(await tiles.count());

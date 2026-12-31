@@ -429,3 +429,24 @@ The first repair then put every screen on café time. Before release the owner p
 **The rule.** Everything an employee is told, and everything that happens at the café, is on the café's clock. What is about the person reading is on their device's. Only `src/application/cafe-clock.ts` works out either, and each screen says which one it means. What is saved stays an exact moment. Whatever goes to an employee says what time it is at the café when it is sent.
 
 **The repair.** The helpers are one file, which grew out of the one Toast's business day already used, and the copies are gone. A session starts with the café's date, time and time zone. Each message and each answer carries them too, as a last part that `managed-agents.ts` adds and takes out again wherever saved items are read, so no screen, title, search or copied text meets it. A screen uses `cafeWords` or `deviceWords`, and a café time names its zone when the device's clock shows another time. A message sent again carries the time of the first attempt, because OpenAI takes a retry only when it is the same to the letter. Tool results give the café's own records in café time, each still the same exact moment, and leave what Toast sent as it is. The tests stand at 7:28 PM in California, on both days the clocks change, and in three other zones, and one of them fails when a date is formatted anywhere else or a screen does not say whose time it shows.
+
+### 2026-12-31 · Work is not finished because a run ended
+
+**What went wrong.** Of 40 real mornings, 4 finished their work. 16 were turned away or never started, 8 were blocked, 6 waited, 3 were cut off, and 2 said that nothing was new without looking at anything. The app kept none of this. A session that went idle counted as an end, and a form at that end asked what was learned, so work that never ran had no trace. When a colleague's reply finished a job, the form skipped that turn on purpose, because "the job's own end covers it", and no such end existed. A lesson could be saved while its job was still open, and again when it closed.
+
+**Why.** Each part was right about its own piece: the scheduler about deliveries, the form about one session, the request table about messages. Nothing held the job that those pieces were for, and each part took the end of its piece for the end of the job.
+
+**The rule.** Decide what a thing belongs to before deciding that it is over. Expected work is written down before its time, so that its absence can be seen. "Done" and "nothing new" need something that shows them, and what the app can see for itself is never asked of a model.
+
+**The repair.** One lasting row for each job, and every request and turn names it. The app reads waiting, refused, cut off and never started from its own records. The form is asked only about the rest, once, when the job is over, with what was read for it in every session. Real mornings are the test cases (`business-records.test.ts`).
+
+### 2026-12-31 · A list of kinds is a list of what was thought of
+
+**What went wrong.** Related knowledge was found only through seven kinds of object, such as an ingredient or a supplier item. A supplier, a machine or a campaign was saved with its links and never found through them. The form had one section for menu items and nothing for anything else, and it left out every lesson that had a link, so a linked lesson would have been written twice.
+
+**Why.** The list kept a shared restaurant or a whole report from joining everything, and it did that by naming what had been useful so far.
+
+**The rule.** Leave something out for what it does, not for what it is called. When a list of names decides what the app can see, the next business brings one that is not on it.
+
+**The repair.** An outside object joins what names it unless it is the account itself or more than 20 entries share it. The form's section is for anything the business has, with one entry for each. The tests are about a bike shop and a gift shop as much as a café.
+

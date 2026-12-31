@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { presentedDocuments, responsibilityDays } from "./team";
+import { renderToStaticMarkup } from "react-dom/server";
+import { HowItGoes, methodWords, presentedDocuments, responsibilityDays } from "./team";
 import { hashToView, viewToHash } from "./ui";
 
 const call = (name: string, args: unknown) => ({ type: "mcp_call", server_label: "aicafe", name, arguments: args });
@@ -29,6 +30,18 @@ it("keeps a profile's inner screen in the app's own address, one level under the
   const id = "c0431000-0000-4000-8000-000000000001";
   for (const view of [{ name: "employee", id }, { name: "employee", id, section: "routines" }, { name: "employee", id, section: "AICAFE:waste" },
     { name: "thread", id: "session_1" }, { name: "team" }] as const) expect(hashToView("#" + viewToHash(view))).toEqual(view);
+});
+
+it("keeps whether work could run, was finished and helped apart, with what doesn't count against the employee", () => {
+  const html = renderToStaticMarkup(<HowItGoes name="Leo" measures={{ employeeId: "a", ran: [22, 28], finished: [14, 16], worked: [0, 0] }} />);
+  expect(html).toMatch(/Could run[\s\S]*22 of 28[\s\S]*Finished[\s\S]*14 of 16[\s\S]*Worked[\s\S]*Not measured yet/);
+  expect(html).toContain("don&#x27;t count against Leo");
+  expect(renderToStaticMarkup(<HowItGoes name="Leo" />)).toBe("");
+});
+
+it("says how sure a way of working is with its count, and never that it is proven", () => {
+  expect([{ level: "untested" as const, met: 0, missed: 0 }, { level: "observed" as const, met: 1, missed: 0 }, { level: "mixed" as const, met: 2, missed: 1 }].map(methodWords))
+    .toEqual(["Untested", "Observed · worked 1 of 1", "Mixed · worked 2 of 3"]);
 });
 
 describe("a responsibility's daily log", () => {

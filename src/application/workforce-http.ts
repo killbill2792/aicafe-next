@@ -1,4 +1,4 @@
-import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
+import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs, withResults, stillCounts } from "./decision-review";
 import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
 import { localClock } from "./cafe-clock";
 import { interruptedCalls } from "./mcp-calls";
@@ -12,7 +12,8 @@ import { authorized, conversationInputParts, failure, imageResponse, json, noCac
 import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
-import type { Chore, ReviewEntry } from "./workspace-contract";
+import type { Chore, JobEntry, MethodEntry, ReviewEntry, WorkMeasures } from "./workspace-contract";
+import { jobEntry, shownJob, workMeasures } from "./jobs";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
 import type { WorkspaceFile } from "../integration/vercel-desktop";
@@ -20,6 +21,9 @@ import type { WorkspaceFile } from "../integration/vercel-desktop";
 const text = z.string().trim().min(1);
 const uuid = z.uuid();
 const profile = z.object({ name: text, role: text, objectives: text });
+/** How often an owner's own responsibility is due, on days that exist. */
+const every = <T extends string>(period: T, days: number) => z.strictObject({ every: z.literal(period), on: z.array(z.number().int().min(1).max(days)).min(1).max(days).optional() });
+const howOften = z.union([z.strictObject({ every: z.enum(["day", "quarter"]) }), every("week", 7), every("month", 31)]);
 const create = profile.extend({ id: uuid, autonomous: z.boolean().default(true) });
 const appearance = z.object({
   kind: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
@@ -301,7 +305,18 @@ export async function workforceRequest(request: Request, path: string[]) {
           });
           const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
           const chores: Chore[] = (await workforce.store.chores(owner.businessId,connection)).map(({at,...chore})=>({...chore,at:new Date(at).toISOString()}));
-          return json({handoffs,daily,plans,chores,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const since = Date.now()-28*86_400_000, work = await workforce.asItStands(owner,await workforce.store.jobs(owner,connection,{since}),connection), current = employees.filter(e=>e.authorized_by===owner.userId);
+          // A plan is listed as a plan, and what the owner has to answer is asked already.
+          const jobs: JobEntry[] = work.filter(job=>shownJob(job) && !job.work.plan && job.status!=="scheduled" && job.status!=="in_progress" && !(job.status==="waiting" && job.work.wait?.on==="owner")).map(job=>jobEntry(job,timeZone));
+          const measures: WorkMeasures[] = current.map(e=>({employeeId:e.id,...workMeasures(work.filter(job=>job.employeeId===e.id),
+            records.flatMap(row=>{
+              const result = row.evidence?.work?.result ?? row.evidence?.outcome?.result;
+              return result && row.contributor_id===e.id && stillCounts(row) && new Date(row.recorded_at).getTime()>=since ? [result] : [];
+            }))}));
+          const saved = await workforce.store.cafeKnowledge(owner.businessId,{asOf:new Date().toISOString()},connection), all = Array.isArray(saved) ? saved : saved.knowledge;
+          const methods: MethodEntry[] = withResults(all.filter(row=>row.kind==="playbook" && row.status!=="contradicted"),all).map(row=>
+            ({id:row.id,employeeId:row.contributor_id,title:row.subject,...(row.record ?? {level:"untested",met:0,missed:0})}));
+          return json({jobs,measures,methods,handoffs,daily,plans,chores,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
@@ -432,7 +447,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const change = request.method === "PATCH" && child
         ? { cardId: child, ...await input(request, z.object({ active: z.boolean() })) }
         : request.method === "POST" && !child
-          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600) }))
+          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600), due: howOften.optional() }))
           : undefined;
       if (change) {
         const saved = await workforce.switchResponsibility(owner, id, change);

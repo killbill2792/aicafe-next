@@ -1,3 +1,4 @@
+import { functionOutput } from "./mcp-calls";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getCache, waitUntil } from "@vercel/functions";
@@ -82,13 +83,6 @@ function sessionError(error: string | null | undefined): NativeExecutionError | 
 }
 const callStatus = (status: string | null | undefined) =>
   status === "completed" ? "completed" as const : status === "in_progress" ? "in_progress" as const : "incomplete" as const;
-
-/** A native function call's output: the owner's answer, as submitted. */
-function functionOutput(output: unknown) {
-  if (typeof output === "string") return parsed(output);
-  if (Array.isArray(output)) return parsed(output.map((part) => (part as { text?: string }).text ?? "").join(""));
-  return output;
-}
 
 function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
   if (item.type === "message") {

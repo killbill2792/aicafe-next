@@ -2,9 +2,9 @@
 
 import { useRef, useState, type RefObject } from "react";
 import { AlertDialog } from "radix-ui";
-import type { EmployeeSummary, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import type { EmployeeSummary, JobEntry, Due, LibraryCardView, OwnResponsibility, Responsibility, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
 import { dollars } from "./cafe-opening";
-import { dayWords } from "../application/cafe-clock";
+import { dayWords, dueWords } from "../application/cafe-clock";
 import { CardPicture } from "./card-pictures";
 import { Icon } from "./icons";
 
@@ -33,6 +33,16 @@ const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "All" }, { id: "ready", label: "Ready today" }, { id: "guests", label: "More guests" },
   { id: "money", label: "Save money" }, { id: "time", label: "Save time" }, { id: "rules", label: "Rules" }, { id: "own", label: "Your own" },
 ];
+
+/** The times the owner can choose for a responsibility of their own. Without one it is done when it comes up. */
+const often: Record<string, { label: string; due?: Due }> = {
+  day: { label: "Every day", due: { every: "day" } }, weekday: { label: "Monday to Friday", due: { every: "week", on: [1, 2, 3, 4, 5] } }, week: { label: "Every week", due: { every: "week" } },
+  month: { label: "Every month", due: { every: "month" } }, quarter: { label: "Every quarter", due: { every: "quarter" } }, none: { label: "When it comes up" },
+};
+/** When a responsibility is due and how the app tells whether it helped. Work with no set time says so: nobody can tell that it was missed. */
+export const measureWords = ({ due, measures }: { due?: Due; measures?: LibraryCardView["measures"] }) => [!due ? "When it comes up." : dueWords(due) + ".",
+  (!due || "when" in due) && "It has no set time, so it is never counted as missed.",
+  measures?.result && `${measures.result.metric} for ${measures.result.days} days after, compared with the ${measures.result.before} times ${measures.result.days} days before.`].filter(Boolean).join(" ");
 
 /** A card's steps, with the employee's current name in place of `{name}`. */
 export const withName = (text: string, name: string) => text.replaceAll("{name}", name);
@@ -113,12 +123,12 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
   latest: Latest;
   onOpen: (id: string) => void;
   onSwitch: Switch;
-  onAdd: (own: { title: string; instructions: string }) => Promise<void>;
+  onAdd: (own: { title: string; instructions: string; due?: Due }) => Promise<void>;
   onRetry: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
-  const [own, setOwn] = useState({ title: "", instructions: "" });
+  const [own, setOwn] = useState({ title: "", instructions: "", often: "" });
   const [saving, setSaving] = useState(false);
   const name = employee.name;
   const on = library ? [...library.cards.filter(c => c.active), ...library.own.filter(c => c.active)] : [];
@@ -157,14 +167,20 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
         </div>
         {adding && <form className="duty-add" onSubmit={(e) => {
           e.preventDefault(); setSaving(true);
-          void onAdd(own).then(() => { setOwn({ title: "", instructions: "" }); setAdding(false); }).finally(() => setSaving(false));
+          const { often: chosen, ...words } = own, { due } = often[chosen];
+          void onAdd({ ...words, ...(due ? { due } : {}) }).then(() => { setOwn({ title: "", instructions: "", often: "" }); setAdding(false); }).finally(() => setSaving(false));
         }}>
           <div className="field"><label htmlFor="own-title">What should {name} take on?</label>
             <input id="own-title" className="input" maxLength={80} required value={own.title} placeholder="Check the pastry case at 2 PM" onChange={e => setOwn({ ...own, title: e.target.value })} /></div>
+          <div className="field"><label htmlFor="own-often">How often?</label>
+            <select id="own-often" className="input" required value={own.often} onChange={e => setOwn({ ...own, often: e.target.value })}>
+              <option value="" disabled>Choose</option>
+              {Object.entries(often).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
+            </select></div>
           <div className="field"><label htmlFor="own-how">How you want it done</label>
-            <textarea id="own-how" className="input" maxLength={600} required value={own.instructions} placeholder="Every weekday at 2 PM, ask the person on shift what's left and tell me if anything ran out." onChange={e => setOwn({ ...own, instructions: e.target.value })} />
+            <textarea id="own-how" className="input" maxLength={600} required value={own.instructions} placeholder="At 2 PM, ask the person on shift what's left and tell me if anything ran out." onChange={e => setOwn({ ...own, instructions: e.target.value })} />
             <span className="help">It starts switched off. {name} reads it only while you have it on.</span></div>
-          <div className="btnrow"><button className="btn emp" disabled={saving || !own.title.trim() || !own.instructions.trim()} aria-busy={saving}>Add</button>
+          <div className="btnrow"><button className="btn emp" disabled={saving || !own.often || !own.title.trim() || !own.instructions.trim()} aria-busy={saving}>Add</button>
             <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button></div>
         </form>}
       </section>}
@@ -173,8 +189,10 @@ export function ResponsibilitiesPage({ employee, programs, library, latest, onOp
 }
 
 /** One card's own screen: what it does, how, what the owner gives, its results, and a way to ask about it. */
-export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
+export function CardDetail({ card, name, days, jobs = [], onSwitch, onAsk, asking }: {
   card: LibraryCardView | OwnResponsibility; name: string; days: { day: string; results: ResponsibilityEntry[] }[];
+  /** The times it was done or due lately, newest first. */
+  jobs?: JobEntry[];
   onSwitch: Switch; onAsk: () => void; asking: boolean;
 }) {
   const [confirming, setConfirming] = useState<boolean | null>(null);
@@ -188,7 +206,8 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
       <div className="g-row static"><span className="tt"><b>{card.active ? "On" : "Off"}</b>
         <small>{card.active ? `${name} does this while it's on.` : "Switch it on when you want it."}</small></span>
         <button ref={toggle} className="switch emp" role="switch" aria-checked={card.active} aria-label={`${card.title}: ${card.active ? "on" : "off"}`} disabled={busy} onClick={() => setConfirming(!card.active)} /></div>
-      {library && <div className="g-row static"><span className="tt"><b>Price</b></span><CardPrice /></div>}
+      {library ? <div className="g-row static"><span className="tt"><b>Price</b></span><CardPrice /></div>
+        : <div className="g-row static"><span className="tt"><b>How often</b><small>{measureWords(card)}</small></span></div>}
     </div>
     {confirming !== null && <Confirm title={card.title} on={confirming} name={name} busy={busy} returnTo={toggle} onNo={() => setConfirming(null)}
       onYes={() => { setBusy(true); void onSwitch(card, confirming).finally(() => { setBusy(false); setConfirming(null); }); }} />}
@@ -200,7 +219,12 @@ export function CardDetail({ card, name, days, onSwitch, onAsk, asking }: {
       <div className="cap">What you give</div>
       <div className="group"><div className="g-row static"><span className="tt"><b>{card.gives}</b><small>{startLabel(card)} · {outcomeLabels[card.outcome]}</small></span></div></div>
       <div className="cap">What you'll see</div>
-      <div className="group"><div className="g-row static"><span className="tt"><b>{card.shows}</b></span></div></div>
+      <div className="group"><div className="g-row static"><span className="tt"><b>{card.shows}</b><small>{measureWords(card)}</small></span></div></div>
+    </>}
+    {jobs.length > 0 && <>
+      <div className="cap">Lately</div>
+      <div className="group">{jobs.slice(0, 8).map(job => <div className="g-row static" key={job.id}><span className="tt"><small><time dateTime={job.day}>{dayWords(job.day, { weekday: "short", month: "short", day: "numeric" })}</time></small>
+        <b>{job.words}</b>{job.result && <small>{job.result}</small>}</span></div>)}</div>
     </>}
     <div className="cap">Results</div>
     {days.length

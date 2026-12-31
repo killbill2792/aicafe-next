@@ -101,7 +101,10 @@ const knowledgeLink = z.object({
   from: knowledgeReference,
   relation: z.string().min(1).describe("Evidence-supported relationship; not an inferred recipe or action grant"),
   to: knowledgeReference,
-});
+  quantity: z.number().optional().describe("The amount the source gives for this relationship, with its unit"),
+  unit: z.string().min(1).optional(),
+  variant: z.string().min(1).optional().describe("The size, style or version it is for, such as: iced, small. One link for each that differs"),
+}).refine(link => (link.quantity === undefined) === (link.unit === undefined), "An amount needs its unit, and a unit its amount.");
 export const cafeImageInput = z.strictObject({
   description: z.string().min(1).max(4000).describe("What the picture shows, in the café's own look: its drinks, food, space and style as you know them. No text or logos unless the owner asks or it is a sign, which carries its own words."),
   size: z.enum(["1024x1024", "1024x1536", "1536x1024"]).default("1024x1024").describe("1024x1024 square post, 1024x1536 portrait (story), 1536x1024 landscape"),
@@ -422,7 +425,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, revision, ...value }) => result(() => revision ? knowledge.revise(id, revision, planned(value)) : knowledge.remember(id, planned(value)), tools.timeZone));
     server.registerTool("revise_cafe_knowledge", {
-      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire. A plan is changed with propose_plan.",
+      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution, except that links and conceptIds left out stay as they are (send an empty list to remove them). Omit replacement to retire. A plan is changed with propose_plan.",
       inputSchema: z.strictObject({ id: z.uuid(), revision: z.number().int().positive(), replacement: contribution.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement), tools.timeZone));
   }

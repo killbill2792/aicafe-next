@@ -3,6 +3,8 @@
  * the person reading, such as a greeting or when they last had a chat, goes by the device in their hand (`deviceWords`). Every
  * screen picks one of the two. What is saved stays an exact moment. */
 
+import type { Due } from "../../lib/luna/workforce/responsibility-library";
+
 export type Moment = Date | number | string;
 type Zone = string | null | undefined;
 /** Used only while a café's own time zone is not known, or is not one. */
@@ -64,6 +66,16 @@ export function clockTime(day: string, hour: number, zone: Zone) {
     at += wanted - (Date.parse(local.today + "T00:00:00Z") + local.minutes * 60_000);
   }
   return at;
+}
+/** When something is due that was stated as days, or as what has to happen first, in words. */
+export function dueWords(due: Due) {
+  const list = (words: string[]) => words.length < 2 ? words.join("") : words.slice(0, -1).join(", ") + " and " + words.at(-1);
+  if ("when" in due) return "When " + due.when;
+  if ("dates" in due) return "Every year on " + list(due.dates.map(date => dayWords("2000-" + date, { month: "long", day: "numeric" }, "en-US")));
+  // The first day of a period needs no words. 2001 began on a Monday.
+  const on = due.on?.some(day => day !== 1) ? due.on : [];
+  if (!on.length) return "Every " + due.every;
+  return due.every === "week" ? "Every " + list(on.map(day => dayWords(addCalendarDays("2001-01-01", day - 1), { weekday: "long" }, "en-US"))) : `Every ${due.every}, from day ${list(on.map(String))}`;
 }
 /** The café's business day, which ends at its closeout hour. */
 export function sourceBusinessDay(at: Moment, zone: Zone, closeoutHour: number) {

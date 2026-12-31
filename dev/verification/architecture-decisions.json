@@ -41686,6 +41686,662 @@
           ]
         }
       ]
+    },
+    {
+      "id": "every-job-ends-with-a-known-result-20261231",
+      "title": "One lasting record for each job, one ending, and results and links that later work can use",
+      "owner": "application",
+      "necessity": "The app knew that a request was delivered and that a session went idle, and nothing knew whether the job was done. Of 40 real mornings, 16 never ran and left no trace. Endings that a colleague's reply brought were skipped, results were kept only for approved plans, and lessons with links were left out of the comparison that prevents repeats.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API automations and their invocation history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Used, unchanged, for every schedule and to see whether an expected run was delivered. The guide says that receiving the task does not mean the work is finished, so an invocation cannot be the job's result. No schedule is added."
+        },
+        {
+          "name": "OpenAI native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Kept for each employee's notes and past conversations. It has no object for a job, its status or what shows it, and one employee's history is not shared with a colleague who does part of the job."
+        },
+        {
+          "name": "Native session structured output when work ends",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Used, in the one form that already runs. It gains a section for jobs that no record explains, and its menu section becomes one for anything the business has. No second form or run."
+        },
+        {
+          "name": "Existing request receipts in work_requests",
+          "reference": "https://supabase.com/docs/guides/database/tables",
+          "result": "Extended with one kind of row and five columns. When an owner's own responsibility is due goes on its existing row. Its primary key prevents a second copy, and its row security, grants and business isolation apply as they are."
+        },
+        {
+          "name": "Status as versions of café knowledge",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/main/ARCHITECTURE.md",
+          "result": "Rejected. Each step of a job would be a new version and would mark whatever rests on it as changed. Only a lesson or a counted result goes there."
+        }
+      ],
+      "ownership": "Business owns the job row, its uniqueness and its isolation, and how links are compared. Application owns what a turn belongs to, how a job ends, what is expected of a day and how a result is judged (jobs, learning, decision-review, workforce). The library stays the one place where a responsibility is defined. Presentation shows jobs in Work and how it goes in Team.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "Removed: the form's list of menu items, the list of seven kinds of object in the related search, the line that told each responsibility to set up its own times, and the rule that left out turns a colleague started. New: one file of rules (jobs.ts), one additive migration on two tables, and two groups in screens that exist. No table, route, scheduler, queue, form, model run, dependency or environment variable.",
+      "authorization": "Owner requests in the project chat, Dec 31, 2026: start the pull request and own it until it is merged on the live café, with a clean Codex review, no duplicate path and a fix at the core for any retail business. A later message the same day says not to ask again before merging and testing it.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with played employees: one job through a colleague and into the next day, a finished job counted a week later, mornings that were refused, never started or paused, a plan from yes to result, a shop with no menu, and another business that sees and changes nothing. Pairs of jobs in seven kinds of business show that the second starts from the first one's result, also after it was corrected. The number of form runs is asserted."
+        },
+        {
+          "path": "src/application/jobs.test.ts",
+          "observation": "What a run was for, what a job waits on, when a period ends and what counts for and against an employee are decided by rules that name no role, business, provider or kind of thing."
+        },
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "The app labels where a figure came from. Amounts differ by version, only given IDs count, and the form stays inside the limit on choices for a very long day."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app on desktop and phone sizes, Work says how each job ended and why, and Team keeps could run, finished and worked apart."
+        },
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Phase 8 names the path each part extends, what it replaced and the limits that remain."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "9b33a339589a5322ee4f07d6b8fadb80aa955063ef501405434aad5c89f5ab87",
+          "after": "a2d02d76c28aff5787509f71068ae1d86f656b22a5c087e72f92782101ec8a09",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "f88afe1084566781641f297cfa76004cbc70e833f0f90c007b7d93f6a3df5d53",
+          "after": "7b89aa27090a3404ab5c66c9a65aecc2235d6af4b0ca628ddafac87a353d5b4c",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "87a191d2e37cbb18f1cf2b96179787cbf3f6574d952935450f1a3963e6c80188",
+          "after": "9312690020416336ef0af24430f3f217f676c47f1127bf30f638468a51def4bc",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "97fc6068e98a014c983c0bb133ba67d2698a51acc9147a7d9364c341bce69851",
+          "after": "996efa6d5a023f22ea37b40c03c36b67026dd6e4938b394ea63199db408075a6",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "9b33a339589a5322ee4f07d6b8fadb80aa955063ef501405434aad5c89f5ab87",
+          "after": "a2d02d76c28aff5787509f71068ae1d86f656b22a5c087e72f92782101ec8a09",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:lib/luna/workforce/responsibility-library.ts",
+          "before": "7d5bfb1cb851471ee2f5d6cb376156137ab6c48c46f504343c162f886294303b",
+          "after": "e2d80da9e71915468926816fb6679112331cdf4e6ec4dcfd88658c5ddd31f917",
+          "locations": [
+            "lib/luna/workforce/responsibility-library.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "1f2314472a4b60d0ffbfa1cdda494bc046614a83e153e3157e2fdd5866321122",
+          "after": "63fbeffda85f91af29d860bf5808584df60a82422644ea54c8a200e19d4ff964",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-clock.ts",
+          "before": "c9cb31374257e27d7d18e774d62ee3af62c4d29c932847a3d8231b91f1b6c046",
+          "after": "325add5e15558d267af16675633879195a68322f53edbf0e15a8f2801e546e60",
+          "locations": [
+            "src/application/cafe-clock.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "491f7e507f3bde48b5a3fcf229fd1e59b92053e3520b689c2de7efbc02255678",
+          "after": "d0eb2ef2c0c415820498aef13adde29270c377c0746ad5a4a8f3f125ce6637ec",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.test.ts",
+          "before": "f5faa20c9dc83cd57a2fe6c3a76255ee3844290738d8dc3f2de03183340b322c",
+          "after": "df34ca4699381421214a8c9f0b8e4ece4fea9542a25765ecec09c2d842f3a700",
+          "locations": [
+            "src/application/decision-review.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": "d6d49b4bc12549c20edf1365c4d9317fa66db1ffe9a6e6b6ed0cd74bdd5ec2ab",
+          "after": "0ec6f171a5dfd8cb5d71a965f9e86d23ceb0922fbdf5c45d96d0bd1549992768",
+          "locations": [
+            "src/application/decision-review.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/jobs.test.ts",
+          "before": null,
+          "after": "e8645c9d7b734d08fd2ffd9843d37d0dc9c8777d260efea406a61f7d08269878",
+          "locations": [
+            "src/application/jobs.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/jobs.ts",
+          "before": null,
+          "after": "02a9b5bbaac63096ba0906c6fc984c81c0d541d8e8554b97af4e4ef01e021356",
+          "locations": [
+            "src/application/jobs.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "b5174947877d15787b802dd94aa16747a1dbad2420d7fbd37b100aa67130abdc",
+          "after": "7b03767e466c5823580d3bc06f81da1740cc3d199c48cf17c01b9eef86962ac3",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "38bd86479242aa5412cedc95d33273af8417ceded6bc737de774257b926b24c5",
+          "after": "c6fd30a7b3cc800ea9e23bb9d7d31b2516b5e2e43f0026dc71d19eb67d6d7022",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "014260b49d1e92efe8fd3c39fbf49fc1eca65711c39fa3cdda93833f589647c4",
+          "after": "e7082d15cdbea8598d9ec62cdfe0623cbc8ccda208012f8b76c3d4fff71fd63b",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "a3ba352bbae5dc6fdda104f2f98d683e2fcf6a835749e2a7eec14aa38b2af99c",
+          "after": "f82235ba5e9115728b9e5ac45cb0154cf8837867956d46c04ca20137e3c22f98",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/responsibility-library.test.ts",
+          "before": "9897ca88d85f23a79ddf8f1a2c65286774928b8dac49d62077ecdb400f7bda65",
+          "after": "ba8e8f0db43dffc4bb21f87bd239ce543eadb7277a9571b03979a84f0c2278b3",
+          "locations": [
+            "src/application/responsibility-library.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "d5fe35a9bc3ecc2d9d0c31cd5d25ac9b077a604636df4ad8080519341d85788a",
+          "after": "30cc01fd9cc64c3494999bf23fa94cf799bfcdd660fde395905b8af48694d0c9",
+          "locations": [
+            "src/application/routines.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "cc77f8557b582b4a8c27ccef7c9d11108bc6858a487e441628d4568d9a8f5683",
+          "after": "b5edb88cfa47d697933615ceeb429e63fc27b38810cca36fd8661385828da789",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "a92e82a1282cde522101ac4b5eb4f865e15bb6c31b4004daa88b5379bdfa48ea",
+          "after": "89c28af942639d9de7b9093d33fa3610e576be3400356267d54d39ee5a7a4b89",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "81abe1ee5a47b0c022cbdb6732b3cb7719176c11a6159773407c7c9624189d39",
+          "after": "c415a1cc71f4e9b31d5def08405312c04d4adb2c6884d261ea3cd9b0cb947fb5",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "e56746761d69b9d170a748d0740140d300cbd2dd7d7dee40378080399fb1dc60",
+          "after": "df3841afd03ee097895c8cee4fdeb0fe559c2c3167acddc44c48190466c7d190",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/test/played-agents.ts",
+          "before": null,
+          "after": "c93c6ddbf5a5c075013542dadea2d79be4d91020185d1b1ce3682fd6d34b7a83",
+          "locations": [
+            "src/business/test/played-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "cf6928bf7b3aa1e99cd91d71615fe20ce3c838765fdf364d6b8db5d27f0c60a1",
+          "after": "4de5135d0be3f59f08ebee2d9159f95c914a8fedd0b44abc9badb9a4ac0438c4",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "262206d748912a3b9867034db5ecaa7eb9dee5912695037ab5bc5a35ba27db4d",
+          "after": "0f62094cd2de6c916103b11805297df2d5a6e850f98ca939c2f0b88e82b0cb61",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.test.ts",
+          "before": "5471b3eab433ff454572c3f86133116bc202c0abe6e9d0e287a68c9b16eb5d42",
+          "after": "d75684906706b30c93dc5cc37edd8347887d305c364b6e0a15ea6978b3b750e8",
+          "locations": [
+            "src/presentation/responsibilities.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/responsibilities.tsx",
+          "before": "86e3ee1c5e5826afb5215f3ad906e8bc001d8af0a275cb9935fbfc9d17cf3de7",
+          "after": "8b31425a70e23639a52589fceb1d8b4e42db154fbc8782d0cbd8077f8a97d7ef",
+          "locations": [
+            "src/presentation/responsibilities.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.test.tsx",
+          "before": "bc98c31a632b4fa5c81d06e7de13ca34938c9cde45d29c86d2c02fe51c9bc506",
+          "after": "dca9dc27dab5a3b6c1954c0fcb29215b855b9b17f8e17f19ce524236add26c22",
+          "locations": [
+            "src/presentation/team.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "9912dc946c1e2f9b7e06f8c7ca3ca0b82295155ed030d717b44166839e313b79",
+          "after": "4b4ae24af1f15ef9d348cb61462364789b51098e365ab88eec172e654f8d95aa",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": "8f5354c56ec77c45e91880170ec894b5809e1529d1f1d673e90c04e1a47ceb52",
+          "after": "fdc44adf0088973ebba869542bf2125521c908aff7860bfd2dc4fd86c0b0bc07",
+          "locations": [
+            "src/presentation/work.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "9a6a9082ce710c4c515c0615df006559b410e66e06b002a370b7639b07075383",
+          "after": "c29e3d5df6fa04297a9087629078ddbb0ded0ce6c8431cec85504d9a28e44032",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
+          "id": "artifact:supabase/migrations/20270105000000_jobs.sql",
+          "before": null,
+          "after": "4501a88ec5fac26b16bd9066fea074515b744a5bae27043f130e298d9d5c1e11",
+          "locations": [
+            "supabase/migrations/20270105000000_jobs.sql"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "22888b236f1fdaff10d333417ea028d911392dc194f6eb908c32b48830105e52",
+          "after": "fe26496ae129ca82d915716c11c422c16c8c8d60f1ccdc6dc357ae1e22ffefe0",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/jobs.test.ts",
+            "src/application/jobs.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/universal-lessons.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "680fe291535190f6b584ba50803ac9076eef42cdf04eced78cf938d0260c7ce6",
+          "after": "71b3a4732592d6a3b31b34e6256d50b6235b653addc222e2234591643224e486",
+          "locations": [
+            "src/application/charge.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/jobs.test.ts",
+            "src/application/jobs.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/plan-words.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/site-logins.ts",
+            "src/application/staff-http.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/universal-lessons.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/composio.ts",
+          "before": "5253fa7259f5ea3c4f67aa74540cc0cea3462ee30a98661e675f7aa3efdea77b",
+          "after": "351f4e53e77d33c92cbc8527330ac07dca6ff34b2e443665c0b4ce88cd296a85",
+          "locations": [
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/social-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "d6b6d8a40e06c13101aadef398d8c87e030b503851ffeb6513ee10bfe94a39be",
+          "after": "c6928aa30b49557b12d4a9f63e9c18ea52c6eedd269c52a692cc725f714fe974",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/social.ts",
+          "before": "0d67a5edca1d149d22eb31239868eb2ad161339e637e0e009acf6daa5e14f7ed",
+          "after": "8eb656716c9aacd947b3765072660668c4399d5d4da569c80adc10b5dd197f81",
+          "locations": [
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/square-mcp.ts",
+          "before": "c224a81eca8ff9132976ceeabb817ec6dd9194a1f678442bfe15968d4c6a8fa4",
+          "after": "f73f7e19d3a3a8b8548fa8438eb46bfd3ba2b28b0f7133afff47c8f0130b1080",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/square-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
+          "before": "c8acd1d65f731816ef17eca57469b7c64318829cbc3eb5e20f1b6762c86f3178",
+          "after": "81d6e408a4849d0e50f936089fac8fda3430d923941b56667f721ac7174911df",
+          "locations": [
+            "src/application/conversations.ts",
+            "src/application/jobs.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/cafe-clock.ts",
+          "before": "15fa77d42f0ee61f26b0765e5f6c22a54919aca5103facb960a9466c460b7d85",
+          "after": "ed68c6b5faa75c712c3504ef26b1ab1de376c98c04755454781ed690e355f6b9",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "c7fff3ec9852048967f9892c790656a6701691c461bcbdf3a59125de3d75dcf8",
+          "after": "efc07faeee1e5706c0a7216798e948610b6cfdf17fd4d51805e59fe2b3b653ac",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/decision-card.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/responsibilities.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/verdict.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:application:uuid",
+          "before": "26d4665ac8f0641f2a4efefe7bfb4afccd5d31550566a8ecd74d8713968d46a9",
+          "after": "28a06051b66450f438b31fc350b1e53128deda9fb39d0981b481b8d8dc874157",
+          "locations": [
+            "src/application/earlier-requests.ts",
+            "src/application/learning.ts",
+            "src/application/owner-actions.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "3a67e22e84c25e39317eb44e51e9b129274bfadc691a6e0b1986fe3ddd427a08",
+          "after": "b8fc30e7d2f8052ad9dd90fcb9c2e8a15591b49c31ca016aac1f361a0ea66a7a",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-access.test.ts",
+            "src/application/cafe-clock.test.ts",
+            "src/application/cafe-opening.test.ts",
+            "src/application/charge.test.ts",
+            "src/application/conversation-contract.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/jobs.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/mcp-calls.test.ts",
+            "src/application/owner-actions.test.ts",
+            "src/application/plan-words.test.ts",
+            "src/application/responsibility-library.test.ts",
+            "src/application/sign-in-words.test.ts",
+            "src/application/site-logins.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/toast-http.test.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:business:node:crypto",
+          "before": "5cf76b792c8da283cebd76119dda690a21fe82b328c0f8c2c09f9a9a0b74064f",
+          "after": "ecb5093fa3db11033e86783da9e5659d301858ca7507fcf2f49bbd572a9c3843",
+          "locations": [
+            "src/business/postgres-connection.test.ts",
+            "src/business/test/played-agents.ts"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:react-dom/server",
+          "before": "b8e3b02790516a81d2e2cd78ae975c661a1d3f6297c81e89648b5bda0383d78d",
+          "after": "bdaa64a75c84620894c6f3172451ed8ed9f257013369323d28a8add6ca89dc17",
+          "locations": [
+            "src/presentation/assistant-ui/registry-control.test.tsx",
+            "src/presentation/responsibilities.test.ts",
+            "src/presentation/team.test.tsx"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/jobs.ts",
+          "before": null,
+          "after": "af61d637cd602cf9425b2cbcab56b075de28bb0531369496175d044de0858979",
+          "locations": [
+            "src/application/jobs.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "b0dde66aae32330a9d24f1f16107eb710fd2c7164e2ead979e2680a2162f7120",
+          "after": "0fe1027577f2fbe34eda9d656877c0ba9c8b979a97976a9de4c950592b801389",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/business/test/played-agents.ts",
+          "before": null,
+          "after": "9536068956c61256862ab5e2db0d4ac145ae81b3f7f894bf4b952182fa2e6cfa",
+          "locations": [
+            "src/business/test/played-agents.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/business/workforce-store.ts",
+          "before": null,
+          "after": "77d64a8c3c64c4bbfe125f94c3b7b54eeeada7d81c2ed69f7a49a672599eebec",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "ea54b9abd192f20a17e9af6e71335497b2c363dc8650db9385549265b1f164a5",
+          "after": "9a6c9fca1982dfe405ee28da5c56aca7dadaa012a1a1cd8e22cd10e4205bd7c7",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/cafe-clock.ts",
+          "before": "c0cfe59452dfd3ff1ebbff3cb209905a4d8ce41cb1a21c142dfa47fd087d7a0c",
+          "after": "2f8c1912544f9c89aab4855cdc67ec3215c28b39599df826b92ced016a1ba92a",
+          "locations": [
+            "src/application/cafe-clock.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "a512a90d99464b15fd1644b6f1127934630638e018711b377eddea0b80c16d74",
+          "after": "38dac2a61727e0115a491faa27459a11714f2956264e40b27eafe4688d8b2ac2",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "718d23550df3cd2bfbe998a435f834e4cc9e834168fc6c465e734514f6e0e2de",
+          "after": "5c3a9bf0458dbf8674c1dc1b51224ec649b0ec351086753834272734c084ef96",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "fa81dfa2186c9519556181cbc193a968664b234d735cf63ed5b51da82a929a7f",
+          "after": "5f4bb719471233430a221e97827d2e5a060a5f5a54cda92c94b96b0e84140b50",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "runtime-env:application:VERCEL_ENV",
+          "before": "d2bf3ac7647cb400f05aedf8b484d5f5039ab7820c431fcd75ca48d2088971e6",
+          "after": "d3436576c92f4d8ea6a0d87d0080007ecd32bf9f9d34396698a80bf51974f5ee",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "runtime-env:application:VERCEL_GIT_COMMIT_REF",
+          "before": "dd4769fb9d4f4179c04501a7cd311e6c5f60f21da6bd30723fe9640630b02c6d",
+          "after": "4464f280507f8adb5f0e1f53f84030f9f068a41f92e5c888b656947db38d77fc",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20270105000000_jobs.sql",
+          "before": null,
+          "after": "4501a88ec5fac26b16bd9066fea074515b744a5bae27043f130e298d9d5c1e11",
+          "locations": [
+            "supabase/migrations/20270105000000_jobs.sql"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "f257a0c49765161df4249300124694bf4d243ac4619887d3de91f290c9e6449c",
+          "after": "c4780d804055ac538efd9fbc45fdf456e2a4523d74884b9079d9a7b67d7e44e8",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/team.tsx",
+          "before": "ea860c1160f9a3d9212529ca671bbb6b373268bcd74561ef7915a45ef0dc217c",
+          "after": "9ea87fc8905af5361cb97568cbcd2b31c21ea008c63f43779a1e95e83d7897de",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        }
+      ]
     }
   ]
 }

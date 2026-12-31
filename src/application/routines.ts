@@ -26,6 +26,8 @@ const routineAction = z.object({ action: z.discriminatedUnion("operation", [
       "reply_check covers waiting for an in-app reply or repeating the same unresolved escalation. Replies arrive as events and no timer is created. scheduled_work is for an independent action or real business deadline requiring work even without a reply. A self-selected retry interval alone is not a deadline."),
   }) }), ...operations,
 ]) });
+/** The app's answers to a request about a follow-up that mean it was done. */
+export const doneSteps: ReadonlySet<string> = new Set(["created", "already_scheduled", "combined", "updated"]);
 export const routineToolName = "manage_routine";
 
 export function routineFunctions(metadata: Record<string, string>) {

@@ -858,6 +858,11 @@ export class ManagedAgents {
     } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
   }
 
+  /** Whether the model service turned this run away (a spending limit, an outage), rather than failing in it. */
+  turnedAway(turn: { status: string; error?: Turn["error"] }) {
+    return turn.status === "failed" && refusals.has(turn.error?.code);
+  }
+
   /** The runs a delivery started, when the model service turned every one of them away. A delivery names no turn, and its input
    * can arrive some time after it, so this answers only when there is no other explanation: nothing was running when it was
    * delivered, and whatever started in the minutes after it was refused. */
