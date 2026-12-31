@@ -19,7 +19,7 @@ import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { actionFunctions, actionId, actionKey, actionProblem, actionWords, approvedText, orderTerms, photoLimit, readAction, serviceNames, services, socialServices, type ActionAnswer, type ActionPlace, type EmailPurpose, type KnownAction, type ServiceId, type SocialService } from "./owner-actions";
-import { cutOff, daysBefore, daysWork, jobEnd, jobLines, measuresOf, newJob, noted, periodOf, planState, reviewFrom, reviewReady, runsAt, startGraceMs, turnFacts, waitsFor, withTurn, type JobState } from "./jobs";
+import { cutOff, daysBefore, daysWork, jobEnd, jobLines, measuresOf, newJob, noted, periodOf, planState, reviewFrom, reviewReady, runsAt, startGraceMs, switchedOff, turnFacts, waitsFor, withMoved, withTurn, type JobState } from "./jobs";
 import { earlierReceiptKinds, earlierRequest, earlierTools } from "./earlier-requests";
 import { parseRoutineAction, routineFunctions, routineNameLimit, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
@@ -959,7 +959,7 @@ export class Workforce {
     asked.sort((a,b) => b.at - a.at);
     const zone = await read("café's time zone", () => this.cafeZone(employee.business_id), fallbackZone);
     return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked, close, zone,
-      jobLines(waits?.jobs ?? [], employee.id, zone, waits?.names ?? new Map(), Date.now(), key => cardMeasures(key)?.reads ?? []));
+      jobLines(waits?.jobs ?? [], employee.id, zone, Date.now(), key => cardMeasures(key)?.reads ?? []));
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
@@ -1086,6 +1086,9 @@ export class Workforce {
         if (error.code === "42P01") throw new AccessError(503, "Switching responsibilities isn't set up for this café yet.");
         throw error;
       });
+      if (saved && !change.active) await this.store.endResponsibility(owner, id, change.cardId, switchedOff, connection);
+      // Its work begins now, in the session that is about to take over, and not only with tomorrow's.
+      if (saved && change.active) await this.expectWork(owner, employee, change.cardId, localClock(Date.now(), await this.cafeZone(owner.businessId, connection)).today, Date.now(), connection);
       return saved && { saved, workSession: employee.work_session_id };
     }));
     if (!updated) throw conflict();
@@ -3719,19 +3722,22 @@ export class Workforce {
       const jobs = new Map(open.map((job): [string, Entry] => [job.id, { prior: job, next: job }]));
       const own = (job: Job) => job.employeeId.toLowerCase() === current.id.toLowerCase();
       const mine = () => [...jobs.values()].map(job => job.next).filter(job => own(job) && !settledJob(job.status));
-      const make = (key: string, at: number, work: JobWork, id = uuidv5("job:" + key, current.id)): Job => {
-        const made: Job = { id, employeeId: current.id, status: "in_progress", at, settledAt: null, work };
-        jobs.set(id, { next: made });
-        return made;
-      };
       const known = async (ids: readonly string[]) => {
         const absent = ids.filter(id => !jobs.has(id));
         if (absent.length) for (const job of await this.store.jobs(owner, connection, { ids: absent })) jobs.set(job.id, { prior: job, next: job });
         return ids.flatMap(id => jobs.get(id)?.next ?? []);
       };
-      const dayJob = async (at: number) => {
-        const day = localClock(at, zone).today, id = uuidv5("job:" + daysWork + ":" + day, current.id);
-        return (await known([id]))[0] ?? make("", at, newJob({ title: "Daily work", occurrence: { key: daysWork, day } }), id);
+      /** The one job with this key: as it is saved, also when it is over and this end is delivered again, or a new one. */
+      const jobFor = async (key: string, at: number, work: JobWork) => {
+        const id = uuidv5("job:" + key, key === "plan" ? work.plan! : current.id), [saved] = await known([id]);
+        if (saved) return saved;
+        const made: Job = { id, employeeId: current.id, status: "in_progress", at, settledAt: null, work };
+        jobs.set(id, { next: made });
+        return made;
+      };
+      const dayJob = (at: number) => {
+        const day = localClock(at, zone).today;
+        return jobFor(daysWork + ":" + day, at, newJob({ title: "Daily work", occurrence: { key: daysWork, day } }));
       };
       const inChat = () => mine().find(job => !job.work.occurrence && !job.work.plan && job.work.turns.some(turn => turn.session === source.id));
       const messages = await this.store.jobsOfMessages(owner, facts.flatMap(({ from }) => from.by === "message" ? [from.id] : []), connection);
@@ -3741,17 +3747,17 @@ export class Workforce {
         const { from, turn } = fact, run = runs.get(turn), at = run?.at ?? now;
         const steps = fact.steps.map(step => ({ ...step, request: starterId(owner, "routine:" + source.id + ":" + turn + ":" + step.request) }));
         let serves: Job[] = [];
-        if (from.by === "owner") serves = [inChat() ?? make("turn:" + turn, at, newJob({ title: source.metadata.kind === "conversation" && source.metadata.title || cut(from.text, 80) }))];
+        if (from.by === "owner") serves = [inChat() ?? await jobFor("turn:" + turn, at, newJob({ title: source.metadata.kind === "conversation" && source.metadata.title || cut(from.text, 80) }))];
         else if (from.by === "message") {
           const job = messages.get(from.id);
           if (job) serves = await known([job]);
-          else if (!team.has(from.sender)) serves = [make("message:" + from.id, at, newJob({ title: cut(from.text, 80) }))];
+          else if (!team.has(from.sender)) serves = [await jobFor("message:" + from.id, at, newJob({ title: cut(from.text, 80) }))];
         } else if (from.by === "plan") serves = await known([uuidv5("job:plan", from.id)]);
         else if (from.by !== "app") {
           const asked = [...jobs.values()].map(job => job.next).filter(job => job.work.asked?.questions?.some(q => q.session === source.id && fact.answered.includes(q.call)));
           // A scheduled run names no turn. What it was for is what was due just before it started.
           const due = (time: number | undefined) => time !== undefined && time <= at + 60_000 && time > at - 10 * 60_000;
-          const timed = from.by === "answers" ? [] : mine().filter(job => job.work.asked?.steps?.some(due) || (job.work.plan && due(job.work.wait?.until)));
+          const timed = from.by === "answers" ? [] : mine().filter(job => job.work.asked?.steps?.some(step => due(step.at)) || (job.work.plan && due(job.work.wait?.until)));
           serves = asked.length ? asked : timed.length ? timed : source.metadata.kind === "conversation" ? [inChat() ?? []].flat() : [await dayJob(at)];
           // The day's own run is also for every responsibility that is due by then.
           if (serves.some(job => job.work.occurrence?.key === daysWork)) serves = [...serves, ...mine().filter(job => job.work.occurrence && job.work.occurrence.key !== daysWork && job.at <= at + 60_000
@@ -3759,9 +3765,9 @@ export class Workforce {
             && !(job.work.review && (job.work.wait?.until ?? 0) > at))];
         }
         for (const id of fact.plans) {
-          const plan = proposed.get(id), job = uuidv5("job:plan", id);
+          const plan = proposed.get(id);
           if (!plan || plan.kind !== "decision" || plan.contributor_id !== current.id) continue;
-          serves.push((await known([job]))[0] ?? make("", at, newJob({ title: plan.subject, plan: id }), job));
+          serves.push(await jobFor("plan", at, newJob({ title: plan.subject, plan: id })));
         }
         for (const { id } of new Map(serves.map(job => [job.id, job])).values()) {
           const entry = jobs.get(id)!, { next } = entry;
@@ -3772,6 +3778,11 @@ export class Workforce {
           entry.next = { ...next, status: settledJob(next.status) || next.status === "scheduled" ? "in_progress" : next.status, work: run?.failed ? noted(did, run.failed, at, source.id) : did };
           entry.touched = run?.failed ?? "worked";
           if (!next.work.plan) links.set(id, [...links.get(id) ?? [], ...fact.messages, ...steps.map(step => step.request)]);
+        }
+        if (fact.moved.length) for (const entry of jobs.values()) {
+          const work = own(entry.next) && !settledJob(entry.next.status) ? withMoved(entry.next.work, fact.moved) : entry.next.work;
+          // It has to be looked at again: what it waited for changed.
+          if (work !== entry.next.work) { entry.next = { ...entry.next, work }; entry.touched ??= "worked"; }
         }
       }
       for (const [id, requests] of links) if (requests.length) await this.store.linkRequests(owner, id, requests, connection);
@@ -3935,26 +3946,34 @@ export class Workforce {
   /** Writes down the work expected of an employee on this day. A run the owner paused or removed is not expected. */
   private async planDay(owner: Owner, employeeId: string, day: string) {
     const id = uuidv5("job:" + daysWork + ":" + day, employeeId);
-    const { made, due } = await this.withEmployeeRead(owner, employeeId, async (employee, connection) => ({ made: (await this.store.jobs(owner, connection, { ids: [id] })).length > 0,
-      due: switchedOnResponsibilities(employee, await this.store.responsibilitySwitches(owner.businessId, employeeId, connection)) }));
-    if (made) return;
+    if (await this.withEmployeeRead(owner, employeeId, async (_employee, connection) => (await this.store.jobs(owner, connection, { ids: [id] })).length > 0)) return;
     const run = await this.dailyRun(owner, employeeId), hour = run && runsAt(run.routine.expression, day);
     if (!run || hour === undefined || hour === null) return;
     const at = clockTime(day, hour, run.routine.timezone);
-    await this.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-      const save = (id: string, key: string, began: string, title: string) => this.store.saveJob(owner, undefined, { id, employeeId: employee.id, status: "scheduled", at, work: newJob({ title, occurrence: { key, day: began } }) }, connection);
-      await save(id, daysWork, day, "Daily work");
-      const open = await this.store.jobs(owner, connection, { employeeId: employee.id });
-      for (const { id: card, title, ...responsibility } of due) {
-        const { every } = measuresOf(responsibility);
-        if (!every) continue;
-        const began = periodOf(every, day);
-        // One that was not done in its own time is no longer to be done then.
-        for (const job of open) if (job.work.occurrence?.key === card && job.work.occurrence.day < began && job.status === "scheduled")
-          await this.store.saveJob(owner, job, this.endJob(job, { status: "not_started", why: "It was not done in its time." }, Date.now()), connection);
-        await save(uuidv5("job:" + card + ":" + began, employee.id), card, began, title);
-      }
-    });
+    // Under the lock a switch takes, so work is never written down for a responsibility the owner is switching off.
+    await this.store.lock(employeeId, connection => this.withOwnerAuthority(connection, owner, async () => {
+      const employee = await this.employee(owner, employeeId, connection);
+      await this.store.saveJob(owner, undefined, { id, employeeId: employee.id, status: "scheduled", at, work: newJob({ title: "Daily work", occurrence: { key: daysWork, day } }) }, connection);
+      await this.expectWork(owner, employee, undefined, day, at, connection);
+    }));
+  }
+
+  /** Writes down what the switched-on responsibilities have due on this day, or one of them, once for each period. */
+  private async expectWork(owner: Owner, employee: Employee, only: string | undefined, day: string, at: number, connection: WorkforceConnection) {
+    const due = switchedOnResponsibilities(employee, await this.store.responsibilitySwitches(owner.businessId, employee.id, connection)).filter(card => !only || card.id === only);
+    const open = due.length ? await this.store.jobs(owner, connection, { employeeId: employee.id }) : [];
+    for (const { id: card, title, ...responsibility } of due) {
+      const { every } = measuresOf(responsibility);
+      if (!every) continue;
+      const began = periodOf(every, day), id = uuidv5("job:" + card + ":" + began, employee.id);
+      // One that was not done in its own time is no longer to be done then.
+      for (const job of open) if (job.work.occurrence?.key === card && job.work.occurrence.day < began && job.status === "scheduled")
+        await this.store.saveJob(owner, job, this.endJob(job, { status: "not_started", why: "It was not done in its time." }, Date.now()), connection);
+      const [prior] = await this.store.jobs(owner, connection, { ids: [id] });
+      if (!prior) await this.store.saveJob(owner, undefined, { id, employeeId: employee.id, status: "scheduled", at, work: newJob({ title, occurrence: { key: card, day: began } }) }, connection);
+      // Switched off and on again in the same period: what was not done yet is due again.
+      else if (prior.status === "no_longer_needed" && prior.work.why === switchedOff) { const { why: _why, ...work } = prior.work; await this.store.saveJob(owner, prior, { ...prior, status: "scheduled", at, work }, connection); }
+    }
   }
 
   /** What the scheduler shows of a day whose work has not been seen to start, or to end. */

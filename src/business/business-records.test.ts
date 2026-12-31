@@ -31,7 +31,8 @@ import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp"
 import { Composio, ComposioError, type Toolkit } from "../integration/composio";
 import { facebookToolkit } from "../integration/composio-facebook";
 import { instagramToolkit } from "../integration/composio-instagram";
-import { evidenceNeighbors, Membership, WorkforceStore, type CafeKnowledge, type Employee } from "./workforce-store";
+import { evidenceNeighbors, Membership, WorkforceStore, type CafeKnowledge, type Employee, type Job } from "./workforce-store";
+import { libraryCards } from "../../lib/luna/workforce/responsibility-library";
 
 // Work the app finishes after it has answered the owner. A test that checks it waits for it here.
 const background = vi.hoisted((): Promise<unknown>[] => []);
@@ -356,6 +357,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270103000000_owner_actions.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270104000000_site_logins.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270104120000_input_first_attempt.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20270101000000_responsibility_switches.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20270105000000_jobs.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
@@ -7319,6 +7321,58 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     } finally { vi.restoreAllMocks(); }
   });
 
+  it("ends a responsibility's open work when the owner switches it off, and begins it with the switch", async () => {
+    const { principal, workforce, jobs } = await workplace("switch"), key = "AICAFE:feature-of-the-week", card = libraryCards.find(card => card.id === key)!, id = starterId(principal, card.employee);
+    await store.lock(id, connection => store.reserve(connection, principal, id, { name: "Ada", role: "Seller", objectives: "Sell", autonomous: true }, "grant-" + id));
+    await admin.query("update aicafe_workforce.employees set state='active',agent_id=$2,work_session_id=$3 where id=$1", [id, "agent-" + id, "switch-work-" + id]);
+    vi.spyOn(workforce as unknown as { renewStandingWork(): Promise<unknown> }, "renewStandingWork").mockResolvedValue(true);
+    const context = async () => (workforce as unknown as { loadWorkingContext(employee: object, memory: undefined, verify: () => Promise<void>): Promise<string> })
+      .loadWorkingContext({ id, business_id: businessId, authorized_by: principal.userId, role: "Seller", objectives: "Sell" }, undefined, async () => {});
+    const set = async (change: (job: Job) => Job) => { const [job] = await jobs(id); await store.withConnection(connection => store.transaction(connection, () => store.saveJob(principal, job, change(job), connection))); };
+    // Work done on the day of the switch is this week's, so it is not asked for again tomorrow.
+    await workforce.switchResponsibility(principal, id, { cardId: key, active: true });
+    expect(await jobs(id)).toMatchObject([{ status: "scheduled", work: { title: card.title, occurrence: { key } } }]);
+    expect(await context()).toContain('your job "' + card.title + '"');
+    await workforce.switchResponsibility(principal, id, { cardId: key, active: false });
+    expect(await jobs(id)).toMatchObject([{ status: "no_longer_needed", settledAt: expect.any(Number), work: { why: "You switched it off." } }]);
+    expect(await context()).not.toContain(card.title);
+    // On again in the same week, it is due again, and still one job.
+    await workforce.switchResponsibility(principal, id, { cardId: key, active: true });
+    expect(await jobs(id)).toMatchObject([{ status: "scheduled", settledAt: null }]);
+    // Blocked work does not stay with the employee either. Work that was done stays done, and its result is no longer read.
+    await set(job => ({ ...job, status: "blocked", work: { ...job.work, why: "No photo" } }));
+    await workforce.switchResponsibility(principal, id, { cardId: key, active: false });
+    expect(await jobs(id)).toMatchObject([{ status: "no_longer_needed" }]);
+    await set(job => ({ ...job, status: "waiting", work: { ...job.work, result: "Posted.", wait: { on: "result", until: 1 }, review: { metric: "Units", unit: "units", better: "more", before: 4, period: { from: "2027-03-02", through: "2027-03-08" } } } }));
+    await workforce.switchResponsibility(principal, id, { cardId: key, active: false });
+    const [done] = await jobs(id);
+    expect(done).toMatchObject({ status: "completed", work: { result: "Posted." } });
+    expect(done.work).not.toHaveProperty("wait");
+    // What was done this week is not due again.
+    await workforce.switchResponsibility(principal, id, { cardId: key, active: true });
+    expect(await jobs(id)).toEqual([done]);
+  });
+
+  it("goes on after a save that failed halfway, and shows no employee what a colleague's jobs hold", async () => {
+    const { principal, played, workforce, asker, helper, open, jobs } = await workplace("replay"), inner = workforce as unknown as { relatedLessons(): Promise<unknown> };
+    open("replay-chat", asker, "conversation", { title: "Private margins" });
+    played.run("replay-chat", [played.text("user", "What do we earn on cups?"), played.text("assistant", "Looking.")], { status: "failed", code: "usage_limit_exceeded" });
+    vi.spyOn(inner, "relatedLessons").mockRejectedValueOnce(new Error("offline"));
+    await expect(workforce.learn("replay-chat")).rejects.toThrow("offline");
+    const [saved] = await jobs(asker);
+    expect(saved).toMatchObject({ status: "refused", work: { attempts: [{ status: "refused" }] } });
+    // The same end arrives again. The job is the one that was saved, and the words in it are learned from.
+    await expect(workforce.learn("replay-chat")).resolves.toBe(true);
+    expect(await jobs(asker)).toEqual([saved]);
+    expect(played.form()!.input).toContain("What do we earn on cups?");
+    const context = (id: string) => (workforce as unknown as { loadWorkingContext(employee: object, memory: undefined, verify: () => Promise<void>): Promise<string> })
+      .loadWorkingContext({ id, business_id: businessId, authorized_by: principal.userId, role: "Buyer", objectives: "Buy" }, undefined, async () => {});
+    expect(await context(asker)).toContain("Private margins");
+    await store.withConnection(connection => store.transaction(connection, () => store.saveJob(principal, saved, { ...saved, status: "completed", work: { ...saved.work, result: "38% on cups." } }, connection)));
+    expect(await context(asker)).toContain("38% on cups.");
+    expect(await context(helper)).not.toMatch(/Private margins|38% on cups/);
+  });
+
   it("keeps a job when its requests are cleared up, once however often it is made, and inside its own business", async () => {
     const { principal, asker, helper, jobs } = await workplace("keeps");
     const change = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => run(connection)));
@@ -7335,6 +7389,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await jobs(asker)).toHaveLength(1);
     // Of two changes made from the same reading, one wins. A delivered request says nothing about the job.
     expect((await Promise.all(["Done", "Failed"].map(why => change(c => store.saveJob(principal, saved, { ...saved, work: { ...saved.work, why } }, c))))).sort()).toEqual([false, true]);
+    // A follow-up that the service turned away and that runs once more is the same job, which waits for that run.
+    const again = { ...request, id: randomUUID() }, later = Date.now() + 60_000;
+    await change(async c => { await store.reserveRequest(c, again, asker, "digest"); await store.linkRequests(principal, id, [again.id], c); });
+    await change(c => store.recordRequest(c, again, "again-" + again.id, later));
+    expect(await jobs(asker)).toMatchObject([{ id, status: "waiting", settledAt: null, work: { wait: { on: "later", until: later }, asked: { steps: [{ at: later, id: "again-" + again.id }] }, attempts: [{ request: "routine" }, { status: "refused", request: "routine" }] } }]);
     // Neither another owner nor another business reads it or can add to it, and the employee's requests are still only requests.
     for (const other of [{ businessId, userId: randomUUID() }, { businessId: otherBusiness, userId: principal.userId }]) {
       expect(await change(c => store.jobs(other, c, { since: 1 }))).toEqual([]);

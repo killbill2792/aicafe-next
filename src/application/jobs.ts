@@ -1,5 +1,5 @@
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { heldWindowMs, settledJob, type Job, type JobFacts, type JobStatus, type JobTurn, type JobWait, type JobWork } from "../business/workforce-store";
+import { heldWindowMs, settledJob, type Job, type JobFacts, type JobStatus, type JobStep, type JobTurn, type JobWait, type JobWork } from "../business/workforce-store";
 import type { Measures } from "../../lib/luna/workforce/responsibility-library";
 import type { JobEntry } from "./workspace-contract";
 import { addCalendarDays, cafeDay, clockTime, localClock } from "./cafe-clock";
@@ -27,7 +27,9 @@ export type TurnFacts = {
   /** Earlier questions answered in it. */
   answered: string[];
   /** What it asked for, in the order it did. */
-  messages: string[]; questions: string[]; plans: string[]; steps: { request: string; at: number }[];
+  messages: string[]; questions: string[]; plans: string[]; steps: (JobStep & { request: string })[];
+  /** Follow-ups set earlier that it moved, or stopped when there is no time. */
+  moved: { id: string; at?: number }[];
   used: boolean;
 };
 
@@ -35,13 +37,16 @@ const said = (item: Extract<AgentSessionItem, { type: "message" }>) => item.cont
 const record = (value: unknown) => { const read = decoded(value); return read && typeof read === "object" && !Array.isArray(read) ? read as Record<string, unknown> : {}; };
 const uuid = (value: unknown) => typeof value === "string" ? value.toLowerCase() : undefined;
 
+/** The app's answers to a request about a follow-up that mean it was done. */
+const doneSteps = new Set(["created", "already_scheduled", "combined", "updated"]);
+
 export function turnFacts(items: readonly AgentSessionItem[]): TurnFacts[] {
-  const turns = new Map<string, TurnFacts>(), callsOf = new Map<string, Set<string>>();
+  const turns = new Map<string, TurnFacts>(), callsOf = new Map<string, Set<string>>(), requested = new Map<string, (routine: Record<string, unknown>) => void>();
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
     const key = "turn_id" in item && item.turn_id;
     if (!key) continue;
-    const turn: TurnFacts = turns.get(key) ?? { turn: key, from: { by: "clock" }, answered: [], messages: [], questions: [], plans: [], steps: [], used: false };
+    const turn: TurnFacts = turns.get(key) ?? { turn: key, from: { by: "clock" }, answered: [], messages: [], questions: [], plans: [], steps: [], moved: [], used: false };
     const calls = callsOf.get(key) ?? new Set<string>();
     turns.set(key, turn);
     callsOf.set(key, calls);
@@ -57,6 +62,9 @@ export function turnFacts(items: readonly AgentSessionItem[]): TurnFacts[] {
       continue;
     }
     if (item.type === "function_call_output") {
+      // A follow-up is a next step only when the app said that it was set.
+      const answer = record(item.output);
+      if (doneSteps.has(String(answer.status))) requested.get(item.call_id)?.(record(answer.routine));
       // An answer to a question from an earlier turn starts its own turn, without a message.
       if (calls.has(item.call_id)) continue;
       turn.answered.push(item.call_id);
@@ -71,7 +79,11 @@ export function turnFacts(items: readonly AgentSessionItem[]): TurnFacts[] {
       turn.plans.push(...askedPlans(decoded(item.arguments)).map(id => id.toLowerCase()));
     } else if (item.type === "function_call" && item.name === routineToolName) {
       const read = parseRoutineAction(item.arguments), action = read.success ? read.data.action : undefined;
-      if (action?.operation === "create" && action.schedule.purpose !== "reply_check") turn.steps.push({ request: item.call_id, at: action.schedule.run_at * 1000 });
+      if (action?.operation === "create" && action.schedule.purpose !== "reply_check") {
+        const step = { request: item.call_id, at: action.schedule.run_at * 1000 };
+        requested.set(item.call_id, ({ id }) => turn.steps.push({ ...step, ...(typeof id === "string" ? { id } : {}) }));
+      } else if (action?.operation === "stop") requested.set(item.call_id, () => turn.moved.push({ id: action.id }));
+      else if (action?.operation === "reschedule") requested.set(item.call_id, () => turn.moved.push({ id: action.id, at: action.run_at * 1000 }));
     } else if (item.type === "mcp_call" && item.name && !mcpCallFailed(item)) {
       const args = record(item.arguments), id = uuid(item.name === "message_coworker" ? args.requestId : args.id);
       if (id && item.name === "message_coworker") turn.messages.push(id);
@@ -87,13 +99,18 @@ const sameTurn = (a: JobTurn) => (b: JobTurn) => a.session === b.session && a.tu
 const distinct = <T>(...lists: (readonly T[] | undefined)[]) => [...new Set(lists.flatMap(list => list ?? []))];
 
 /** The job with what this turn adds: the turn itself when its own employee did it, and everything it now waits for. */
-export function withTurn(work: JobWork, session: string, facts: TurnFacts, own: boolean, steps: readonly { at: number }[]): JobWork {
+export function withTurn(work: JobWork, session: string, facts: TurnFacts, own: boolean, steps: readonly JobStep[]): JobWork {
   const turn = { session, turn: facts.turn }, asked = work.asked ?? {};
   // In a chat the owner's next words close the questions before them.
   const open = (asked.questions ?? []).filter(q => !(q.session === session && (facts.from.by === "owner" || facts.answered.includes(q.call))));
   return { ...work, ...(own && !work.turns.some(sameTurn(turn)) ? { turns: [...work.turns, turn] } : {}), asked: {
     questions: [...open, ...facts.questions.filter(call => !open.some(q => q.session === session && q.call === call)).map(call => ({ session, call }))],
-    messages: distinct(asked.messages, facts.messages), steps: distinct(asked.steps, steps.map(step => step.at)) } };
+    messages: distinct(asked.messages, facts.messages), steps: [...asked.steps ?? [], ...steps.filter(step => !asked.steps?.some(set => set.at === step.at && set.id === step.id)).map(({ at, id }) => ({ at, ...(id ? { id } : {}) }))] } };
+}
+/** The job with its follow-ups as they are after some were moved or stopped, whichever work did that. */
+export function withMoved(work: JobWork, moved: TurnFacts["moved"]): JobWork {
+  if (!moved.some(({ id }) => work.asked?.steps?.some(step => step.id === id))) return work;
+  return { ...work, asked: { ...work.asked, steps: moved.reduce((steps, { id, at }) => steps.flatMap(step => step.id !== id ? [step] : at ? [{ ...step, at }] : []), work.asked!.steps!) } };
 }
 
 export const noted = (work: JobWork, status: JobStatus, at: number, session?: string, why?: string): JobWork => {
@@ -111,7 +128,7 @@ export function waitsFor(work: JobWork, facts: JobFacts, now: number): JobWait |
     ...facts.questions.map(q => ({ on: "owner" as const, what: q.title, until: q.at + longestWaitMs })),
     ...facts.staff.map(m => ({ on: "staff" as const, who: m.who, until: m.at + heldWindowMs })),
     ...facts.messages.map(m => ({ on: "colleague" as const, who: m.who, until: m.at + heldWindowMs })),
-    ...(work.asked?.steps ?? []).map(at => ({ on: "later" as const, until: at })),
+    ...(work.asked?.steps ?? []).map(({ at }) => ({ on: "later" as const, until: at })),
   ].filter(wait => wait.until > now);
   return waits[0];
 }
@@ -211,19 +228,23 @@ export function daysBefore({ from, through }: { from: string; through: string },
 const measureWords = ({ review, about }: JobWork) => "Read " + review!.metric.toLowerCase() + (about?.length ? " (" + about.map(thing => thing.name).join(", ") + ")" : "") + " for " + span(review!.period)
   + ", and one total of the same for " + span(daysBefore(review!.period, review!.before)) + ". The app compares them.";
 
-/** The employee's jobs as its next session reads them: what is due, what is still open and why, what was missed, and what
- * is already done, so nothing is started twice or forgotten. */
-export function jobLines(jobs: readonly Job[], employeeId: string, zone: string, names: ReadonlyMap<string, string>, now = Date.now(), must: (key: string) => readonly string[] = () => []) {
-  const own = (job: Job) => job.employeeId.toLowerCase() === employeeId.toLowerCase(), day = (job: Job) => cafeDay(job.at, zone);
+/** Why a responsibility's open work ended when the owner took the responsibility back. */
+export const switchedOff = "You switched it off.";
+
+/** The employee's own jobs as its next session reads them: what is due, what is still open and why, what was missed, and what
+ * is already done, so nothing is started twice or forgotten. A colleague's jobs can hold what only that colleague may read:
+ * what the team may know of them is in café knowledge, which checks that. */
+export function jobLines(all: readonly Job[], employeeId: string, zone: string, now = Date.now(), must: (key: string) => readonly string[] = () => []) {
+  const jobs = all.filter(job => job.employeeId.toLowerCase() === employeeId.toLowerCase()), day = (job: Job) => cafeDay(job.at, zone);
   // A long reason or result is told in part: the job itself is what has to be seen.
   const brief = (words: string) => words.length > 400 ? words.slice(0, 399).trimEnd() + "…" : words;
-  const line = (job: Job, words: string) => `- ${own(job) ? "your" : (names.get(job.employeeId.toLowerCase()) ?? "a colleague") + "'s"} job "${job.work.title}" (${day(job)}): ${brief(words)}`;
-  const open = jobs.filter(job => own(job) && !settledJob(job.status)).map(job => line(job, job.status === "scheduled" ? "due now. Do it in this working session." + (must(job.work.occurrence?.key ?? "").length ? " Look at these first: " + must(job.work.occurrence!.key).join("; ").toLowerCase() + "." : "")
+  const line = (job: Job, words: string) => `- your job "${job.work.title}" (${day(job)}): ${brief(words)}`;
+  const open = jobs.filter(job => !settledJob(job.status)).map(job => line(job, job.status === "scheduled" ? "due now. Do it in this working session." + (must(job.work.occurrence?.key ?? "").length ? " Look at these first: " + must(job.work.occurrence!.key).join("; ").toLowerCase() + "." : "")
     : job.work.review && (job.work.wait?.until ?? 0) <= now ? "its result is due. " + measureWords(job.work)
     : job.status === "waiting" ? "waiting for " + (job.work.wait ? waitWords(job.work.wait, zone).replace(/^your answer/, "the owner's answer") : "its next step") + ". Continue it when that arrives."
     : job.status === "blocked" ? "blocked" + (job.work.why ? ": " + job.work.why : "") + ". Continue this same job once that is solved."
     : "already being worked on."));
-  const missed = jobs.filter(job => own(job) && ["refused", "not_started", "failed"].includes(job.status) && !job.work.into)
+  const missed = jobs.filter(job => ["refused", "not_started", "failed"].includes(job.status) && !job.work.into)
     .map(job => line(job, "missed. " + (job.work.why ?? statusWords[job.status] + ".") + " Do what still matters of it with today's work, and leave out what is out of date."));
   const done = jobs.filter(job => job.status === "completed" && job.work.result).slice(0, 8).map(job => line(job, "already done: " + job.work.result));
   return [...open, ...missed, ...done];

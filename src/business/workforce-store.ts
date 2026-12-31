@@ -451,6 +451,8 @@ export const settledJob = (status: JobStatus) => jobStatuses.indexOf(status) > 3
 export type JobTurn = { session: string; turn: string };
 /** What an open job waits for, and until when: a person's answer, a colleague, the time its result can be read, or its own next step. */
 export type JobWait = { on: "owner" | "staff" | "colleague" | "result" | "later"; who?: string; what?: string; until?: number };
+/** A follow-up its employee set for itself, by its native ID, and when it comes. */
+export type JobStep = { at: number; id?: string };
 /** One piece of work, across every session and request it takes. Times are milliseconds. It keeps references, never the words of a
  * conversation: the sessions and café knowledge hold those. */
 export type JobWork = {
@@ -463,7 +465,7 @@ export type JobWork = {
   turns: JobTurn[];
   /** Every try and how it ended, oldest first. With `request` it was one request made for the job, not a run of the job itself. */
   attempts: { at: number; status: JobStatus; session?: string; why?: string; request?: WorkRequest["kind"] }[];
-  asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: number[] };
+  asked?: { questions?: { session: string; call: string }[]; messages?: string[]; steps?: JobStep[] };
   wait?: JobWait; why?: string; result?: string;
   /** What it is to change, for a job whose result shows only later: the days to count, and how many stretches of the same length before them. */
   review?: { metric: string; unit: string; better: "more" | "less"; before: number; period: ReviewPeriod };
@@ -1485,6 +1487,15 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, into.employeeId, into.work.occurrence?.key, into.id, why, new Date(into.at)]);
   }
 
+  /** The owner took a responsibility back: its open work ends, and work that only waited for its result to be counted stays done. */
+  async endResponsibility(owner: Owner, employeeId: string, key: string, why: string, connection: WorkforceConnection) {
+    await connection.query(
+      `update aicafe_workforce.work_requests set job_status=case when job ? 'review' then 'completed' else 'no_longer_needed' end, job_settled_at=now(),
+         job=(job - 'wait' - 'form') || jsonb_build_object('turns','[]'::jsonb,'why',$5::text)
+       where business_id=$1 and requester_id=$2 and kind='job' and recipient_id=$3 and job#>>'{occurrence,key}'=$4 and job_settled_at is null`,
+      [owner.businessId, owner.userId, employeeId, key, why]);
+  }
+
   /** Requests made for a job name it. One that already serves a job keeps it. */
   async linkRequests(owner: Owner, jobId: string, requests: readonly string[], connection: WorkforceConnection) {
     if (requests.length) await connection.query(
@@ -1612,9 +1623,9 @@ export class WorkforceStore {
     if (again) await connection.query(
       `update aicafe_workforce.work_requests j set job_status='waiting', job_settled_at=null, job=jsonb_set(jsonb_set(j.job,'{attempts}',(j.job->'attempts') ||
            jsonb_build_object('at',floor(extract(epoch from clock_timestamp())*1000),'status','refused','request',r.kind)),'{asked}',
-           coalesce(j.job->'asked','{}') || jsonb_build_object('steps',coalesce(j.job#>'{asked,steps}','[]') || to_jsonb($5::float8))) || jsonb_build_object('wait',jsonb_build_object('on','later','until',$5::float8))
+           coalesce(j.job->'asked','{}') || jsonb_build_object('steps',coalesce(j.job#>'{asked,steps}','[]') || jsonb_build_array(jsonb_build_object('at',$5::float8,'id',$6::text)))) || jsonb_build_object('wait',jsonb_build_object('on','later','until',$5::float8))
        from aicafe_workforce.work_requests r where r.business_id=$1 and r.kind=$2 and r.requester_id=$3 and r.request_id=$4
-         and j.business_id=r.business_id and j.kind='job' and j.request_id=r.job_id and not j.job ? 'into'`, [...requestKeys(request), again]);
+         and j.business_id=r.business_id and j.kind='job' and j.request_id=r.job_id and not j.job ? 'into'`, [...requestKeys(request), again, nativeId]);
   }
 
   async ownsPeerSession(requester: Employee, sessionId: string, connection: Pool | PoolClient = this.pool) {
