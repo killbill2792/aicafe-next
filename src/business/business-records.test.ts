@@ -7399,7 +7399,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await change(c => store.jobs(other, c, { since: 1 }))).toEqual([]);
       expect(await change(c => store.saveJob(other, saved, { ...saved, status: "completed" }, c))).toBe(false);
     }
-    expect(await store.employeeRequests(undefined, { id: asker, business_id: businessId } as never)).toEqual([]);
+    expect((await store.employeeRequests(undefined, { id: asker, business_id: businessId } as never)).map(row => row.request_id)).toEqual([again.id]);
     expect(await jobs(helper)).toEqual([]);
   });
 
