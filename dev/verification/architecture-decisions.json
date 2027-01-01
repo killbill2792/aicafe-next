@@ -42960,6 +42960,347 @@
           ]
         }
       ]
+    },
+    {
+      "id": "one-connection-per-message-20261229",
+      "title": "An answer comes back on the request that sent the message",
+      "owner": "application",
+      "necessity": "OpenAI accepts an input in one call and gives its events in another, to whoever listens at that moment. The page made both calls through the app, so a dropped line, an idle session before the work starts or the app's own changed signal lost the start of an answer. In production all six owner messages since December 16 needed three to five lines.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API session events (events.stream and events.create)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Used as they are, both on the server: listen, send, forward. The page makes one request."
+        },
+        {
+          "name": "OpenAI SDK sessions.stream helper (openai 7.82.1)",
+          "reference": "https://github.com/openai/openai-node",
+          "result": "Not used. It does the same two calls but refuses a session that is not idle, and an owner may write while the employee works or right after a colleague's message."
+        },
+        {
+          "name": "Assistant UI external store runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Kept. It shows the messages and the running state it is given. It opens no connection of its own."
+        },
+        {
+          "name": "A shorter wait or an extra read when a line is lost",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Rejected. That was the earlier repair. OpenAI does not send a piece again, so a reader that comes later can only show the saved text."
+        }
+      ],
+      "ownership": "Application opens the listener, sends and returns the one event response it already had (listen, eventsResponse). Presentation has one place that sends into a chat (onOneConnection) and one reader, which takes over the line it is handed. OpenAI keeps the session, the turn and the items.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "Removed: the page's prepared subscription with its wait and restart before each send, the meeting's early line and the text about waiting for confirmation. The existing send, answer, approval and new-chat routes answer with the event stream when the page asks for it by the header the events route already read, and with their plain receipt otherwise. No route, table, migration, dependency, model run or change to the employees.",
+      "authorization": "Owner request in the project chat, Dec 29, 2026: fix the line in its own pull request, first with a test that fails as their messages did, then with the fix that passes it. Merging waits for real messages timed with the owner and for their yes.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the running app: one message, one whose change is heard before its own reply, a second one sent mid-work, a new chat, an answered question, a lost connection and a closed app, with the changed signal arriving and a provider that starts three seconds late. Connections and live pieces are counted."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "The listener is open before the input leaves, an idle session does not end the line before the answer, an identical earlier message is not taken for this one, a refusal closes the listener, and a listener that fails does not hold the message back."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The sender gets the plain reply and the chat the events, both from one request. A cut after acceptance stays accepted."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Why the earlier repairs did not hold. Timing with the real OpenAI service is not shown here."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/chat-delivery-147.md",
+          "before": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312",
+          "after": "f1042b6b8e1a8b2e0e49ccead6ee9ad17bb3f945e14607ce98f04beda1c01a79",
+          "locations": [
+            "docs/chat-delivery-147.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "c6db3cf8f38ff7acd5444fa163018a4467241c0c90eb73416f24417829e01572",
+          "after": "12e4323d2f5d615a098e19cac5a5b50230d08a5f4dedac2400a7a8ca33285c5f",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/native-team-meeting-plan.md",
+          "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
+          "after": "4790bb0b671ebd535550f95b99fa441db43483998026a238a4ff16d9ad860575",
+          "locations": [
+            "docs/native-team-meeting-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "103eea247b1bde6997e5112b6f83dd22303232e20cfd1c96c9b16ddf1e1a2f67",
+          "after": "066d3ca4b0e5d321a30fad79208195ee8a9febc133d746a05a9e8f920bd94d25",
+          "locations": [
+            ".github/workflows/development-verification.yml"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "7b89aa27090a3404ab5c66c9a65aecc2235d6af4b0ca628ddafac87a353d5b4c",
+          "after": "88a39000aaeab942ea7557b4ab4d3c1ae9765bdf9c4384efe2db86753a7c9ae9",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "2581114014fceffef7e4d148583619b6ad6d29f88c90ea2dde552101a3d3277b",
+          "after": "bd944be70354936eaf759cee29a84d1e7320c730dfd509fd8db8521459f6624f",
+          "locations": [
+            "dev/verification/app-fixture-script.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "f41dd8adfdb07eba89ed6c0bed858ecca32d2f93f2da4df650a14cfc0bb83cf6",
+          "after": "f1434438d3ffcf7eef57d9ecdcf019d4fc3490ef60d34d11303a1cd0e67db51d",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "04ac735fd38ca4123ca24265dc59e7d34c75ece795a06b8bf8beff8370d4f032",
+          "after": "5e7127bf378ae7bdc6a8bafc784484e0943909d5123e0d69fddfef6372354033",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "996efa6d5a023f22ea37b40c03c36b67026dd6e4938b394ea63199db408075a6",
+          "after": "1d7e86be14c0249997a084d86d9956c0ef44c290d3c2ffc80a83bba2cb2f73cc",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/chat-delivery-147.md",
+          "before": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312",
+          "after": "f1042b6b8e1a8b2e0e49ccead6ee9ad17bb3f945e14607ce98f04beda1c01a79",
+          "locations": [
+            "docs/chat-delivery-147.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "c6db3cf8f38ff7acd5444fa163018a4467241c0c90eb73416f24417829e01572",
+          "after": "12e4323d2f5d615a098e19cac5a5b50230d08a5f4dedac2400a7a8ca33285c5f",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/native-team-meeting-plan.md",
+          "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
+          "after": "4790bb0b671ebd535550f95b99fa441db43483998026a238a4ff16d9ad860575",
+          "locations": [
+            "docs/native-team-meeting-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "280472e9c68018a4b5ea02bacdf2548e938976f4490aab75e438bd761b260691",
+          "after": "dfc4cd71e79e5ea04589aa0170ebda5bff2da4ef2cba984b84951a1a544d1a8e",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "a85a4adfb4254ce8ce7b26728f7372981a3070267f2ddf3a59bf3050137a1f23",
+          "after": "72ad0204bf748451435c45fce469b2204d4a7f2e1a9dca19a92d94b759e1d93e",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "d0eb2ef2c0c415820498aef13adde29270c377c0746ad5a4a8f3f125ce6637ec",
+          "after": "1e3931fc779f50528392e277fce1ce0e5b6090b56ac68786d101ce32a96629b9",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "b5edb88cfa47d697933615ceeb429e63fc27b38810cca36fd8661385828da789",
+          "after": "c8c5a665bfd2d35e96fd451b951fa2f595581c20dd228e5a28fdeaa397adb5a8",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "89c28af942639d9de7b9093d33fa3610e576be3400356267d54d39ee5a7a4b89",
+          "after": "e63f7bf33802d4dbb3c2fbc4a2c9def9548c476b7ed156baacf4afafbe118357",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "acab32a13bebfcc4a753669369ad977c5941da655110d20909833851f2ffdf23",
+          "after": "38c07f75f48c248f1acd5707535908fc401e103fb95e48bf2752a7aaee2e8edc",
+          "locations": [
+            "src/presentation/conversation-runtime.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "e0b91a2aec49bbf13287a31b52e86bcc0b9b847eab797bae2e2203ccb4ee9178",
+          "after": "12849a5437f6c9d329638fcd7543a06e2678ee6c704af36ecb9c71603284750f",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "b1351c79131a95f64984c3f4be5541177666d82372322a05a17c86d31b8b9ec9",
+          "after": "9ad46be3fd7ceba5231a568f21b0e0927dac80c63e7aeb045b8c7fe3b63999d1",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/meeting-call.test.ts",
+          "before": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91",
+          "after": "a3958b3448e8d58418c7d12f9ef00b5484b74ff9143ed4ea25da4758735ad3f6",
+          "locations": [
+            "src/presentation/meeting-call.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/meeting-call.ts",
+          "before": "3f3be185f4761f3e4016af1cfb2b0c83dafdfcfc0fdfb505f8af85b11eabbc06",
+          "after": "9dfa71355c9df9941ae585cd31d48110767ca26e9514e7e5cc28756bd9f1fea4",
+          "locations": [
+            "src/presentation/meeting-call.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "4b4ae24af1f15ef9d348cb61462364789b51098e365ab88eec172e654f8d95aa",
+          "after": "4f40c9f44edb5d56747675ed15c6eef4cbf782953142602ab13f4decb65d268b",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "33fe724a8dc2ad9bfa6601873576fa9b57677b116774052d2ac13952f60973a0",
+          "after": "239e860244f5cacc07f22f574f3b7e5866e0fde3e166a8649e405aa13b2c1a99",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "32973f84e39828719a44d3292a0b1748d66ef1f5f7288d79a56b24559d527876",
+          "after": "843d01c36a847ffc8319846fab1e578c88b965d2cf152224f7dd66f8eed681a4",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "370e69aae3e40ece3a936c330be924ba58894ddfe16d14336f49189642912c84",
+          "after": "9eb1800dd80bbe6e9c0d6282e940963c9003f92f943dfffcb5f4126f61217434",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "7c995d2dd50d740edc22709b45edd27cf623429345c6fd10e2117f6466ef0086",
+          "after": "eb2c9fc8f24e3265fc16b5bb82a97a056a02c928423384ad569cab3a50f2ffc7",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/needs-you.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/sign-in.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "629e26e44e76b52715cc44ff9f6e27600f7b5218cc7d5d58b393b0b737656b1a",
+          "after": "b0bd94ad97abfb5261db17623d825f5f489e10652423e5c885af82deb2d6e4c0",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "900b276d4c5f828b601ac79320ab10d033ab51e971729626f2c70cafa95750bb",
+          "after": "552695373a552698dcdd9a28855d77c3bdcb274c1fcc15ae3718a44cf4d632cb",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "transport:src/application/conversations.ts",
+          "before": "6445a7ae0fc6b8ddf63453257133f2efa65080e0acd4c3547b432adee5872e80",
+          "after": "ad3f339be08733a41d689238b42c9d70c501ccca8a49b936e431191b0ee9ade6",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/workforce-http.ts",
+          "before": "7733d6d3a0893bbbb0da687b01f295f063adee58469e703d5b077b3c6a0ac719",
+          "after": "607456353378ede2bbf328db754b39eb83acd9a1bd60138f3d0988f410bc38ba",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/meeting-call.ts",
+          "before": "7ae79d2653445ccb13d5d60ec2708f803d978fb1129de0176ca9b769300977b6",
+          "after": "9d07c26ca75217b618ee78b516e65e05bc86a10adb7a2b63df348961cafad772",
+          "locations": [
+            "src/presentation/meeting-call.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "7ed67e678b6b260c5fba25e43c7ac1d91fb5ec331a66f94592849f227ac56f0a",
+          "after": "fa236bce7a3ac40cb9ebebf8b96b907559a5497440c0cc223cdd58555f7ec593",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
+          "before": "1bae6fd2325924cd92f7921ede051c9f6a2949785b8af794791aeeb8c2ad8e7d",
+          "after": "434e5057cb263a873dcd2d42cf6071e6ab982f85c654be94ee8c1bda42e7651c",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        }
+      ]
     }
   ]
 }
