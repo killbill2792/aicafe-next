@@ -1,101 +1,83 @@
 {
-  "goal": "Put the waiting version updates in one pull request and close the old ones, and remove the event source parser if nothing in this app needs it.",
-  "base": "7b36390a98df449cf8b7f0e87ef7110b8ea94f0c",
-  "prior": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
-  "reason": "Each update came as its own proposal without the written decision this repository asks for, so its main check stopped before the tests and all fifteen waited.",
-  "failure": "The app ran a Next.js version that the December 2026 security release names, and the café computer's tools brought a copy of zod with a high advisory.",
-  "preserve": "What owners and employees see and do: live answers, approvals, meetings, connections, the café computer, saved records and who may read them. The model and its settings do not change.",
-  "retirement": "The second copy of the Radix interface parts, the old zod copy, and the fourteen separate proposals. The event source parser is kept, because every live answer is read through it.",
-  "measure": "After release: no new runtime errors, chats that stream and reconnect as before, and the zod advisory closed on GitHub.",
+  "goal": "One message is one connection: the answer comes back on the request that sent the message, so there is no second line to open, wait for or lose, and nothing the app is told meanwhile can cut it off",
+  "base": "76fc31ddb2f16e0042ee5a7f86414ba069ff95a8",
+  "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
+  "reason": "OpenAI takes an input and gives its events in two calls, and the app passed both on to the page. Closing idle lines in December was right, but it left the page to open a listener of its own beside every message, and the repairs after it made that listener wait, wake and start again.",
+  "failure": "The owner's six messages between December 16 and 28 needed three to five listening lines each. For four of them nobody listened for 3 to 5 seconds, and what OpenAI sent then never reached the screen until the chat was read again.",
+  "preserve": "No line stays open on a quiet chat. Access is checked every 30 seconds on a line and right before anything is sent. A message, an answer and an approval keep their receipts and are never sent twice, a closed phone never stops an employee, long work still renews its line, and Home and other devices still hear that something changed.",
+  "retirement": "The page's own step of opening a line and waiting for it before it may send is gone, with its state, its Waiting for confirmation text and the meeting's early line. The plain receipt stays for pages opened before an update and for senders that show no chat.",
+  "measure": "In production, lines opened per message (one, and at most one short read after it), seconds from sending to the first piece on the screen, and messages for which nobody listened when OpenAI started, which should be none.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The app builds and runs on the updated packages, and no installed copy of Next.js or zod is one a known advisory names.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer installs no copy of zod or Next.js that a known security advisory names, the copies its own tools bring included",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::reads every live event once however the network cuts the stream, and passes over what is not an event"
-    },
-    "unmapped": {
-      "expected": "The package list and its lock agree, and live events are read as before on the new versions.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer installs no copy of zod or Next.js that a known security advisory names, the copies its own tools bring included",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery"
-    },
-    "verification": {
-      "expected": "The checking tools keep the compiler they work with, and the same proof is asked of every change.",
-      "negative": "dev/verification/outcomes.test.cjs::the tools read source with their own pinned compiler, whichever one the app installs",
-      "positive": "dev/verification/outcomes.test.cjs::reject comment-only edits to named tests and changes to unrelated assertions"
-    },
-    "connector": {
-      "expected": "Connected services are found, read and refused as before through the updated MCP packages.",
-      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
-      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
+      "expected": "The server listens before it sends, and every piece of the answer arrives on the message's own response. The line stays through the seconds in which OpenAI still reads idle, and closes when the answer is saved.",
+      "negative": "src/application/conversations.test.ts::listens before it sends and brings the whole answer back on the message's own request",
+      "positive": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot"
     },
     "conversation": {
-      "expected": "A message is sent once, its answer streams, and a chat continues one session on the updated OpenAI package.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::reads every live event once however the network cuts the stream, and passes over what is not an event",
-      "positive": "src/ai/managed-agents.test.ts::continues one native session with only new messages and never resends transcript history"
+      "expected": "A message, a retry, an answer, an approval and a new chat all come back on the request that sent them. A page that does not ask for that gets the receipt it got before.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::gives whoever sends the plain reply and the chat the answer, both from one request",
+      "positive": "src/application/conversations.test.ts::keeps the plain receipt for a page that did not ask for the answer, and stops listening when a message is refused",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps native receipts and employee profiles isolated during history, revocation and cancellation"
+      ]
     },
     "recovery": {
-      "expected": "A read that failed is tried again and an uncertain start is never repeated.",
-      "negative": "src/ai/managed-agents.test.ts::uses SDK retries for safe reads and keyed messages but never repeats an uncertain create",
-      "positive": "src/ai/managed-agents.test.ts::delivers a fragmented browser frame and the following status through the native session stream, then detaches"
-    },
-    "meetings": {
-      "expected": "A meeting admits who may join and speaks only the answer that belongs to it.",
-      "negative": "src/application/meeting.test.ts::rejects unauthenticated, staff, inactive participants and unavailable speech configuration",
-      "positive": "src/presentation/meeting-call.test.ts::only speaks the matching root response, even with identical earlier input and subagent output"
-    },
-    "staff": {
-      "expected": "Staff write to the general manager and see only their own chat.",
-      "negative": "src/application/staff-http.test.ts::staff chat refuses accounts that are not staff",
-      "positive": "src/application/staff-http.test.ts::staff chat sends a staff text to the general manager as the staff member"
-    },
-    "owner": {
-      "expected": "The owner sees work and its reasons on the updated interface parts.",
-      "negative": "src/presentation/work.test.tsx::shows work that waits, is blocked or never ran with its reason, and what a finished chat came to",
-      "positive": "src/presentation/work.test.tsx::shows what employees do once as chores, the next one first, apart from the routines that come back"
-    },
-    "routines": {
-      "expected": "Schedules mean the same days and each expected run is recorded once.",
-      "negative": "src/application/jobs.test.ts::what a run was for knows which day, week, month and quarter work belongs to, and when a written schedule runs",
-      "positive": "src/ai/managed-agents.test.ts::uses native session authorization, automations and input idempotency",
+      "expected": "A message leaves also when nobody can listen, and the page picks the answer up. A retry of a message that was already answered ends at once, and a lost reply never sends anything again by itself.",
+      "negative": "src/application/conversations.test.ts::sends even when OpenAI cannot be listened to, and says the line was interrupted",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization records each morning that never ran, tells it from one the owner paused, and hands what still matters to the next run"
-      ]
-    },
-    "knowledge": {
-      "expected": "What was learned is saved once and found again.",
-      "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
-      "positive": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization ties a lesson and a job to what they are about, once for the whole business, in a shop with no menu"
-      ]
-    },
-    "coworker": {
-      "expected": "Messages between employees are delivered once, in the session that exists.",
-      "negative": "src/application/jobs.test.ts::what a run was for reads who started each run and what it asked for, whoever and whatever it is about",
-      "positive": "src/presentation/meeting-call.test.ts::only attributes peer speech to a confirmed reply to this turn's native coworker message",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
-      ]
-    },
-    "deadlines": {
-      "expected": "A finished job is counted when its days are over.",
-      "negative": "src/application/jobs.test.ts::what a run was for waits for people first, then for its own next step, and only as long as each can still come",
-      "positive": "src/application/learning.test.ts::the form about it stays inside what OpenAI takes as one form, however much a day's work held",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization counts what a finished job did for the business a week later, against the weeks before, with nobody's approval and no extra run"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
       ]
     },
     "existing-records": {
-      "expected": "Saved requests, plans and chats keep their record, and derived IDs are the same with the updated UUID package.",
-      "negative": "src/integration/business-mcp.test.ts::binds presentation replay to the existing authenticated employee and exact native receipt",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery",
+      "expected": "A message sent again under its key shows what was saved for it. Chats saved before open as they did, and an identical earlier message is not taken for this one.",
+      "negative": "src/application/conversations.test.ts::rests at once when a message sent again was already answered",
+      "positive": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps a job when its requests are cleared up, once however often it is made, and inside its own business"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization binds replay to the first admitted payload and refuses missing or expired retry receipts"
       ]
     },
+    "owner": {
+      "expected": "An answer to a question or an approval keeps being sent until the app has it, and a refusal is said as it was.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::gives whoever sends the plain reply and the chat the answer, both from one request",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::sends an owner's answer again while the app or its services fail, and hands back only a refusal"
+    },
+    "meetings": {
+      "expected": "A question in a meeting gets its answer on its own request, for a new employee and for a follow-up. Nothing is sent before the owner has finished speaking.",
+      "negative": "src/presentation/meeting-call.test.ts::retains an isolated roster name through the next pause and sends exactly one complete question",
+      "positive": "src/presentation/meeting-call.test.ts::prepares a new employee before finalization without sending interim words"
+    },
+    "unmapped": {
+      "expected": "A line on a quiet chat still ends at once, and any line ends within two minutes.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::holds a new chat's first answer for that chat alone, opens nothing beside it, and lets go of one nobody opens",
+      "positive": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline"
+    },
+    "verification": {
+      "expected": "The browser tests meet what a real message meets: the app's own changed signal, and a provider that starts three seconds later and sends each piece once. The correction names why the earlier repairs were never tested against it.",
+      "negative": "src/application/conversations.test.ts::listens before it sends and brings the whole answer back on the message's own request",
+      "positive": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline"
+    },
+    "routines": {
+      "unaffected": "Scheduled work has no page that sends it. Opening such a chat uses the same listening line as before."
+    },
+    "knowledge": {
+      "unaffected": "What employees save, read and prove does not change. Only the way an answer travels to the page does."
+    },
+    "connector": {
+      "unaffected": "Which services an employee can use is decided as before. Three independent reads of the owner's connections before a message now run together."
+    },
+    "coworker": {
+      "unaffected": "Messages between employees are sent, held and answered by the server alone and never used a page's line."
+    },
+    "deadlines": {
+      "unaffected": "No due date, reminder or schedule changes."
+    },
+    "staff": {
+      "unaffected": "The staff screen does not open an employee's chat, and its messages are sent as before."
+    },
     "zero-staff": {
-      "unaffected": "No rule about who works in a business changed. A business without staff runs the same code on the same updated packages."
+      "unaffected": "A café without staff uses the same chat. Nothing here needs a staff member to exist."
     }
   }
 }

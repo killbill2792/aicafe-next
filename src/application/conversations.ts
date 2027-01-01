@@ -13,9 +13,9 @@ import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { answerSource } from "./learning";
 import { sharedImageId } from "../integration/vercel-desktop";
 import { actionOutcome, isActionId } from "./owner-actions";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, ownerRequestApproval, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, ownerRequestApproval, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords, sameInput } from "./conversation-contract";
 import type {
-  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
+  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationInput, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
 } from "./conversation-contract";
 
@@ -775,11 +775,44 @@ const accessRefreshMs = 30_000;
 // Vercel's default invocation limit is 300 seconds. End the view stream
 // gracefully and let the existing client reconnect to durable native items.
 const streamLifetimeMs = 120_000;
+const listenerWaitMs = 3_000;
 
-function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request, started: number, scope?: string) {
+/** OpenAI sends each piece of an answer once, to whoever is listening at that moment, and never again. So a request that gives
+ * an employee something to do opens the listener first, sends, and then carries the answer back itself. */
+export function listen(workforce: Workforce, id: string) {
+  const controller = new AbortController();
+  const events = (async () => workforce.agents.subscribe(id, controller.signal))();
+  // A listener that cannot be opened, or is slow to, never holds back what the owner sends: the chat then picks the answer up.
+  const ready = Promise.race([events.then(() => undefined, () => undefined), new Promise<undefined>(resolve => setTimeout(resolve, listenerWaitMs))]);
+  return { events, ready, close: () => controller.abort() };
+}
+
+/** What a request sent, so that its line knows when the employee has taken it up. */
+type Sent = {
+  listening: ReturnType<typeof listen>;
+  /** What the request itself answers, beside the chat that follows. */
+  result?: unknown;
+  status?: number;
+  /** The turn an item shows to have taken it, where something in the chat shows that. */
+  taken?: (item: Taken) => string | undefined;
+  /** When it was first sent, if it may have been taken up before this request: a message sent again under its key, or 0 for
+   * the message a chat was created with. The same words in a turn that ended before then are an earlier message. */
+  since?: number;
+};
+type Taken = ConversationItem | Extract<ConversationEvent, { type: "agent.session.turn.item.added" }>["item"];
+export const takenMessage = (content: ConversationInput["content"]) => (item: Taken) =>
+  item.type === "message" && ownerMessage(item) && sameInput(item, content) ? item.turn_id : undefined;
+/** An answer is an item of its own while it arrives, and the result of its call once saved. */
+const takenAnswer = (callId: string) => (item: Taken) => {
+  const { type, call_id, output, answer_turn_id, turn_id } = item as { type: string; call_id?: string | null; output?: unknown; answer_turn_id?: string; turn_id: string };
+  return call_id !== callId || type !== "function_call_output" && output === undefined ? undefined : answer_turn_id ?? turn_id;
+};
+
+export function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request, started: number, scope?: string, sent?: Sent) {
   const readColleagueReceipts:ReadColleagueReceipts=(outgoing,incoming)=>workforce.withEmployeeRead(owner,employeeId,(_employee,connection)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
   const mode = request.headers.get("X-AICafe-Stream");
-  const activeOnly = mode === "active" || mode === "sending";
+  const sending = !!sent || mode === "sending";
+  const activeOnly = mode === "active" || sending;
   const history = request.headers.get("X-AICafe-History");
   const window = history === "recent" ? z.object({ through: historyAnchor.optional(), before: historyAnchor.optional() }).safeParse({
     through: request.headers.get("X-AICafe-History-Through") ?? undefined,
@@ -789,6 +822,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
   let range = window?.data;
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
+  if (sent) signal.addEventListener("abort", sent.listening.close, { once: true });
   const encoder = new TextEncoder();
   let accessTimer: ReturnType<typeof setInterval> | undefined;
   let lifetimeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -872,7 +906,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Subscribe before reading persisted state. The provider does not replay deltas.
         // Flush the authorized response headers before the provider round trips.
         if (scope && range && mode === "active") controller.enqueue(encoder.encode(": authorized\n\n"));
-        const stream = await workforce.agents.subscribe(id, signal);
+        if (sent) emit({ type: "aicafe.stream.subscribed", ...(sent.result === undefined ? {} : { result: sent.result }) });
+        const stream = await (sent ? sent.listening.events : workforce.agents.subscribe(id, signal));
         subscribedMs = elapsed();
         const iterator = stream[Symbol.asyncIterator]();
         release = () => { void iterator.return?.().catch(() => undefined); };
@@ -880,12 +915,28 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Observe rejection even if the saved read fails or access is revoked first.
         let next = iterator.next();
         next.catch(() => undefined);
-        // No protected content. The pending input can be admitted while
-        // saved history loads, with the native subscriber already attached.
-        if (mode === "sending") emit({ type: "aicafe.stream.subscribed" });
+        // No protected content: a page opened before an update still waits for this before it sends.
+        if (sending && !sent) emit({ type: "aicafe.stream.subscribed" });
         const snapshot = await readSnapshot();
         if (snapshot.status === "failed" || snapshot.status === "budget_reached") return;
-        let park = mode === "active" && snapshot.status === "idle" && !snapshot.activeTurnId;
+        const resting = (saved: ConversationHistory) => saved.status === "idle" && !saved.activeTurnId;
+        // OpenAI starts about three seconds after it accepts an input, and the session reads idle until then. A line that
+        // something was just sent on rests only once an employee's turn has taken that up.
+        const ran = new Set(snapshot.activeTurnId ? [snapshot.activeTurnId] : []);
+        const takers = (saved: ConversationHistory) => new Set(saved.items.flatMap(item => sent?.taken?.(item) ?? []));
+        const tookUp = (saved: ConversationHistory) => [...takers(saved)].some(turn => ran.has(turn));
+        const tookUpBefore = async () => {
+          const since = sent?.since, turns = since === undefined ? undefined : takers(snapshot);
+          if (!since || !turns?.size) return !!turns?.size;
+          for await (const turn of workforce.agents.turns(id, "desc", signal)) {
+            if (turn.subagent_id) continue;
+            if ((turn.completed_at ?? turn.created_at) * 1000 < since) return false;
+            if (turns.has(turn.id)) return true;
+          }
+          return false;
+        };
+        let waiting = sending && !(sent?.taken ? resting(snapshot) && await tookUpBefore() : ran.size);
+        let park = activeOnly && !waiting && resting(snapshot);
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
         // part from saved items or the provider's full-text completion event.
@@ -910,7 +961,11 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           next.catch(() => undefined);
           if (event.type === "agent.session.expired" && event.session.id !== id) continue;
           if ((event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) ||
-              event.type === "agent.session.requires_action" || event.type === "agent.session.in_progress") park = false;
+              event.type === "agent.session.requires_action" || event.type === "agent.session.in_progress") {
+            park = false;
+            if (event.type === "agent.session.turn.in_progress") ran.add(event.turn_id);
+            if (!sent?.taken) waiting = false;
+          }
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
@@ -928,7 +983,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             // queued on the native stream. Do not discard that provider output.
             // A sending subscriber uses the live owner echo to distinguish
             // this send from an identical earlier one when history races it.
-            const echo = mode === "sending" && visible.type === "agent.session.turn.item.added" &&
+            if ("item" in visible && sent?.taken?.(visible.item)) waiting = false;
+            const echo = sending && visible.type === "agent.session.turn.item.added" &&
               visible.item.type === "message" && ownerMessage(visible.item);
             if (!echo && itemId && complete.has(itemId)) continue;
             if (visible.type === "agent.session.turn.output_text.delta") {
@@ -972,7 +1028,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             const saved = await readSnapshot();
-            park = activeOnly && saved.status === "idle" && !saved.activeTurnId;
+            if (resting(saved) && tookUp(saved)) waiting = false;
+            park = activeOnly && !waiting && resting(saved);
           }
           if (event.type === "error") return interrupted("provider_error");
           if (event.type === "agent.session.failed" || event.type === "agent.session.expired" ||
@@ -982,6 +1039,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         stopOnFailure(error);
       } finally {
         finish();
+        sent?.listening.close();
         release?.();
       }
     },
@@ -992,6 +1050,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
     },
   });
   return new Response(body, {
+    status: sent ? sent.status ?? (sent.result === undefined ? 202 : 200) : 200,
     headers: { ...(scope ? { "X-AICafe-View": scope } : {}),
       "Server-Timing": "admission;dur=" + Math.round(performance.now() - started),
       "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
@@ -1025,10 +1084,26 @@ function artifactResponse(file: Response, deliver: EvidenceDelivery) {
 }
 
 export async function managedConversationRequest(request: Request, path: string[]) {
+  let listening: ReturnType<typeof listen> | undefined;
   try {
     const started = performance.now();
     const { owner, workforce } = await authorized(request);
     const [id, operation, artifact, ...rest] = path;
+    // Nothing heard on it is released before the request's own checks have passed and what it carries was accepted.
+    if (id && request.method === "POST" && request.headers.get("X-AICafe-Stream") === "sending" && [undefined, "tool-results", "approvals"].includes(operation))
+      listening = listen(workforce, id);
+    /** The one answer to whatever was sent into a chat: on the same request when the page asked for that, or a plain receipt. */
+    const accepted = (employeeId: string, sent: Omit<Sent, "listening"> = {}) => {
+      const { result } = sent;
+      return listening ? eventsResponse(workforce, owner, employeeId, id, request, started, undefined, { ...sent, listening })
+        : result === undefined ? new Response(null, { status: 202, headers: noCache }) : json(result);
+    };
+    /** Nothing new reached the employee, so there is no answer to wait for. */
+    const settled = (result?: unknown) => {
+      listening?.close();
+      listening = undefined;
+      return accepted("", { result });
+    };
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
@@ -1139,23 +1214,25 @@ export async function managedConversationRequest(request: Request, path: string[
       const employeeId = hint.success ? hint.data : (await workforce.conversation(owner, id, request.signal)).employee.id;
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
-      const admitted = performance.now();
-      await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, decoded.data.documentTool, request.headers.get("X-AICafe-Retry") === "1");
+      const admitted = performance.now(), retry = request.headers.get("X-AICafe-Retry") === "1";
+      const first = await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, decoded.data.documentTool, retry, listening?.ready);
       // Includes the post-dispatch grant check. This is not generation time.
       const timings = `admission;dur=${Math.round(admitted - started)}, submission;dur=${Math.round(performance.now() - admitted)}`;
-      return new Response(null, { status: 202, headers: { ...noCache, "Server-Timing": timings } });
+      const response = accepted(employeeId, { taken: takenMessage(decoded.data.content), ...(retry ? { since: first } : {}) });
+      response.headers.set("Server-Timing", timings);
+      return response;
     }
-    const { session, employee } = await workforce.conversation(owner, id, request.signal);
+    const [{ session, employee }] = await Promise.all([workforce.conversation(owner, id, request.signal), listening?.ready]);
     if (request.method === "POST" && operation === "tool-results") {
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
-      const { callId, turnId, output, asked } = decoded.data;
+      const { callId, turnId, output, asked } = decoded.data, taken = takenAnswer(callId);
       // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
       let question = (await waitingRequests(workforce, session, request.signal)).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
       if (question) {
         await answerQuestion(workforce, owner, employee, session.id, question, output);
-        return new Response(null, { status: 202, headers: noCache });
+        return accepted(employee.id, { taken });
       }
       const history = await conversationHistory(workforce, session.id, request.signal);
       // OpenAI saves a turn's items when the turn ends, but takes an answer to a question as soon as it was asked. Until then
@@ -1169,13 +1246,13 @@ export async function managedConversationRequest(request: Request, path: string[
         const { appDoes: _app, ...given } = object(saved.output) ?? {};
         if (!isDeepStrictEqual(given, output)) throw new AccessError(409, "This question was already answered.");
         await answerQuestion(workforce, owner, employee, session.id, saved, output, { delivered: true });
-        return new Response(null, { status: 202, headers: noCache });
+        return settled();
       }
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question) await answerQuestion(workforce, owner, employee, session.id, question, output);
       else await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
-      return new Response(null, { status: 202, headers: noCache });
+      return accepted(employee.id, { taken });
     }
     if (request.method === "POST" && operation === "approvals") {
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
@@ -1184,6 +1261,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (isActionId(decoded.data.requestId)) {
         // What came of it, so the card says Sent only once it was.
         const { requestId, decision, ...answer } = decoded.data;
+        let already = false;
         const { status, reason } = await workforce.decideAction(owner, employee.id, session.id, requestId, decision,
           () => waitingRequests(workforce, session, request.signal), answer)
           .catch(async (error: unknown) => {
@@ -1192,12 +1270,13 @@ export async function managedConversationRequest(request: Request, path: string[
               ({ status, ownerNote }) => ownerNote === answer.note && (actionOutcome(status) === "done" ? decision === "approve" : actionOutcome(status) !== "declined" || decision !== "approve"),
               request.signal);
             if (!saved) throw error;
+            already = true;
             return saved as { status: string; reason?: string };
           });
-        return json({ status, reason });
+        return already ? settled({ status, reason }) : accepted(employee.id, { result: { status, reason } });
       }
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
-      return new Response(null, { status: 202, headers: noCache });
+      return accepted(employee.id);
     }
     if (request.method === "POST" && operation === "cancel") {
       await workforce.cancelConversation(owner, employee.id, session.id);
@@ -1205,6 +1284,7 @@ export async function managedConversationRequest(request: Request, path: string[
     }
     throw new AccessError(404, "Conversation unavailable.");
   } catch (error) {
+    listening?.close();
     return failure(error);
   }
 }

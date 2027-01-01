@@ -432,6 +432,14 @@ export function ownerMessage(item: ConversationItem) {
   return !(first?.type === "input_text" && first.text.startsWith(colleaguePrefix));
 }
 
+/** Whether a saved or live message is the one just sent. OpenAI may keep a picture under another address. */
+export function sameInput(item: ConversationItem, content: ConversationInput["content"]) {
+  return item.type === "message" && item.role === "user" && item.content.length === content.length && item.content.every((part, index) => {
+    const sent = content[index];
+    return part.type === sent.type && (part.type !== "input_text" || sent.type === "input_text" && part.text === sent.text);
+  });
+}
+
 export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
   return item.type === "function_call" && ownerRequestTools.includes(item.name ?? "")
     && item.status === "completed" && !!item.call_id && !!item.arguments && item.output === undefined;
@@ -496,7 +504,9 @@ export type ConversationEvent =
   | { type: "aicafe.session.preview"; items: ConversationMessage[] }
   | { type: "agent.session.expired" }
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
-  | { type: "aicafe.stream.idle" | "aicafe.stream.renew" | "aicafe.stream.subscribed" }
+  | { type: "aicafe.stream.idle" | "aicafe.stream.renew" }
+  /** OpenAI is being listened to. On a request that sent something: it was accepted, and `result` is what the request itself answers. */
+  | { type: "aicafe.stream.subscribed"; result?: unknown }
   | { type: "aicafe.stream.interrupted" }
   | { type: "aicafe.stream.access_revoked"; status: 401 | 403 }
   | { type: "agent.session.turn.item.added"; item: ConversationItem | (Pick<Extract<AgentSessionItem, { type: "function_call_output" }>, "type" | "id" | "turn_id" | "call_id"> & { output: unknown; failed: boolean }) }

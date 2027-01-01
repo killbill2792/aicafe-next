@@ -450,3 +450,12 @@ The first repair then put every screen on café time. Before release the owner p
 
 **The repair.** An outside object joins what names it unless it is the account itself or more than 20 entries share it. The form's section is for anything the business has, with one entry for each. The tests are about a bike shop and a gift shop as much as a café.
 
+### 2026-12-29 · A message and its answer are one connection
+
+**What went wrong.** The owner's messages took several connections each, and the start of some answers was missed. Slow and empty chats were repaired more than once, each time in the part that listens.
+
+**Why.** OpenAI takes an input and gives its events in two calls, and the app had passed both on to the page. Between the two, anything could drop the line that listens: a phone changing networks, an idle session before the work starts, and the app's own word that something changed, which the owner's message itself sets off. The browser tests had no such signal and a provider that started at once, so none of the repairs met the case they were for.
+
+**The rule.** Whoever sends something listens for its answer on the same request. When the same fault is repaired a second time, question the shape it sits in and not only the part. A stand-in for a service has that service's order and delays, and the app's own signals run in the tests as they do live.
+
+**The repair.** The server opens OpenAI's stream, sends, and returns the events on that response, for messages, retries, answers, approvals, new chats and questions in a meeting. The step in which the page waited for a line before it could send is gone, and so is the meeting's early one. A signal that something changed never closes a line that is receiving.

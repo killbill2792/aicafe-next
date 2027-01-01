@@ -7,7 +7,7 @@ import { promptContext, promptDecision, promptQuestions, promptResult } from "..
 import { keepSending, postNativeToolResult } from "./managed-conversation-adapter";
 import {
   conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
-  submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
+  submitConversationInput, onOneConnection, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs, type Answer,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
@@ -846,6 +846,51 @@ it("abandons replaced and unclaimed selections without reusing their responses",
     vi.advanceTimersByTime(2000);
     expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
     expect(opening.take("b", new AbortController().signal)).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
+it("gives whoever sends the plain reply and the chat the answer, both from one request", async () => {
+  const line = (...events: object[]) => new Response(events.map(event => "data: " + JSON.stringify(event) + "\n\n").join(""),
+    { status: 201, headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => line({ type: "aicafe.stream.subscribed", result: { id: "new" } }, { type: "aicafe.stream.idle" }));
+  const answers: Answer[] = [];
+  const send = onOneConnection(fetch, answer => answers.push(answer), "oldest");
+  const created = await send("/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  expect([created.status, await created.json()]).toEqual([201, { id: "new" }]);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/conversations", { method: "POST", body: "{}", signal: expect.any(AbortSignal), headers: {
+    "Content-Type": "application/json", "X-AICafe-Stream": "sending", "X-AICafe-History": "recent", "X-AICafe-History-Through": "oldest" } });
+  expect(await answers[0].events.next()).toEqual({ done: false, value: { type: "aicafe.stream.idle" } });
+  answers[0].close();
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  // A refusal, and a server that answers without the chat, reach the sender as they are.
+  for (const response of [Response.json({ error: "Paused" }, { status: 409 }), new Response(null, { status: 202 })]) {
+    fetch.mockResolvedValueOnce(response);
+    expect(await send("/chat", { method: "POST" })).toBe(response);
+  }
+  // Cut off after it was accepted: accepted it stays, so nobody sends it a second time.
+  fetch.mockResolvedValueOnce(new Response(new ReadableStream({ start: controller => controller.error(new TypeError("Lost")) }),
+    { status: 202, headers: { "Content-Type": "text/event-stream" } }));
+  expect((await send("/chat", { method: "POST" })).status).toBe(202);
+  expect(answers).toHaveLength(1);
+});
+
+it("holds a new chat's first answer for that chat alone, opens nothing beside it, and lets go of one nobody opens", () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response("saved"));
+    const opening = conversationOpening(fetch);
+    const answer = () => ({ events: {} as Answer["events"], close: vi.fn() });
+    const first = answer(), second = answer();
+    opening.carry("new", first);
+    opening.begin("new");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(opening.carried("other")).toBeUndefined();
+    expect(opening.carried("new")).toBe(first);
+    expect(opening.carried("new")).toBeUndefined();
+    opening.carry("later", second);
+    vi.advanceTimersByTime(2000);
+    expect(opening.carried("later")).toBeUndefined();
+    expect([first.close.mock.calls.length, second.close.mock.calls.length]).toEqual([0, 1]);
   } finally { vi.useRealTimers(); }
 });
 

@@ -276,7 +276,7 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
     return () => removeEventListener("keydown", key);
   }, [search, settings, drawer, panel]);
 
-  const nav: Nav = useMemo(() => ({ view, go, prepareConversation: opening.begin, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, opening, panel, toast, family]);
+  const nav: Nav = useMemo(() => ({ view, go, prepareConversation: opening.begin, carryConversation: opening.carry, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, opening, panel, toast, family]);
 
   return <NavContext.Provider value={nav}><Toast.Provider swipeDirection="down">
     <ConversationRuntimeProvider opening={opening}>

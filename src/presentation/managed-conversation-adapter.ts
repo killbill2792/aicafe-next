@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { PhotoAttachmentAdapter, WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  colleagueReads, drawingTools, planMessage, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, approvalTool, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  colleagueReads, drawingTools, planMessage, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, approvalTool, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, sameInput, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 import { isActionId, type ActionAnswer } from "../application/owner-actions";
 
@@ -414,12 +414,7 @@ function assistantParts(
 
 export function matchingNativeInput(history: ConversationHistory, known: ReadonlySet<string>, content: ConversationInput["content"]) {
   return history.items.find(item => item.type === "message" && item.role === "user" && !known.has(item.id)
-    && item.content.length === content.length
-    && item.content.every((part, index) => {
-      const sent = content[index];
-      return part.type === sent.type && (part.type === "input_text" && sent.type === "input_text"
-        ? part.text === sent.text : part.type === "input_image" && sent.type === "input_image" && part.image_url === sent.image_url);
-    }))?.id;
+    && sameInput(item, content))?.id;
 }
 
 export function nativeTurnRunning(history: ConversationHistory) {
@@ -647,6 +642,34 @@ export async function* readServerEvents<T>(response: Response): AsyncGenerator<T
   }
 }
 
+/** Something this page sent. Until the employee takes it up, OpenAI's session still reads idle. */
+type Awaiting = {
+  /** The app said it has it. Otherwise the reply was lost, and nothing is claimed about it. */
+  accepted: boolean;
+  /** Whether a saved chat shows that a turn took it up. */
+  taken: (saved: ConversationHistory) => boolean;
+};
+
+/** The chat from the moment something was sent into it, arriving on the request that sent it. */
+export type Answer = { events: ReturnType<typeof readConversationEvents>; close: () => void };
+
+/** One request sends and brings the answer back. OpenAI sends each piece of an answer once, to whoever is listening then, so a
+ * second connection opened for the answer can miss its start. Whoever sends gets the plain reply; `follow` gets the chat. */
+export function onOneConnection(fetchAuthorized: BrowserFetch, follow: (answer: Answer) => void, through?: string): BrowserFetch {
+  return async (url, init) => {
+    const line = new AbortController();
+    const response = await fetchAuthorized(url, { ...init, signal: line.signal, headers: { ...init?.headers,
+      "X-AICafe-Stream": "sending", "X-AICafe-History": "recent", ...(through ? { "X-AICafe-History-Through": through } : {}) } });
+    if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) return response;
+    const events = readConversationEvents(response);
+    // It was accepted already. A connection lost right here loses only the listening, which the chat takes up again.
+    const first = await events.next().catch(() => undefined);
+    if (first && !first.done) follow({ events, close: () => line.abort() });
+    const result = first?.value?.type === "aicafe.stream.subscribed" ? first.value.result : undefined;
+    return result === undefined ? new Response(null, { status: 202 }) : Response.json(result, { status: response.status });
+  };
+}
+
 const emptyHistory: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 
 export async function readConversationFeedback(fetchAuthorized: BrowserFetch, endpoint: string, signal?: AbortSignal) {
@@ -777,7 +800,14 @@ export function conversationOpening(fetchAuthorized: BrowserFetch) {
   const admissions = new WeakMap<Promise<Response>, { start: number; ready?: Response }>();
   const previews = new Map<string, { scope: string; history: ConversationHistory }>();
   let pending: { id: string; controller: AbortController; response: Promise<Response>; timer: ReturnType<typeof setTimeout> } | undefined;
+  // A new chat's first answer, on the request that created it, until that chat is on the screen.
+  let created: { id: string; answer: Answer; timer: ReturnType<typeof setTimeout> } | undefined;
   function cancel() {
+    if (created) {
+      clearTimeout(created.timer);
+      created.answer.close();
+      created = undefined;
+    }
     if (!pending) return;
     clearTimeout(pending.timer);
     pending.controller.abort();
@@ -803,7 +833,7 @@ export function conversationOpening(fetchAuthorized: BrowserFetch) {
     },
     begin(id?: string) {
       // The native list trigger and controlled navigation share one admission.
-      if (id && pending?.id === id) return;
+      if (id && (pending?.id === id || created?.id === id)) return;
       cancel();
       if (!id) return;
       const controller = new AbortController();
@@ -816,6 +846,17 @@ export function conversationOpening(fetchAuthorized: BrowserFetch) {
       // A superseded selection can abort before its runtime attaches.
       void response.then(result => { admission.ready = result; }, () => undefined);
       pending = { id, controller, response, timer: setTimeout(cancel, 2000) };
+    },
+    carry(id: string, answer: Answer) {
+      cancel();
+      created = { id, answer, timer: setTimeout(cancel, 2000) };
+    },
+    carried(id: string) {
+      if (created?.id !== id) return;
+      const { answer, timer } = created;
+      clearTimeout(timer);
+      created = undefined;
+      return answer;
     },
     take(id: string, signal: AbortSignal) {
       if (!pending || pending.id !== id || signal.aborted) return;
@@ -909,32 +950,37 @@ export function useManagedConversation(
     });
   }, [active, key, displayed]);
   const [restart, setRestart] = useState(0);
+  // What this page sent and the employee has not taken up yet. OpenAI starts about three seconds after it accepts something,
+  // and its session reads idle until then: the chat keeps listening, and shows the employee as working.
+  const awaiting = useRef<Awaiting | undefined>(undefined);
+  const [expected, setExpected] = useState<string | null>(null);
+  const handed = useRef<Answer | undefined>(undefined);
+  // `carrying` counts requests on their way that bring the chat back with them: whatever changes until they answer is read there.
+  const observer = useRef<{ key: string; carrying: number; receiving: () => boolean; follow: (next: Awaiting, shown: boolean, answer?: Answer) => void } | undefined>(undefined);
   const repair = useRef<PromiseWithResolvers<void> | undefined>(undefined);
   const refetch = () => {
     if (!id || !active) return Promise.reject(new Error("Conversation is no longer selected."));
-    if (repair.current) {
-      // The in-flight read might predate a newer revision. Preserve the
-      // invalidation until the current observer settles.
-      reconcile.current?.();
-    } else {
-      repair.current = Promise.withResolvers<void>();
-      setRestart(value => value + 1);
-    }
+    const asked = !!repair.current;
+    repair.current ??= Promise.withResolvers<void>();
+    // While an answer arrives, what changed is read when it ends, on this same line: cutting the line off here loses all that
+    // OpenAI sends until another one listens. A read already in flight might also predate the newer revision.
+    if (asked || observer.current?.carrying || observer.current?.receiving()) reconcile.current?.();
+    else setRestart(value => value + 1);
     return repair.current.promise;
   };
-  const pendingSubscription = useRef<PromiseWithResolvers<void> | undefined>(undefined);
   const paging = useRef<{ oldest?: string; earlier?: { before: string; done: () => void } }>({});
   useLayoutEffect(() => () => {
     openingClock.current = undefined;
     if (openingFrame.current !== undefined) cancelAnimationFrame(openingFrame.current);
-    pendingSubscription.current?.reject(new MessageNotSentError("Conversation changed before sending."));
-    pendingSubscription.current = undefined;
+    awaiting.current = undefined;
+    setExpected(null);
+    handed.current?.close();
+    handed.current = undefined;
     repair.current?.reject(new Error("Conversation changed during refresh."));
     repair.current = undefined;
     paging.current.earlier?.done();
     paging.current = {};
   }, [key, active, fetchAuthorized]);
-  const beforeSend = useRef<(() => Promise<void>) | undefined>(undefined);
   const reconcile = useRef<(() => void) | undefined>(undefined);
   const lastCheck = useRef(options.recheck);
   useEffect(() => {
@@ -963,8 +1009,7 @@ export function useManagedConversation(
     };
     function showAccessFailure() {
       options.opening?.forget(key);
-      pendingSubscription.current?.reject(new MessageNotSentError("This conversation is unavailable. Check your sign-in and workspace access."));
-      pendingSubscription.current = undefined;
+      expect(undefined);
       clearTimeout(outage); outage = undefined;
       if (!signal.aborted) {
         paging.current.earlier?.done();
@@ -990,21 +1035,43 @@ export function useManagedConversation(
         failure: "This conversation is unavailable. Check your sign-in and workspace access.",
       }));
     }
+    const expect = (next: Awaiting | undefined, shown = false) => {
+      if (signal.aborted) return;
+      awaiting.current = next;
+      setExpected(shown ? key : null);
+    };
     let dirty = false;
     let resume: (() => void) | undefined;
-    // An idle snapshot can be visible before its closing event arrives.
-    // Wake a parked reader or replace a closing/refreshing one. Only the
-    // sending request can acknowledge the subscription for this input.
-    const prepareSend = () => {
-      if (pendingSubscription.current) return pendingSubscription.current.promise;
-      const pending = pendingSubscription.current = Promise.withResolvers<void>();
-      if (resume) resume();
-      else setRestart(value => value + 1);
-      return pending.promise;
-    };
+    // The line that is open now, and whether it is receiving an employee's work.
+    let line: AbortController | undefined;
+    let working = false;
+    let over = false;
+    const here = observer.current = { key, carrying: 0,
+      receiving: () => working || !!line && !!awaiting.current?.accepted,
+      // A chat at rest, or a line about to close, goes on with the line that was just handed over. Without one (the reply was
+      // lost, or came from an earlier version of the app) it opens one that waits for the work to start.
+      follow: (next: Awaiting, shown: boolean, answer?: Answer) => {
+        expect(next, shown);
+        if (answer) {
+          handed.current?.close();
+          handed.current = answer;
+        }
+        if (over) setRestart(value => value + 1);
+        else if (resume) resume();
+        else if (answer || !working) {
+          line?.abort();
+          wake?.();
+        }
+      } };
+    const created = options.opening?.carried(key);
+    if (created) {
+      handed.current?.close();
+      handed.current = created;
+      expect({ accepted: true, taken: history => !!history.latestTurn }, true);
+    }
     const refresh = () => {
       dirty = true;
-      resume?.();
+      if (!here.carrying) resume?.();
     };
     reconcile.current = refresh;
     const selection = options.selection;
@@ -1012,19 +1079,25 @@ export function useManagedConversation(
     if (selection) selection.current = selected;
     const refreshing = repair.current;
     async function connect() {
-      let initial = pendingSubscription.current ? undefined : options.opening?.take(key, signal);
-      const admission = initial && options.opening?.admission(initial);
-      const start = admission?.start;
-      if (start !== undefined) {
-        openingClock.current = start;
-        openingMeasure("runtime", start);
-      }
+      let first = true;
       let delay = 500;
       let repeatedErrors = 0;
       while (!signal.aborted) {
         selected.parked = false;
-        beforeSend.current = prepareSend;
-        const subscription = pendingSubscription.current;
+        const answer = handed.current;
+        handed.current = undefined;
+        const covers = awaiting.current;
+        const current = line = new AbortController();
+        const open = AbortSignal.any([signal, current.signal]);
+        if (answer) open.addEventListener("abort", answer.close, { once: true });
+        const request = first && !answer ? options.opening?.take(key, open) : undefined;
+        first = false;
+        const admission = request && options.opening?.admission(request);
+        const start = admission?.start;
+        if (start !== undefined) {
+          openingClock.current = start;
+          openingMeasure("runtime", start);
+        }
         const { oldest, earlier } = paging.current;
         const connectedAt = Date.now();
         let providerError = false;
@@ -1032,29 +1105,29 @@ export function useManagedConversation(
         let planned = false;
         let idle = false;
         let delivered = false;
+        let saved: ConversationHistory | undefined;
+        working = false;
         try {
-          const request = initial;
-          initial = undefined;
-          const response = (request && admission?.ready) ?? await (request ?? fetchAuthorized(endpoint + "/events", {
-            signal, headers: {
-              "X-AICafe-Stream": subscription ? "sending" : "active", "X-AICafe-History": "recent",
+          const response = answer ? undefined : (request && admission?.ready) ?? await (request ?? fetchAuthorized(endpoint + "/events", {
+            signal: open, headers: {
+              "X-AICafe-Stream": covers ? "sending" : "active", "X-AICafe-History": "recent",
               ...(oldest ? { "X-AICafe-History-Through": oldest } : {}),
               ...(earlier ? { "X-AICafe-History-Before": earlier.before } : {}),
             },
           }));
           if (signal.aborted) return;
-          if ([401, 403, 404].includes(response.status)) {
+          if (response && [401, 403, 404].includes(response.status)) {
             showAccessFailure();
             return;
           }
           if (request && start !== undefined) openingMeasure("headers", start);
-          const accessScope = response.headers.get("X-AICafe-View");
-          if (response.ok && !signal.aborted && !oldest) {
+          const accessScope = response?.headers.get("X-AICafe-View") ?? null;
+          if (response?.ok && !signal.aborted && !oldest) {
             const preview = options.opening?.preview(key, accessScope);
             if (preview) update(state => state.seenSnapshot ? state : { ...state, preview });
           }
           let firstSnapshot = true;
-          for await (const received of readConversationEvents(response)) {
+          for await (const received of answer?.events ?? readConversationEvents(response!)) {
             if (signal.aborted) return;
             if (received.type === "aicafe.session.preview") {
               update(state => state.seenSnapshot ? state : { ...state, preview: { ...emptyHistory, items: received.items } });
@@ -1065,12 +1138,7 @@ export function useManagedConversation(
               update(() => ({ ...newView(key), failure: "This conversation has expired." }));
               return;
             }
-            if (received.type === "aicafe.stream.subscribed") {
-              beforeSend.current = undefined;
-              subscription?.resolve();
-              if (subscription === pendingSubscription.current) pendingSubscription.current = undefined;
-              continue;
-            }
+            if (received.type === "aicafe.stream.subscribed") continue;
             // Provenance comes from this actual connection, not from text equality.
             const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
               ? { ...received, recoverySnapshot: true } : received;
@@ -1081,10 +1149,12 @@ export function useManagedConversation(
               selected.parked = false;
               const idleSnapshot = received.history.status === "idle" && !received.history.activeTurnId;
               selected.scope = idleSnapshot ? accessScope ?? undefined : undefined;
-              beforeSend.current = idleSnapshot && !(firstSnapshot && subscription) ? prepareSend : undefined;
-              if (refreshing && refreshing === repair.current) {
+              saved = received.history;
+              working = nativeTurnRunning(saved);
+              if (working) setExpected(null);
+              if (repair.current && !dirty) {
+                repair.current.resolve();
                 repair.current = undefined;
-                refreshing.resolve();
               }
               options.opening?.remember(key, accessScope, received.history);
               firstSnapshot = false;
@@ -1108,6 +1178,13 @@ export function useManagedConversation(
             if (event.type === "aicafe.stream.interrupted") break;
             if (event.type === "aicafe.stream.renew") { planned = true; break; }
             if (event.type === "aicafe.stream.idle") { idle = delivered; break; }
+            if ((event.type === "agent.session.turn.in_progress" && !event.subagent_id) || event.type === "agent.session.requires_action") {
+              working = true;
+              setExpected(null);
+            } else if ((event.type === "agent.session.turn.completed" || event.type === "agent.session.turn.failed" ||
+                event.type === "agent.session.turn.cancelled") && !event.subagent_id) working = false;
+            // The saved chat that follows on this line is read from here on, so it holds whatever changed until now.
+            else if (event.type === "agent.session.idle") dirty = false;
             if (event.type === "aicafe.stream.access_revoked") {
               showAccessFailure();
               // A new request can use Supabase's refreshed browser bearer.
@@ -1133,6 +1210,9 @@ export function useManagedConversation(
               paging.current.earlier = undefined;
               earlier.done();
             }
+            // Picked up again after the work had already ended: there is nothing left to wait for.
+            if (covers && !answer && event.type === "aicafe.session.snapshot" && event.history.status === "idle" &&
+                !event.history.activeTurnId && covers.taken(event.history)) { idle = true; break; }
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed" || event.type === "agent.session.budget_reached" ||
                 (event.type === "aicafe.session.snapshot" && ["failed", "budget_reached"].includes(event.history.status))) return;
@@ -1140,7 +1220,7 @@ export function useManagedConversation(
         } catch {
           if (signal.aborted) return;
         } finally {
-          if (!signal.aborted && refreshing && refreshing === repair.current) {
+          if (!open.aborted && refreshing && refreshing === repair.current) {
             repair.current = undefined;
             refreshing.reject(new Error("Saved messages could not be refreshed."));
           }
@@ -1149,26 +1229,29 @@ export function useManagedConversation(
             update(state => ({ ...state, earlierFailure: "Earlier messages could not be loaded. Try again." }));
             earlier.done();
           }
-          // A failed observation must not strand an owner's explicit send.
-          // Its independent POST still checks current grant and session.
-          if (!signal.aborted && subscription && subscription === pendingSubscription.current) {
-            pendingSubscription.current = undefined;
-            subscription.resolve();
-          }
+          if (line === current) line = undefined;
+          working = false;
         }
         if (signal.aborted) return;
+        // Something was sent while this line was closing. Its own line comes next.
+        if (current.signal.aborted) continue;
         if (!delivered) update(state => ({ ...state, preview: undefined }));
         if (idle) {
+          // A message that reached the chat just as earlier work ended starts work of its own.
+          const next = awaiting.current;
+          if (next && next !== covers && !(saved && next.taken(saved))) continue;
+          expect(undefined);
           selected.parked = true;
           clearTimeout(outage); outage = undefined;
           repeatedErrors = 0;
           delay = 500;
-          beforeSend.current = prepareSend;
-          if (!dirty && !pendingSubscription.current) await new Promise<void>(resolve => { resume = resolve; });
+          if ((!dirty || here.carrying) && !handed.current) await new Promise<void>(resolve => { resume = resolve; });
           resume = undefined;
           continue;
         }
         if (planned && delivered) {
+          // By now the work has started, or nothing is coming of what was sent.
+          if (covers && covers === awaiting.current) expect(undefined);
           // Keep steering enabled during scheduled renewal. If the next
           // authorized snapshot stalls, active work really is disconnected.
           outage ??= setTimeout(() => update(state => nativeTurnRunning(state.history)
@@ -1194,9 +1277,12 @@ export function useManagedConversation(
       }
     }
     update((state) => ({ ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) }));
-    void connect();
+    void connect().finally(() => {
+      over = true;
+      expect(undefined);
+    });
     return () => {
-      beforeSend.current = undefined;
+      if (observer.current === here) observer.current = undefined;
       reconcile.current = undefined;
       if (selection?.current === selected) selection.current = undefined;
       resume?.();
@@ -1256,20 +1342,45 @@ export function useManagedConversation(
     });
   }
 
-  async function submit(work: () => Promise<void>) {
-    const prepare = beforeSend.current;
+  /** Everything the owner sends into this chat goes through here. A line that is receiving the employee's work brings this
+   * answer too; otherwise it comes back on the request itself. `taken` says whether the saved chat shows it was taken up. */
+  const sending = (taken?: (history: ConversationHistory) => boolean, shown = false): BrowserFetch => async (url, init) => {
+    const here = observer.current, receiving = !!here?.receiving();
+    const before = history.latestTurn?.id;
+    let answer: Answer | undefined;
+    const follow = (accepted: boolean) => {
+      if (observer.current?.key !== key) answer?.close();
+      // Without `taken` the running turn itself waits for this, and goes on.
+      else if (!receiving || taken) observer.current.follow({ accepted, taken: taken ?? (saved => saved.latestTurn?.id !== before) }, accepted && shown, answer);
+    };
+    if (here && !receiving) here.carrying++;
     try {
-      await prepare?.();
+      const response = await (receiving ? fetchAuthorized : onOneConnection(fetchAuthorized, line => { answer = line; }, paging.current.oldest))(url, init)
+        .finally(() => { if (here && !receiving) here.carrying--; });
+      // A lost reply says nothing about what it sent, so the chat listens for the work either way and never sends again by itself.
+      if (response.ok || await appFailed(response)) follow(response.ok);
+      else reconcile.current?.();
+      return response;
+    } catch (error) {
+      follow(false);
+      throw error;
+    }
+  };
+  const messageTaken = (content: ConversationInput["content"]) => {
+    const known = new Set(history.items.map(item => item.id));
+    return (saved: ConversationHistory) => {
+      const echo = matchingNativeInput(saved, known, content);
+      return !!echo && saved.items.some(item => item.id === echo && item.turn_id === saved.latestTurn?.id);
+    };
+  };
+  const answerTaken = (callId: string) => (saved: ConversationHistory) =>
+    saved.items.some(item => "call_id" in item && item.call_id === callId && "output" in item && item.output !== undefined);
+
+  async function submit(work: () => Promise<void>) {
+    try {
       await work();
-      // The prepared subscription can disconnect and park again while the
-      // POST is pending. Wake the current observer, never repeat the input.
-      reconcile.current?.();
       report(null);
     } catch (error) {
-      // An accepted input can lose its acknowledgement before the old
-      // observer parks. Reconcile without automatically resending it.
-      if (prepare) setRestart(value => value + 1);
-      else reconcile.current?.();
       report(error instanceof MessageNotSentError ? error.message : "The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
     } finally {
@@ -1278,11 +1389,11 @@ export function useManagedConversation(
   }
 
   const send = (content: ConversationInput["content"]) =>
-    submit(() => submitConversationInput((url, init) => fetchAuthorized(url, {
+    submit(() => submitConversationInput((url, init) => sending(messageTaken(content), true)(url, {
       ...init, headers: { ...init?.headers, ...(options.employeeId ? { "X-AICafe-Employee-Id": options.employeeId } : {}) },
     }), endpoint, content, window.sessionStorage, options.documentTool?.()));
 
-  // Tool actions can also be committed before a transport failure.
+  // A step on the computer can also be committed before a transport failure.
   const postAction: BrowserFetch = (url, init) =>
     fetchAuthorized(url, init).finally(() => reconcile.current?.());
 
@@ -1296,7 +1407,7 @@ export function useManagedConversation(
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id, asked:"asked" in call ? call.asked : undefined}, output);
+    const response = await postNativeToolResult(sending(answerTaken(callId), true), endpoint, callId, {turn_id:call.turn_id, asked:"asked" in call ? call.asked : undefined}, output);
     if (!response.ok) {
       const reason = (await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.";
       report(reason);
@@ -1307,7 +1418,7 @@ export function useManagedConversation(
 
   const extras = {
     id: id ?? scope,
-    delivery: !nativeUserArrived && submitting ? "Sending…" : pending && !nativeUserArrived ? "Waiting for confirmation…" : visible.preview ? "Checking for updates…" : undefined,
+    delivery: !nativeUserArrived && submitting ? "Sending…" : visible.preview ? "Checking for updates…" : undefined,
     failure,
     reconnecting: visible.reconnecting === true,
     connectionIssue: visible.connectionIssue,
@@ -1316,7 +1427,7 @@ export function useManagedConversation(
     earlierFailure: visible.earlierFailure,
     expiredInput: visible.unconfirmed.some(input => !canRetry(input)),
     unconfirmed: visible.unconfirmed.filter(input => canRetry(input)).map(({ key: input }) => input),
-    retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
+    retryInput: (input: string) => submit(() => retryConversationInput(sending(messageTaken(visible.unconfirmed.find(({ key: sent }) => sent === input)?.content ?? []), true), endpoint, input, window.sessionStorage)),
     artifacts: history.artifacts,
     history,
     connected,
@@ -1353,7 +1464,7 @@ export function useManagedConversation(
     // Keep that placeholder until the native user input arrives, so a new
     // conversation's first snapshot does not blank the reply in between.
     // Never expose a session-wide cancel for an unacknowledged submission.
-    isRunning: submitting || (!!pending && !nativeUserArrived) || (!!id && nativeTurnRunning(history)),
+    isRunning: submitting || (!!pending && !nativeUserArrived) || (!!id && expected === key) || (!!id && nativeTurnRunning(history)),
     extras,
     // A conversation on OpenAI's retired computer is read-only; the thread says how to continue.
     isDisabled: options.disabled || !!history.retired,
@@ -1439,7 +1550,8 @@ export function useManagedConversation(
         await answerPrompt(callId, promptAnswer(call && "arguments" in call ? call.arguments : undefined, { approved, optionId, text, answers }));
         return;
       }
-      await postApproval(postAction, endpoint, approvalId, { approved, reason, text });
+      const call = openOwnerRequests(history).find(item => ownerRequestApproval(item)?.id === approvalId);
+      await postApproval(sending(call && answerTaken(call.call_id)), endpoint, approvalId, { approved, reason, text });
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
     })()),
   });

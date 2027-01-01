@@ -119,8 +119,9 @@ export function ConversationRuntimeProvider({ children, opening }: { children: R
   const homeEmployee = active.find((e) => e.id === selectedEmployee) ?? active.find((e) => e.name === "Luna") ?? active[0];
   const view = nav.view;
 
-  const remote = useMemo(() => createManagedThreadListAdapter(data.request, data.startConversation, data.refreshCatalog, nav.toast),
-    [data.request, data.startConversation, data.refreshCatalog, nav.toast]);
+  const remote = useMemo(() => createManagedThreadListAdapter(data.request,
+    (employeeId, content, files) => data.startConversation(employeeId, content, files, opening?.carry), data.refreshCatalog, nav.toast),
+    [data.request, data.startConversation, data.refreshCatalog, nav.toast, opening]);
 
   const runtime = useRemoteThreadListRuntime({
     adapter: remote.adapter,

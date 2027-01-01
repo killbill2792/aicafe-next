@@ -2268,8 +2268,8 @@ export class Workforce {
 
   /** `without` is a social service whose access is being taken away. */
   private async externalBinding(owner:Owner,connection?:WorkforceConnection,googleOverride?:GoogleBinding,without?:SocialService,squareOverride?:VaultBinding):Promise<ExternalBinding|undefined> {
-    const google=googleOverride??await this.googleBinding(owner,connection);
-    const square=squareOverride??await this.squareBinding(owner,connection);
+    const readGoogle=async()=>googleOverride??await this.googleBinding(owner,connection);
+    const readSquare=async()=>squareOverride??await this.squareBinding(owner,connection);
     const read=async(c:WorkforceConnection,service:SocialService)=>{
       const receipt=await this.socialReference(owner,service,c);
       if(!receipt?.native_id)return [];
@@ -2285,7 +2285,10 @@ export class Workforce {
       for(const service of this.connectable)found.push(...await read(c,service));
       return found;
     };
-    const social=!this.connectable.length?[]:connection?await all(connection):await this.store.withConnection(all);
+    const readSocial=async()=>!this.connectable.length?[]:connection?await all(connection):await this.store.withConnection(all);
+    // Independent reads, each checking its own authority. Only one held connection makes them take turns.
+    const [google,square,social]=connection?[await readGoogle(),await readSquare(),await readSocial()] as const
+      :await Promise.all([readGoogle(),readSquare(),readSocial()]);
     if(!google&&!social.length&&!square)return;
     return {...this.externalVaults([google,square]),endpoints:{...this.vaultEndpoints(),...endpointsOf(social)},
       tools:[...(google?.tools??[]),...(square?.tools??[]),...social.flatMap(({tool})=>tool??[])]};
@@ -4763,7 +4766,9 @@ export class Workforce {
     (connection) => this.verifyOwner(connection, owner));
   }
 
-  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool, retry = false) {
+  /** Returns when this message was first sent. `listening` settles once the answer is being listened for: OpenAI sends each
+   * piece only to whoever listens at that moment. */
+  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool, retry = false, listening?: Promise<void>) {
     return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const send = async () => {
       // This admission is inside the employee and shared integration locks.
@@ -4794,7 +4799,10 @@ export class Workforce {
       }
       // With Google configured, send() runs while this employee's lock is held.
       const binding = await this.restoreNativeLearning(employee, session, revalidate, !!this.externalConfigured, google);
-      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding, now);
+      if (!documentTool) {
+        await this.agents.steer(sessionId, input, key, revalidate, binding, now);
+        return first.getTime();
+      }
       // Learning restoration may have replaced the native tool list. Never
       // overwrite the new list with the earlier snapshot during document editing.
       if (this.nativeLearning) session = await this.agents.session(sessionId);
@@ -4811,13 +4819,14 @@ export class Workforce {
       await revalidate();
       await this.agents.updateDocumentTool(session, documentTool, binding.value, binding.header, binding.external);
       await revalidate();
-      return this.agents.steer(sessionId, input, key, revalidate, binding, now);
+      await this.agents.steer(sessionId, input, key, revalidate, binding, now);
+      return first.getTime();
       };
       if (!this.externalConfigured) return send();
       const settled = await this.store.lock([this.externalUse(owner), employeeId], async () => ({ result: await send() }));
       if (!settled) throw conflict();
       return settled.result;
-    });
+    }, listening);
   }
 
   /** The existing signed lifecycle webhook and owner approval route resolve
@@ -5927,9 +5936,11 @@ export class Workforce {
   }
 
   private async submitOwnerInput<T>(owner: Owner, employeeId: string, sessionId: string,
-    send: (employee: Employee, revalidate: () => Promise<void>) => Promise<T>) {
+    send: (employee: Employee, revalidate: () => Promise<void>) => Promise<T>, listening?: Promise<void>) {
     const admitted = await this.employeeAuthority(owner, employeeId, true);
     const revalidate = async () => {
+      // The other checks run while the listener opens; the owner's permission is read last, right before the input leaves.
+      await listening;
       await this.transaction(connection => this.checkEmployeeAuthority(connection, owner, admitted, true));
     };
     // Immediate dispatch uses the original short admission. A prepared effect

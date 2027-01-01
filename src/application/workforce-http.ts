@@ -9,7 +9,7 @@ import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, imageResponse, json, noCache } from "./http";
-import { answerDecidedPlan } from "./conversations";
+import { answerDecidedPlan, eventsResponse, listen, takenMessage } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
 import type { Chore, JobEntry, MethodEntry, ReviewEntry, WorkMeasures } from "./workspace-contract";
@@ -430,7 +430,11 @@ export async function workforceRequest(request: Request, path: string[]) {
       mark("admission");
       const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.requestId, files, mark);
       mark("confirmation");
-      const response = json({ id: session.id, status: session.status }, 201);
+      const created = { id: session.id, status: session.status };
+      // As with every later message, the page can have the first answer on the request that sent the first message.
+      const response = request.headers.get("X-AICafe-Stream") !== "sending" ? json(created, 201)
+        : eventsResponse(workforce, owner, id, session.id, request, start, undefined, { listening: listen(workforce, session.id), result: created, status: 201, since: 0,
+          taken: takenMessage(typeof fields.input === "string" ? [{ type: "input_text", text: fields.input }] : fields.input) });
       response.headers.set("Server-Timing", timings.join(", "));
       return response;
     }
