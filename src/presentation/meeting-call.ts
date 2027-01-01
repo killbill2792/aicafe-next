@@ -811,7 +811,11 @@ export class MeetingCall {
         if (!previous) this.threads.delete(floor);
         else previous.then(id => this.threads.set(floor, Promise.resolve(id)), () => this.threads.delete(floor));
       });
-      const id = await thread;
+      // Silence ends the wait at once, also before the chat has the question. The chat keeps what it accepts.
+      const silenced = Promise.withResolvers<never>();
+      silenced.promise.catch(() => {});
+      signal.addEventListener("abort", () => silenced.reject(signal.reason), { once: true });
+      const id = await Promise.race([thread, silenced.promise]);
       signal.throwIfAborted();
       signal.addEventListener("abort", () => reader.abort(), { once: true });
       if (!this.output && !this.speaking && !this.choosing && this.previous === floor)

@@ -160,6 +160,23 @@ it("retains an isolated roster name through the next pause and sends exactly one
   } finally { vi.unstubAllGlobals(); }
 });
 
+it("ends the wait at the owner's silence, also before the chat has confirmed the question, and closes an answer that comes after", async () => {
+  const { state, start, select } = fixture();
+  try {
+    const confirmed = Promise.withResolvers<string>();
+    start.mockImplementationOnce(() => confirmed.promise);
+    const asked = state.respond("Río, check the schedule");
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    select.mockResolvedValueOnce({ participants: team, floor: "quiet" });
+    await state.respond("No reply needed");
+    await asked;
+    const close = vi.fn(), carry = (start.mock.calls[0] as unknown[])[3] as (id: string, answer: object) => void;
+    carry("session", { events: {}, close });
+    expect(close).toHaveBeenCalledOnce();
+    confirmed.resolve("session");
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("expires a hold and never relays it to the next employee, even before expiry", async () => {
   vi.useFakeTimers();
   const { state, start, select, update } = fixture();

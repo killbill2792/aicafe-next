@@ -43177,7 +43177,7 @@
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91",
-          "after": "a3958b3448e8d58418c7d12f9ef00b5484b74ff9143ed4ea25da4758735ad3f6",
+          "after": "c4b1626aaa97f17aac07091ae813a84904c07578dd9c33723d533ba12a775064",
           "locations": [
             "src/presentation/meeting-call.test.ts"
           ]
@@ -43185,7 +43185,7 @@
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": "3f3be185f4761f3e4016af1cfb2b0c83dafdfcfc0fdfb505f8af85b11eabbc06",
-          "after": "9dfa71355c9df9941ae585cd31d48110767ca26e9514e7e5cc28756bd9f1fea4",
+          "after": "cb96d2e10c20874df00d0ebdc8969a5f008f48887867d7977e189f2d2a67b942",
           "locations": [
             "src/presentation/meeting-call.ts"
           ]
