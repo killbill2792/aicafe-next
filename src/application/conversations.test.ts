@@ -4,7 +4,8 @@ import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { answerDecidedPlan, prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
-import { conversationPreview, emailApprovalId, handoverTurns, routineApprovalId, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
+import { conversationPreview, handoverTurns, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
+import { actionId } from "./owner-actions";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -310,7 +311,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
 it("takes an answer given while the employee is still writing, once, and passes it to the others who asked the same", async () => {
   const live = { id: "live", status: "in_progress", subagent_id: null }, owner = { businessId: "biz", userId: "owner" };
   const question = { questions: [{ id: "tea", prompt: "Do you like tea?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] };
-  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?" }] } });
+  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?", options: [{ id: "fine", label: "Tea is fine" }, { id: "coffee", label: "Coffee instead" }] }] } });
   // Saved history has nothing of the running turn until it ends.
   const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [], older: [] };
   // This answer also decides a plan that another chat asked about in its earlier wording.
@@ -330,7 +331,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
     sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
     ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
     settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
-    withOwnerRead: async (_: unknown, read: () => unknown) => read(), store: { askingSessions: async () => ["chat", "older"] },
+    withOwnerRead: async (_: unknown, read: () => unknown) => read(), store: { askingSessions: async () => ["chat", "older"] }, cafeZone: async () => "UTC",
     questionCopies: async (_: unknown, id: string) => id !== "chat" ? [] : [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
   };
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
@@ -352,6 +353,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
   expect((await send({ asked })).status).toBe(503);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
   await vi.waitFor(() => expect(settled.size).toBe(3));
+  // A colleague who offered other choices gets the question that was answered and the owner's words, never a choice of its own ticked.
   // The chat that decided is not told again.
   expect(recordChoice.mock.calls.map(([, , session]) => session)).toEqual(["chat", "older"]);
   expect(submitToolResult.mock.calls).toHaveLength(3);
@@ -381,7 +383,7 @@ it("answers the chat question about a plan the owner already decided in Work, an
   const workforce = {
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
     withOwnerRead: async (_: unknown, read: (c: unknown) => unknown) => read({}),
-    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [], cafeProfile: async () => ({ timezone: "UTC" }) },
+    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [] }, cafeZone: async () => "UTC",
     conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
     ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
     questionCopies: async () => [],
@@ -430,6 +432,10 @@ it("preserves native execution items and keeps provider-only fields private", as
           output: { _meta: null, content: [{ type: "text", text: "The business service could not complete this operation." }], isError: true, structuredContent: null } };
         yield { ...item, id: "outside", type: "mcp_call", server_label: "unverified", name: "external",
           arguments: { authorization: "private" }, output: { content: [{ type: "text", text: "private" }] } };
+        yield { ...item, id: "till", type: "mcp_call", server_label: "aicafe", name: "toast_locations", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "[]" }], structuredContent: null } };
+        yield { ...item, id: "refused", type: "mcp_call", server_label: "square", name: "make_api_request", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "private" }], isError: true, structuredContent: null } };
         yield { ...item, id: "spawn", type: "create_subagent_call", agent_id: "root",
           content: [{ type: "output_text", text: "Check deliveries." }, { type: "encrypted_content", encrypted_content: "private" }] };
         yield { ...item, id: "wait", type: "wait_for_subagents_call", sender_agent_id: "root", recipient_agent_ids: ["delegate"] };
@@ -450,6 +456,8 @@ it("preserves native execution items and keeps provider-only fields private", as
       arguments: { sql: "select count(*) from orders" }, output: [{ count: 4 }], failed: false },
     { ...item, id: "card", type: "mcp_call", name: "render_spec", failed: true },
     { ...item, id: "outside", type: "mcp_call", name: "external", server_label: "unverified" },
+    { ...item, id: "till", type: "mcp_call", name: "toast_locations", server_label: "aicafe", source: "toast" },
+    { ...item, id: "refused", type: "mcp_call", name: "make_api_request", server_label: "square" },
     { ...item, id: "spawn", type: "create_subagent_call", content: [{ type: "output_text", text: "Check deliveries." }] },
     { ...item, id: "wait", type: "wait_for_subagents_call", recipient_agent_ids: ["delegate"] },
     { ...item, id: "reply", type: "agent_message", content: [{ type: "output_text", text: "Delivery confirmed." }] },
@@ -458,6 +466,8 @@ it("preserves native execution items and keeps provider-only fields private", as
     { ...item, id: "fn", type: "function_call", call_id: "call", arguments: { day: "Tuesday" }, output: { verified: true } },
   ]);
   expect(JSON.stringify(items)).not.toContain('"private"');
+  // Only a read that worked names where it came from, and names nothing more.
+  expect(items.flatMap(item => "source" in item ? [[item.id, item.source]] : [])).toEqual([["search", "web"], ["till", "toast"]]);
 });
 
 it("preserves native child relationships and only the receipt-authorized coworker transcript", async () => {
@@ -740,29 +750,30 @@ it("accepts a native preview result only for the current pending function, not a
 it("confirms a decision sent again after its confirmation was lost, and refuses a different one", async () => {
   const owner = { businessId: "biz", userId: "owner" }, turn = { id: "asked", status: "completed", subagent_id: null };
   const session = { id: "chat", status: "idle", environment: { type: "none" }, agent: { tools: [] }, metadata: { kind: "conversation" }, required_actions: [] };
-  const routine = { schedule: { name: "Count milk", expression: "0 9 * * *", timezone: "UTC", instructions: "Count it" } };
+  const routine = { request: { action: "add_routine", details: { name: "Count milk", expression: "0 9 * * *", timezone: "UTC", instructions: "Count it" } }, services: ["aicafe"] };
   const email = { to: ["supplier@example.test"], subject: "Milk", body: "Two crates" };
   const call = (id: string, name: string, args: unknown, output?: object) => [{ type: "function_call", id: "item-" + id, call_id: id, turn_id: "asked", name, status: "completed", arguments: args },
     ...(output ? [{ type: "function_call_output", id: "out-" + id, call_id: id, turn_id: "asked", status: "completed", error: null, output: JSON.stringify(output) }] : [])];
-  const saved: unknown[] = [...call("routine", "request_routine", routine, { status: "created", ownerNote: "After opening" }),
+  const saved: unknown[] = [...call("routine", "request_action", routine, { status: "done", ownerNote: "After opening" }),
     ...call("email", "send_email", email, { status: "discarded" }), ...call("screen", "request_desktop_handoff", { reason: "Sign in" }, { status: "done" }), ...call("open", "request_desktop_handoff", { reason: "Sign in" })];
   const refused = vi.fn(async (): Promise<never> => { throw new AccessError(409, "No longer waiting."); });
   const workforce = {
     conversation: async () => ({ session, employee: { id: "employee", state: "active" } }),
     readConversation: async (_: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, { id: "employee" }),
     agents: { session: async () => session, async *items() { yield* saved; }, async *turns() { yield turn; } },
-    decideRoutineRequest: refused, decideEmailRequest: refused, decidePublication: refused, desktopRequest: refused,
+    decideAction: refused, desktopRequest: refused,
   } as unknown as Workforce;
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const send = async (operation: string, body: object) => {
     const response = await managedConversationRequest(new Request("https://example.test/" + operation, { method: "POST", body: JSON.stringify(body) }), ["chat", operation]);
     return [response.status, (await response.json()).status];
   };
-  const add = { requestId: routineApprovalId("asked", "routine"), decision: "approve", note: "After opening" };
-  expect(await send("approvals", add)).toEqual([200, "created"]);
+  const requestId = (id: string, name: string, args: Record<string, unknown>) => actionId({ name, turn_id: "asked", call_id: id, arguments: args });
+  const add = { requestId: requestId("routine", "request_action", routine), decision: "approve", note: "After opening" };
+  expect(await send("approvals", add)).toEqual([200, "done"]);
   expect((await send("approvals", { ...add, decision: "deny" }))[0]).toBe(409);
   expect((await send("approvals", { ...add, note: "Before opening" }))[0]).toBe(409);
-  const mail = { requestId: emailApprovalId("asked", "email", email), decision: "deny" };
+  const mail = { requestId: requestId("email", "send_email", email), decision: "deny" };
   expect(await send("approvals", mail)).toEqual([200, "discarded"]);
   // An email that was discarded is never reported as sent.
   expect((await send("approvals", { ...mail, decision: "approve" }))[0]).toBe(409);
@@ -843,7 +854,7 @@ it("keeps Google content with Google: no Gmail call or approval arguments reach 
   } as unknown as Workforce;
   const history = await conversationHistory(workforce, "s");
   expect(history.items).toEqual([
-    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", status: "completed", failed: false },
+    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", source: "google_gmail", status: "completed", failed: false },
   ]);
   expect(history.approvals).toEqual([expect.not.objectContaining({ arguments: expect.anything() })]);
 });

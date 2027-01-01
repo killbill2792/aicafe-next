@@ -1,13 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
+import { questionKey, signInPage, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type SameSignIn, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
+import { isActionId } from "../application/owner-actions";
 import {
   workspaceEndpoints as endpoints,
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
 import { answersComputer, conversationEndpoint, endedRequest, keepSending, onOneConnection, postApproval, postComputer, postNativeToolResult, type Answer, type ObservedSelection } from "./managed-conversation-adapter";
+import { cafeWords, timeWords } from "../application/cafe-clock";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -41,9 +43,11 @@ export type PendingItem = { conversationId: string; employeeId: string } & (
       copies?: number;
       /** How many reminders the owner's account has already shown for it. */
       reminded?: number;
-      /** Other employees who asked the same thing in their own words. One answer settles them all. */
-      also?: string[] }
-  | { kind: "approval"; approval: ConversationApproval }
+      /** Other employees who need the same thing from the owner, each with their own question. One answer settles them all. */
+      also?: { employeeId: string; arguments: unknown }[] }
+  | { kind: "approval"; approval: ConversationApproval;
+      /** How many requests wait for the same website's sign-in, and who else on the team asked. One sign-in answers them all. */
+      copies?: number; also?: { employeeId: string }[] }
 );
 
 const nativePromptKey = (conversationId: string, turnId: string, callId: string) =>
@@ -145,10 +149,30 @@ export function followUpQuestions(items: PendingItem[],
     const answerable = active ? copies.filter(p => active.has(p.employeeId)) : copies;
     const newest = (answerable.length ? answerable : copies).reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
     const count = Math.max(0, ...copies.map(p => reminded[pendingKey(p)] ?? 0));
-    const also = [...new Set(copies.map(p => p.employeeId))].filter(id => id !== newest.employeeId);
+    // Each colleague once, with what they asked last.
+    const also = [...new Map(copies.toSorted((a, b) => (at(a) ?? 0) - (at(b) ?? 0)).map(p => [p.employeeId, { employeeId: p.employeeId, arguments: p.call.arguments }])).values()]
+      .filter(other => other.employeeId !== newest.employeeId);
     shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count, ...(also.length ? { also } : {}) });
   }
   return items.flatMap(item => item.kind !== "prompt" ? [item] : shown.has(item) ? [shown.get(item)!] : []);
+}
+
+/** Requests to sign in to one website are one card, whoever asked and wherever: there is one café computer, and one sign-in
+ * answers them all (answerSameSignIn in workforce.ts). The one already `shown` stays the card, so a later one never takes the
+ * place of what the owner is typing. Before any is, it is the one that waits longest. */
+export function oneSignIn(items: PendingItem[], since: (conversationId: string) => number | undefined, active: ReadonlySet<string>, shown: ReadonlySet<string> = new Set()): PendingItem[] {
+  const site = (item: PendingItem) => item.kind === "approval" && item.approval.id.startsWith("desktop:") ? signInPage(item.approval.arguments)?.origin : undefined;
+  const groups = Map.groupBy(items.filter(item => site(item)), site);
+  return items.flatMap(item => {
+    const same = groups.get(site(item));
+    if (!site(item) || !same || same.length === 1) return [item];
+    // A paused employee can't be answered, so their request never stands for a colleague's.
+    const open = same.filter(other => active.has(other.employeeId));
+    const first = open.find(other => shown.has(pendingKey(other))) ?? (open.length ? open : same).reduce((a, b) => (since(b.conversationId) ?? Infinity) < (since(a.conversationId) ?? Infinity) ? b : a);
+    if (item !== first || item.kind !== "approval") return [];
+    const also = [...new Set(same.map(other => other.employeeId))].filter(id => id !== item.employeeId).map(employeeId => ({ employeeId }));
+    return [{ ...item, copies: same.length, ...(also.length ? { also } : {}) }];
+  });
 }
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
@@ -258,6 +282,8 @@ export function deriveDecisions(
   /** Questions answered from this page that the account's records don't show yet. */
   answered: SettledQuestions = {},
   now = Date.now(),
+  /** The decisions this page shows already, by their key. */
+  shown: ReadonlySet<string> = new Set(),
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
@@ -266,7 +292,8 @@ export function deriveDecisions(
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
-  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active);
+  const all = oneSignIn(followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active),
+    id => state.conversations.find(c => c.id === id)?.lastActiveAt, active, shown);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
@@ -357,7 +384,7 @@ export function workspaceEvidence(history: ConversationHistory): ConversationHis
     approvals: history.approvals, artifacts: history.artifacts, ...(history.kind ? { kind: history.kind } : {}),
     // Owner messages and owner-request calls are the evidence for the owner-request rule.
     items: history.items.filter(item => item === first || ownerMessage(item)
-      || item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
+      || item.type === "function_call" && ownerRequestTools.includes(item.name ?? "")
       || presentedCard(item)),
   };
 }
@@ -376,7 +403,7 @@ export class LiveReconciler {
     }
     const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress" && (
-        (item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)) || ownerMessage(item) ||
+        (item.type === "function_call" && ownerRequestTools.includes(item.name ?? "")) || ownerMessage(item) ||
         presentedCard(item) ||
         (item.type === "message" && item.phase === "final_answer")
       ))
@@ -997,7 +1024,9 @@ function useWorkspaceState(account: Account) {
   // A question is scrapped after 12 hours even when nothing else changes.
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
-  const decisions = useMemo(() => deriveDecisions(state, acknowledged, answered, clock), [state, acknowledged, answered, clock]);
+  const shownDecisions = useRef<ReadonlySet<string>>(new Set());
+  const decisions = useMemo(() => deriveDecisions(state, acknowledged, answered, clock, shownDecisions.current), [state, acknowledged, answered, clock]);
+  useEffect(() => { shownDecisions.current = new Set(decisions.actionable.map(pendingKey)); }, [decisions]);
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
@@ -1055,6 +1084,9 @@ function useWorkspaceState(account: Account) {
       .catch(async (error: unknown) => { if (answersComputer(action)) await invalidate(conversationId); throw error; });
     if (endedRequest(result)) {
       acknowledge({ kind: "approval", conversationId, approval }, undefined);
+      // The same sign-in answered these too.
+      for (const { session, turnId, callId: call } of (result as { also?: SameSignIn[] }).also ?? [])
+        acknowledge({ kind: "approval", conversationId: session, approval: { id: "desktop:" + call, turnId } as ConversationApproval }, undefined);
       void invalidate(conversationId);
     }
     return result;
@@ -1069,7 +1101,7 @@ function useWorkspaceState(account: Account) {
     sending.then(ended => {
       if (key) markAnswer(key, ended ? { saved: Date.now() } : null);
       if (item && ended) acknowledge(item, chat.employee.id);
-      if (request.startsWith("routine:")) void changed();
+      if (isActionId(request)) void changed();
     }, (error: unknown) => { if (key) markAnswer(key, { returned: error instanceof Error ? error.message : String(error) }); }).finally(() => clearTimeout(late));
   }, [markAnswer, acknowledge, changed]);
 
@@ -1228,16 +1260,16 @@ export function useAccount() {
   return value;
 }
 
-/** Human description of a native routine schedule. */
-export function describeSchedule(routine: Pick<RoutineSummary, "type" | "expression" | "run_at">) {
+/** Human description of a native routine schedule, on the café's clock. */
+export function describeSchedule(routine: Pick<RoutineSummary, "type" | "expression" | "run_at" | "timezone">, timeZone?: string | null) {
   if (routine.type === "once") {
-    return routine.run_at ? "Once, " + new Date(routine.run_at * 1000).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "Once";
+    return routine.run_at ? "Once, " + cafeWords(routine.run_at * 1000, timeZone, { weekday: "short", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "Once";
   }
   const parts = (routine.expression ?? "").trim().split(/\s+/);
   if (parts.length !== 5) return routine.expression ?? "Recurring";
   const [minute, hour, dom, month, dow] = parts;
   const time = /^\d+$/.test(hour) && /^\d+$/.test(minute)
-    ? new Date(2000, 0, 1, Number(hour), Number(minute)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    ? timeWords(Number(hour), Number(minute), routine.timezone ?? timeZone)
     : null;
   const days = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
   const dayText = dow === "*" ? null : dow === "1-5" ? "Weekdays" : dow.split(",").every((d) => /^[0-6]$/.test(d))

@@ -1,16 +1,16 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DesktopFailure } from "./vercel-desktop";
+import { DesktopFailure, desktopHandoffTool } from "./vercel-desktop";
 import { businessMcpAppCatalog, connectLiveToast, reconcileLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools, ownerPresentationObjective, promptUserTool } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
-import { Workforce } from "../application/workforce";
+import { requiredActions, Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
 import { routineFunctions } from "../application/routines";
-import { emailFunctions } from "../application/email";
+import { actionFunctions } from "../application/owner-actions";
 import { interrupts } from "../application/mcp-calls";
 import { ownTools } from "../application/conversation-contract";
 
@@ -468,6 +468,27 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(archiveQuery).not.toHaveBeenCalled();
 }, 20_000); // Two native bulk page requests each observe Toast's five-second throttle.
 
+it("gives the café's own records in café time, and leaves what Toast sent as it is", async () => {
+  // 7:36 PM on December 27 in California.
+  const at = "2026-12-28T03:36:12.123Z", day = "2026-12-27T00:00:00.000Z", restaurantId = "00000000-0000-4000-8000-000000000001";
+  const entry = { id: "e", recorded_at: new Date(at), effective_from: new Date(day), lesson: "Opened at " + at };
+  const timeZone = vi.fn(async () => "America/Los_Angeles");
+  const tools = { timeZone, releaseResponse: async (r: unknown) => r, profile: async () => ({ name: "Maya", asOf: at }), coworkers: async () => [], messageCoworker: async () => ({}),
+    toast: { locations: async () => ({ locations: [], asOf: at }), read: async (operation: string, input: { restaurantId: string }) => ({ source: "Live Toast API", operation, restaurantId: input.restaurantId, retrievedAt: at,
+      status: 200, nextPageToken: null, nextPageQuery: null, hasMore: false, paginationMode: null, payload: [{ openedDate: at }] }) },
+    knowledge: { discover: async () => [entry], remember: vi.fn(), revise: vi.fn() } } as unknown as EmployeeTools;
+  const client = new Client({ name: "time-test", version: "1.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), { fetch: async (url, init) => serveBusinessMcp(new Request(url, init), tools) }));
+  try {
+    const read = async (name: string, args = {}) => JSON.parse((await client.callTool({ name, arguments: args }) as { content: { text: string }[] }).content[0].text);
+    const local = "2026-12-27T19:36:12.123-08:00";
+    expect(await read("cafe_knowledge")).toEqual([{ ...entry, recorded_at: local, effective_from: day }]);
+    expect(await read("employee_profile")).toMatchObject({ asOf: local });
+    expect(await read("toast_locations")).toMatchObject({ asOf: local });
+    expect(await read(toastReadToolName("orders/v2/ordersBulk"), { "Toast-Restaurant-External-ID": restaurantId })).toMatchObject({ retrievedAt: local, payload: [{ openedDate: at }] });
+  } finally { await client.close(); }
+});
+
 it("binds presentation replay to the existing authenticated employee and exact native receipt",async()=>{
   const employeeId="11111111-1111-4111-8111-111111111111";
   const businessId="22222222-2222-4222-8222-222222222222";
@@ -658,8 +679,9 @@ it("returns only the matching native handoff result and rejects other owners", a
   const submitToolResult = vi.fn();
   const control = vi.fn(async () => ({ released: true }));
   let access = "open";
+  const asked = new Date("2026-12-28T03:00:00Z"), now = "Sunday, Dec 27, 2026, 7:00 PM (Pacific Time)";
   Object.assign(workforce, {
-    store: { cafeAccess: async () => ({ state: access }) },
+    store: { cafeAccess: async () => ({ state: access }), admitInput: async () => asked }, cafeZone: async () => "America/Los_Angeles",
     readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
     nativeAppTools: async () => ({ desktop: { owner: control } }),
     submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
@@ -671,9 +693,16 @@ it("returns only the matching native handoff result and rejects other owners", a
   await expect(workforce.desktopRequest(owner, "session", { ...input, callId: "old" })).rejects.toThrow();
   await expect(workforce.desktopRequest(owner, "session", { action: input.action })).rejects.toThrow();
   expect(control).not.toHaveBeenCalled();
+  // Given back without a word that it is done, the request still waits for the owner. So does one whose computer was turned off or erased.
   await workforce.desktopRequest(owner, "session", input);
+  control.mockResolvedValueOnce({ stopped: true } as never).mockResolvedValueOnce({ forgotten: true } as never);
+  await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "stop", lease: input.action.lease } });
+  await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "forget" } });
+  expect(submitToolResult).not.toHaveBeenCalled();
+  control.mockClear();
+  expect(await workforce.desktopRequest(owner, "session", { ...input, action: { ...input.action, done: true } })).toEqual({ released: true, done: true });
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function));
+    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function), now);
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
   const start={action:{type:"start",url:"https://fixture.test",text:"private"}};
   await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
@@ -743,7 +772,9 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
     required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
   const submitToolResult = vi.fn();
   const control = vi.fn(async () => ({ allowed: true }));
+  const now = "Monday, Dec 28, 2026, 6:00 AM (Arabian Standard Time)";
   Object.assign(workforce, {
+    store: { admitInput: async () => new Date("2026-12-28T03:00:00Z") }, cafeZone: async () => "Asia/Aden",
     readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
     nativeAppTools: async () => ({ desktop: { owner: control } }),
     submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
@@ -757,14 +788,66 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "allow" } })).toEqual({ allowed: true });
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+    output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function), now);
   // Saying it is done answers the request without giving any page permission to send.
   control.mockClear();
   await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "done" } })).rejects.toThrow();
   expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "done" } })).toEqual({ done: true });
   expect(control).not.toHaveBeenCalled();
   expect(submitToolResult).toHaveBeenLastCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function));
+    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function), now);
+});
+
+it("answers everyone who waits for the same website with one sign-in, and nobody else", async () => {
+  const workforce = Object.create(Workforce.prototype) as Workforce;
+  const owner = { businessId: "cafe", userId: "one" }, shop = "https://shop.example/login";
+  const request = (call_id: string, args: object) => ({ type: "function_call", name: "request_desktop_handoff", turn_id: "turn-" + call_id, call_id, arguments: JSON.stringify(args) });
+  const session = (id: string, metadata: object, ...required_actions: object[]) => ({ id, metadata: { kind: "conversation", requester: "one", ...metadata }, required_actions });
+  const waiting = () => [session("luna", {}, request("asked", { signIn: shop }), request("twice", { signIn: shop }), request("next", { signIn: "https://other.example" })),
+    session("leo", { kind: "work" }, request("also", { signIn: "https://shop.example/account" })),
+    session("maya", {}, request("elsewhere", { signIn: "https://pay.shop.example/login" })), session("alex", {}, request("before", { url: shop })),
+    session("private", { requester: "two" }, request("theirs", { signIn: shop })), session("old", { aicafe_archived: "true" }, request("archived", { signIn: shop })),
+    session("gone", {}, request("unreachable", { signIn: shop }))];
+  let sessions = waiting();
+  const submitToolResult = vi.fn(async (id: string, { callId }: { callId: string; output: string }) => {
+    const answered = sessions.find(one => one.id === id)!;
+    answered.required_actions = answered.required_actions.filter(action => (action as { call_id: string }).call_id !== callId);
+  });
+  const control = vi.fn(async (): Promise<object> => ({ signIn: "signed_in" }));
+  const employee = { id: "employee", authorized_by: "one" };
+  Object.assign(workforce, {
+    store: { admitInput: async () => new Date("2026-12-28T03:00:00Z") }, cafeZone: async () => "America/Los_Angeles",
+    readConversation: async (_owner: unknown, id: string, fn: Function) => { if (id === "gone") throw new Error("left the team"); return fn(sessions.find(one => one.id === id), employee); },
+    nativeAppTools: async () => ({ desktop: { owner: control } }), signIn: control,
+    submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
+    verifyNativeSession: vi.fn(), agents: { session: async (id: string) => sessions.find(one => one.id === id), submitToolResult,
+      sessionPage: async function* () { yield* [...sessions]; } },
+  });
+  const quiet = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const press = async (action: object) => {
+    sessions = waiting(); submitToolResult.mockClear();
+    const result = await workforce.desktopRequest(owner, "luna", { callId: "asked", action });
+    return { result, answered: submitToolResult.mock.calls.map(([id, { callId, output }]) => [id, callId, JSON.parse(output)]) };
+  };
+  const also = [{ session: "luna", turnId: "turn-twice", callId: "twice" }, { session: "leo", turnId: "turn-also", callId: "also" }];
+  const all = (output: object) => [["luna", "asked", output], ["luna", "twice", output], ["leo", "also", output]];
+  try {
+    // A conversation shows one request for the computer at a time.
+    expect(requiredActions(waiting()[0] as never).approvals.map(approval => approval.id)).toEqual(["desktop:asked"]);
+    expect(await press({ type: "signin", save: false, username: "orders@harborquay.test", password: "made-up" }))
+      .toEqual({ result: { signIn: "signed_in", also }, answered: all({ status: "signed_in", site: "shop.example" }) });
+    // So does every other answer to it: said to be done on the screen, or declined with a word.
+    expect(await press({ type: "done" })).toEqual({ result: { done: true, also }, answered: all({ status: "done" }) });
+    expect(await press({ type: "decline", note: "Use the other supplier" })).toEqual({ result: { declined: true, also }, answered: all({ status: "cancelled", ownerNote: "Use the other supplier" }) });
+    // Letting a page send something is about that page. Nothing is answered while the website says no.
+    control.mockResolvedValueOnce({ allowed: true });
+    expect((await press({ type: "allow" })).answered).toEqual([["luna", "asked", { status: "allowed" }]]);
+    control.mockResolvedValueOnce({ signIn: "refused" });
+    expect(await press({ type: "signin", saved: true })).toEqual({ result: { signIn: "refused" }, answered: [] });
+    // The owner has the screen open on another device: the card goes there, and the request waits.
+    control.mockRejectedValueOnce(new DesktopFailure("The owner has private control of the computer."));
+    expect(await press({ type: "signin", saved: true })).toEqual({ result: { locked: true }, answered: [] });
+  } finally { quiet.mockRestore(); }
 });
 
 // OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it
@@ -790,7 +873,7 @@ it("keeps each of the app's own forms small enough that the model still reads wh
     } }));
   try {
     const forms = [...(await client.listTools()).tools.map(tool => [tool.name, tool.inputSchema] as const),
-      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...emailFunctions({ kind: "conversation" })].map(tool => [tool.name, tool.parameters] as const)];
+      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), desktopHandoffTool, ...actionFunctions({ kind: "conversation" }, ["gmail", "instagram", "facebook", "aicafe"])].map(tool => [tool.name, tool.parameters] as const)];
     expect(forms.map(([name]) => name)).toEqual(expect.arrayContaining(["propose_plan", "remember_cafe_knowledge", "revise_cafe_knowledge", "render_spec", "prompt_user"]));
     expect(forms.filter(([, form]) => formBytes(form) > 4_900).map(([name, form]) => name + " " + formBytes(form))).toEqual([]);
   } finally { await client.close(); }
@@ -799,7 +882,7 @@ it("keeps each of the app's own forms small enough that the model still reads wh
 it("calls work interrupted only for a tool that does not say it only reads", async () => {
   const unused = async () => ({});
   const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused, profile: unused,
-    createImage: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
+    createImage: unused, ownerPhotos: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
     toast: { locations: unused, read: unused }, desktop: { agent: unused, owner: unused } } as unknown as EmployeeTools;
   const client = new Client({ name: "interrupts-test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
@@ -828,7 +911,7 @@ it("refuses a field a form does not have and names it, instead of saving the res
   const id = "00000000-0000-4000-8000-000000000001";
   const note = { subject: "Counter sign", topic: "Sales", lesson: "Sam puts up the sign", source: "Owner", effectiveFrom: "2026-12-24", kind: "decision" };
   const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", problem: "No samosas were sold", aim: "Sell",
-    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam" };
+    doing: "Put up the sign", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales", who: "Sam", ownWork: false };
   try {
     // An employee who fills in a plan's goal on the form for notes hears that it is not there, so the goal is never lost unsaid.
     for (const [name, input, field] of [
@@ -842,6 +925,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
       ["propose_plan", { ...plan, direction: "at_least", effectiveFrom: "2026-12-24" }, "effectiveFrom"],
       // Somebody is always named, or said to be from outside, so an approved plan never tells nobody.
       ["propose_plan", { ...plan, direction: "at_least", who: undefined }, "who"],
+      // It is always said whether this is only the employees' own work, which the owner is not asked about.
+      ["propose_plan", { ...plan, direction: "at_least", ownWork: undefined }, "ownWork"],
       // The app writes the goal from its pieces: a whole sentence has no field that takes it.
       ["propose_plan", { ...plan, direction: "at_least", goal: "Sell at least 1 samosa on POS business date 20261224" }, "goal"],
       ["cafe_knowledge", { search: "sign", kind: "playbook" }, "kind"],
@@ -857,6 +942,6 @@ it("refuses a field a form does not have and names it, instead of saving the res
     expect((await client.callTool({ name: "remember_cafe_knowledge", arguments: { id, ...note } })).isError).toBeFalsy();
     expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least", unit: "cups of decaffeinated coffee sold before 11 AM" } })).isError).toBeFalsy();
     expect(saved).toHaveLength(2);
-    expect(saved[1]).toMatchObject([id, { kind: "decision", review: { aim: "Sell", unit: "cups of decaffeinated coffee sold before 11 AM", target: 1 } }]);
+    expect(saved[1]).toMatchObject([id, { kind: "decision", ownWork: false, review: { aim: "Sell", unit: "cups of decaffeinated coffee sold before 11 AM", target: 1 } }]);
   } finally { await client.close(); }
 });

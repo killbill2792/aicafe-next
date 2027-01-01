@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { workspaceEndpoints } from "../application/workspace-contract";
-import type { EmployeeSummary, EmployeeTemplate, LessonSummary, ResponsibilityEntry, ResponsibilityLibrary } from "../application/workspace-contract";
+import type { Due, EmployeeSummary, EmployeeTemplate, LessonSummary, MethodEntry, ResponsibilityEntry, ResponsibilityLibrary, WorkMeasures } from "../application/workspace-contract";
 import { CardDetail, ResponsibilitiesPage } from "./responsibilities";
+import { cafeWords, dateTime, dayWords, deviceWords, fallbackZone, localClock } from "../application/cafe-clock";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
-import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { AreYouSure, EmployeeMark, relativeTime, useNav } from "./ui";
 import { StaffSection } from "./staff";
+import { byChore, useBrief, useWorkRows } from "./work";
 
 function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
   const mood = data.employeeMood(e);
@@ -152,21 +154,35 @@ export function LookEditor({ employee, onChange }: { employee: EmployeeSummary; 
 /** One responsibility's results by café day, newest first. Only what an employee recorded as a finding of that
  * work counts: withdrawn or contradicted entries, and anything not yet in effect, are not results. */
 export function responsibilityDays(entries: ResponsibilityEntry[], id: string, timeZone: string, now = Date.now()) {
-  const local = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   // A plain date is saved as midnight UTC; it names that calendar day in any time zone.
   const plain = (e: ResponsibilityEntry) => new Date(e.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1];
-  const dayOf = (e: ResponsibilityEntry) => plain(e) ?? local.format(new Date(e.effective_from));
-  const begun = (e: ResponsibilityEntry) => plain(e) ? dayOf(e) <= local.format(now) : Date.parse(e.effective_from) <= now;
+  const dayOf = (e: ResponsibilityEntry) => plain(e) ?? localClock(e.effective_from, timeZone).today;
+  const begun = (e: ResponsibilityEntry) => plain(e) ? dayOf(e) <= localClock(now, timeZone).today : Date.parse(e.effective_from) <= now;
   const days = Map.groupBy(entries.filter((e) => e.concept_ids.includes(id) && e.kind === "fact" && !e.retired
     && e.status !== "contradicted" && begun(e)), dayOf);
   return [...days].sort(([a], [b]) => b.localeCompare(a)).map(([day, results]) => ({ day, results }));
 }
-const dayLabel = (day: string, long = false) => new Date(day + "T00:00:00Z").toLocaleDateString(undefined,
-  { timeZone: "UTC", day: "numeric", month: long ? "long" : "short", ...(long ? { weekday: "short" } : {}),
-    ...(day.slice(0, 4) !== String(new Date().getFullYear()) ? { year: "numeric" } : {}) });
+const dayLabel = (day: string, timeZone: string, long = false) => dayWords(day, { day: "numeric", month: long ? "long" : "short", ...(long ? { weekday: "short" } : {}),
+  ...(day.slice(0, 4) !== localClock(Date.now(), timeZone).today.slice(0, 4) ? { year: "numeric" } : {}) });
 
-const sections = ["responsibilities", "look", "brief", "routines", "learned", "files", "history", "team", "active", "needs", "finished"] as const;
+const sections = ["responsibilities", "look", "brief", "routines", "chores", "learned", "files", "history", "team", "active", "needs", "finished", "methods"] as const;
 type Sub = "duty" | "card" | (typeof sections)[number];
+
+/** How sure a way of working is, in words, with the count it comes from. */
+export const methodWords = ({ level, met, missed }: Pick<MethodEntry, "level" | "met" | "missed">) => level === "untested" ? "Untested"
+  : `${level === "mixed" ? "Mixed" : "Observed"} · worked ${met} of ${met + missed}`;
+
+/** The last four weeks: whether the work could run, whether it was finished, and whether it helped, never as one number. */
+export function HowItGoes({ name, measures }: { name: string; measures?: WorkMeasures }) {
+  if (!measures) return null;
+  const { ran, finished, worked } = measures, of = ([some, all]: readonly [number, number], none: string) => all ? `${some} of ${all}` : none;
+  const rows: [string, string, string][] = [["Could run", "Days the daily run could start and end", of(ran, "No days yet")], ["Finished", `Work ${name} could act on`, of(finished, "Nothing yet")], ["Worked", "Results that were better or reached their goal", of(worked, "Not measured yet")]];
+  return <>
+    <div className="cap">Last 4 weeks</div>
+    <div className="group">{rows.map(([label, about, value]) => <div className="g-row static" key={label}><span className="tt"><b>{label}</b><small>{about}</small></span><span className="v tnum">{value}</span></div>)}</div>
+    <p className="foot">Days the AI service was unavailable, and work that waits for someone, don&apos;t count against {name}.</p>
+  </>;
+}
 
 export function Profile({ id, section }: { id: string; section?: string }) {
   const data = useWorkspace();
@@ -218,6 +234,9 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       .catch(() => { if (!controller.signal.aborted) setLog(null); });
     return () => controller.abort();
   }, [request, hasDuties, changed, logRead]);
+  const { brief, refresh: rereadBrief } = useBrief(!!employee);
+  const measures = brief?.measures?.find((m) => m.employeeId === id), methods = brief?.methods?.filter((m) => m.employeeId === id).sort((a, b) => b.met + b.missed - a.met - a.missed || a.title.localeCompare(b.title)) ?? [];
+  const chores = useWorkRows(brief?.chores).filter((r) => r.chore && r.employeeId === id).sort(byChore);
   const [libraryRead, setLibraryRead] = useState(0);
   const [askingAbout, setAskingAbout] = useState(false);
   useEffect(() => {
@@ -259,14 +278,16 @@ export function Profile({ id, section }: { id: string; section?: string }) {
   const loadingFiles = data.loadingFiles(id);
   const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c));
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
-  const { certainty, routines } = data.routinesOf(id);
+  const { certainty, routines: scheduled } = data.routinesOf(id);
+  // What happens once is a chore. A routine comes back.
+  const routines = scheduled.filter((r) => r.type !== "once");
   const routineCertainty = employee.autonomous && checking ? "refreshing" : certainty;
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
     const docs = (history?.items ?? []).flatMap((i) => presentedDocuments(i).map((doc, n) => ({
       key: i.id + ":" + n, title: doc.title, detail: data.titleOf(c), open: () => nav.openPanel({ kind: "document", ...doc }),
     })));
-    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, detail: [data.titleOf(c), a.createdAt ? new Date(a.createdAt*1000).toLocaleString() : undefined, (a.size/1024).toFixed(1)+" KB", a.id.slice(-8)].filter(Boolean).join(" · "), open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
+    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, detail: [data.titleOf(c), a.createdAt ? deviceWords(a.createdAt*1000, dateTime) : undefined, (a.size/1024).toFixed(1)+" KB", a.id.slice(-8)].filter(Boolean).join(" · "), open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
     return [...docs, ...artifacts];
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
@@ -290,10 +311,10 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       nav.toast(error instanceof Error ? error.message : "That didn't change. Try again.");
     }
   };
-  const addOwn = async (own: { title: string; instructions: string }) => {
+  const addOwn = async (own: { title: string; instructions: string; due?: Due }) => {
     try {
-      const saved = await request<{ card_id: string; active: boolean; title: string; instructions: string; changed_at: string }>(workspaceEndpoints.responsibilities(id), { method: "POST", json: own });
-      setLibrary((l) => l && { ...l, own: [...l.own, { id: saved.card_id, title: saved.title, instructions: saved.instructions, active: saved.active, changedAt: saved.changed_at }] });
+      const saved = await request<{ card_id: string; active: boolean; title: string; instructions: string; due: Due | null; changed_at: string }>(workspaceEndpoints.responsibilities(id), { method: "POST", json: own });
+      setLibrary((l) => l && { ...l, own: [...l.own, { id: saved.card_id, title: saved.title, instructions: saved.instructions, ...(saved.due ? { due: saved.due } : {}), active: saved.active, changedAt: saved.changed_at }] });
       nav.toast(`${own.title} added. It's off until you switch it on.`);
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "That wasn't added. Try again.");
@@ -338,9 +359,9 @@ export function Profile({ id, section }: { id: string; section?: string }) {
   const list = (items: typeof conversations, empty: string) => items.length
     ? <ul className="row-list">{items.map((c) => <li key={c.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: c.id })}><Icon n="compose" sm /><span className="tt"><b>{data.titleOf(c)}</b><small>{c.kind === "work" ? "Standing work" : "Conversation"}</small></span><span className="side">{relativeTime(c.lastActiveAt)}</span></button></li>)}</ul>
     : unread ? null : <p className="foot">{empty}</p>;
-  const timeZone = data.business?.timezone ?? "UTC";
+  const timeZone = data.business?.timezone ?? fallbackZone;
   const dutyDays = shown && log ? responsibilityDays(log, shown.id, timeZone) : [];
-  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
+  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", card: card?.title ?? "Responsibility", responsibilities: "Responsibilities", look: "Name and look", brief: "Role and objectives", routines: "Routines", chores: "Chores", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week", methods: "Ways of working" };
 
   const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === (employee.objectives ?? "");
   if (sub) return (
@@ -352,7 +373,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
         {log === null && <p className="foot" role="status">These results couldn&apos;t be loaded just now. <button className="link" onClick={() => { setLog(undefined); setLogRead((n) => n + 1); }}>Retry</button></p>}
         {log && (dutyDays.length
           ? <><div className="cap">By day</div><div className="group">{(allDays ? dutyDays : dutyDays.slice(0, 14)).map(({ day, results }) => (
-              <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{dayLabel(day, true)}</time></small>
+              <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{dayLabel(day, timeZone, true)}</time></small>
                 {results.map((r) => <b key={r.id}>{r.lesson}{r.basis_changed ? <small>The figures behind this have changed since.</small> : r.status !== "confirmed" && <small>Not confirmed yet</small>}</b>)}</span></div>
             ))}</div>
             {!allDays && dutyDays.length > 14 && <button className="btn ghost" onClick={() => setAllDays(true)}>Show earlier days</button>}</>
@@ -392,20 +413,26 @@ export function Profile({ id, section }: { id: string; section?: string }) {
           </button></div>
         </form>
       )}
-      {sub === "routines" && routineCertainty === "refreshing" && <p className="foot" role="status">Checking for the latest schedule.</p>}
-      {sub === "routines" && routineCertainty === "stale" && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
-      {sub === "routines" && employee.autonomous && routineCertainty === "unavailable" && <p className="foot" role="alert">{employee.name}&apos;s routines couldn&apos;t be loaded, so they aren&apos;t shown here. Any that exist keep running. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {(sub === "routines" || sub === "chores") && routineCertainty === "refreshing" && <p className="foot" role="status">Checking for the latest schedule.</p>}
+      {(sub === "routines" || sub === "chores") && routineCertainty === "stale" && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {(sub === "routines" || sub === "chores") && employee.autonomous && routineCertainty === "unavailable" && <p className="foot" role="alert">{employee.name}&apos;s routines couldn&apos;t be loaded, so they aren&apos;t shown here. Any that exist keep running. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
       {sub === "routines" && !(employee.autonomous && routineCertainty === "unavailable") && (routines.length || (employee.autonomous && routineCertainty !== "confirmed")
-        ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{r.status === "completed" ? "Schedule completed · review delivery" : describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
+        ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{r.status === "completed" ? "Schedule completed · review delivery" : describeSchedule(r, data.business?.timezone)}</small></span><span className="side">{r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
+      {sub === "chores" && <p className="foot">What {employee.name} has planned to do once or noted for themselves. Nothing here waits for your yes.</p>}
+      {sub === "chores" && brief === null && <p className="foot" role="status">What {employee.name} noted to do couldn&apos;t be loaded just now. <button className="link" onClick={rereadBrief}>Retry</button></p>}
+      {sub === "chores" && (chores.length
+        ? <ul className="row-list">{chores.map((r) => <li key={r.key}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { if (r.chore?.from === "schedule") nav.go({ name: "work" }); r.open(); }}><StatusIcon s={r.s} /><span className="tt"><b>{r.title}</b><small>{r.why}</small></span><span /></button></li>)}</ul>
+        : brief && (!employee.autonomous || routineCertainty === "confirmed") ? <p className="foot">{employee.name} has nothing planned right now.</p> : null)}
       {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
       {sub === "learned" && !lessonsFailed && missed.map((m) => (
-        <p className="foot" role="status" key={m.sessionId}>Not everything {employee.name} learned from work on {new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} could be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
+        <p className="foot" role="status" key={m.sessionId}>Not everything {employee.name} learned from work on {cafeWords(m.at, timeZone, { month: "short", day: "numeric" })} could be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
       ))}
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.scope ? (l.scope === "cafe" ? " · shared café" : " · private employee") : ""}{l.author === "owner" ? " · your correction" : ""}</small></span>
-              <button className="btn sm ghost" disabled={busy} onClick={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(id, `${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}>Forget</button></div>
+              <AreYouSure question={`Make ${employee.name} forget this?`} action="Forget" onYes={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(id, `${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}
+                button={<button className="btn sm ghost" disabled={busy}>Forget</button>}>“{l.lesson}” {l.scope === "cafe" ? "is removed for the whole team" : `is no longer used by ${employee.name}`}.</AreYouSure></div>
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
@@ -418,7 +445,11 @@ export function Profile({ id, section }: { id: string; section?: string }) {
       {sub === "responsibilities" && <ResponsibilitiesPage employee={employee} programs={employee.responsibilities ?? []} library={library} latest={latest}
         onOpen={open} onSwitch={switchCard} onAdd={addOwn} onRetry={() => { setLibrary(undefined); setLibraryRead((n) => n + 1); }} />}
       {sub === "card" && card && <CardDetail card={card} name={employee.name} days={log ? responsibilityDays(log, card.id, timeZone) : []}
-        onSwitch={switchCard} onAsk={() => void askAbout(card.title)} asking={askingAbout} />}
+        jobs={brief?.jobs?.filter((job) => job.employeeId === id && job.responsibility === card.id) ?? []} onSwitch={switchCard} onAsk={() => void askAbout(card.title)} asking={askingAbout} />}
+      {sub === "methods" && (methods.length
+        ? <><div className="group">{methods.map((m) => <div className="g-row static" key={m.id}><span className="tt"><b>{m.title}</b><small>{methodWords(m)}</small></span></div>)}</div>
+          <p className="foot">One good result is an observation, not proof. A way of working counts only after its result was measured.</p></>
+        : brief ? <p className="foot">Nothing yet. Ways of working {employee.name} saves appear here with how often they worked.</p> : null)}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
       {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={pendingKey(p)}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{pendingTitle(p)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
       {sub === "team" && <>
@@ -450,18 +481,21 @@ export function Profile({ id, section }: { id: string; section?: string }) {
           ? <Row ic="doc" label="Responsibilities" value={library === undefined ? "…" : `${onCount} on`} onClick={() => open("responsibilities")} />
           : <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => open("brief")} />}
         <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "refreshing" && !routines.length ? "…" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => open("routines")} />
+        <Row ic="check" label="Chores" value={chores.filter((r) => !r.chore?.over).length || (brief === undefined || (employee.autonomous && routineCertainty === "refreshing") ? "…" : brief === null || (employee.autonomous && failed(routineCertainty)) ? "Unavailable" : "None")} onClick={() => open("chores")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works independently on delegated responsibilities. New recurring commitments are proposed for your decision.` : `${employee.name} works when given an assignment.`}</p>
       <div className="cap">Knowledge</div>
       <div className="group">
         <Row ic="sliders" label="Learned from you" value={lessonsFailed ? "Unavailable" : lessons === null ? "…" : lessons.length} onClick={() => open("learned")} />
+        <Row ic="doc" label="Ways of working" value={brief === undefined ? "…" : brief === null ? "Unavailable" : methods.length || "None"} onClick={() => open("methods")} />
         <Row ic="folder" label="Files" value={filesUnread ? files.length ? `${files.length}+` : "…" : files.length || "None"} onClick={() => open("files")} />
         <Row ic="compose" label="Conversations" value={unread ? "…" : conversations.length} onClick={() => open("history")} />
       </div>
+      <HowItGoes name={employee.name} measures={measures} />
       <div className="cap">Works with</div>
       <div className="group">
         <Row ic="users" label="Colleagues" value={colleagues.length ? <span className="mini-stack">{colleagues.slice(0, 4).map((c) => <EmployeeMark key={c.id} employee={c} size={22} />)}</span> : "None"} onClick={() => open("team")} />
-        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Business records<Icon n="right" sm /></span></button>
+        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Connections<Icon n="right" sm /></span></button>
       </div>
       <div className="group" style={{ marginTop: 24 }}>
         {employee.state === "paused"

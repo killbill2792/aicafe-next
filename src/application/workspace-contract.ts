@@ -2,6 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
+import type { Due, Measures } from "../../lib/luna/workforce/responsibility-library";
 import type { CafeAccess, SpendKind } from "../business/workforce-store";
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
@@ -41,11 +42,23 @@ export type ReviewEntry = {
   /** The revision an open question may still name: the app has since added only the measure or what stood behind it. */
   of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
-  deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
+  deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:string;state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
   /** The version of the owner's own report of whether it was done, which a new answer replaces. */
   reported?:number;
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
+
+/** Something an employee noted to do on its own. The owner sees it and is not asked about it. `at` is when it last changed. */
+export type Chore = { id: string; employeeId: string; title: string; at: string };
+
+/** A piece of an employee's work as the owner reads it. `words` say where it stands, and `result` what came of it. `sessions` are the
+ * chats and runs it was done in, and `responsibility` the ID of what it was done for, when it is done again and again. */
+export type JobEntry = { id: string; employeeId: string; title: string; state: "open" | "missed" | "over"; words: string; result?: string; at: string; day: string; sessions: string[]; responsibility?: string };
+/** Three questions that are never mixed, each as [how many, of how many]: could the work run, did the employee finish what it could
+ * act on, and did it do the business good. */
+export type WorkMeasures = { employeeId: string; ran: readonly [number, number]; finished: readonly [number, number]; worked: readonly [number, number] };
+/** A saved way of working and how sure it is, from its results alone. */
+export type MethodEntry = { id: string; employeeId: string; title: string; level: "untested" | "observed" | "mixed"; met: number; missed: number };
 
 /** Whether a question names this plan as it is now: the version the owner sees, or the same one before the app added its measure. */
 export const namesPlan = (plan: Pick<ReviewEntry, "id" | "revision" | "of">, ref: { id: string; revision: number }) =>
@@ -71,14 +84,20 @@ export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type Responsibility = { id: string; label: string; summary: string };
 
+export type { Due };
 /** A card from AI Cafe's responsibilities library, as the owner reads it. The employee's instructions are never sent. */
 export type LibraryCardView = {
   id: string; group: string; title: string; line: string; gives: string; shows: string;
   start: "ready" | "sign-in" | "needs"; needs?: string; outcome: "guests" | "money" | "time" | "rules";
   steps: [string, string, string]; active: boolean; changedAt: string | null;
+  /** For a card that posts: where it does so now, and where it could once connected. */
+  posts?: { on: string[]; connect: string[] };
+  due: Due;
+  /** What it looks at, and the figure it is meant to move. */
+  measures?: Measures;
 };
-/** A responsibility the owner wrote for an employee ("Add your own"). */
-export type OwnResponsibility = { id: string; title: string; instructions: string; active: boolean; changedAt: string };
+/** A responsibility the owner wrote for an employee ("Add your own"). Without `due` it is done when it comes up. */
+export type OwnResponsibility = { id: string; title: string; instructions: string; due?: Due; active: boolean; changedAt: string };
 export type ResponsibilityLibrary = { cards: LibraryCardView[]; own: OwnResponsibility[] };
 
 /** The part of a café knowledge record the responsibility log reads. */
@@ -139,6 +158,8 @@ export type RoutineDelivery = {
   createdAt: number;
   scheduledAt: number | null;
   source: "manual" | "automation";
+  /** The AI service turned the run away before it did anything, and whether the job is still to run again by itself. */
+  refused?: { again: boolean };
 };
 export type RoutineDetailSummary = RoutineSummary & { latestDelivery: RoutineDelivery | null };
 
@@ -223,15 +244,26 @@ export type GoogleConnectionSummary = {
   services: Array<"gmail" | "drive" | "calendar" | "sheets" | "docs">;
   /** Google granted sending and AI Cafe keeps the grant, so the owner's Send on an email card sends from Gmail. */
   sends?: boolean;
-  sendBinding?: string;
   /** Native account grant confirmed; an active turn may need to finish before its tool list changes. */
   sessionsPending?: boolean;
 };
 
-export type InstagramConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
+/** Instagram and Facebook. */
+export type SocialConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
 /** Square's own MCP, read only. `sandbox` means the deployment is set to Square's test environment with fake shops. */
 export type SquareConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
   environment?: "production" | "sandbox"; sessionsPending?: boolean };
+
+/** `unreachable`: Toast, or the app's own saved connection, did not answer just now, which says nothing about whether it is connected. */
+export type ToastConnectionSummary = { state: "unavailable" | "disconnected" | "connected" | "needs-reconnect" | "unreachable";
+  /** The café's locations, to say which Toast location each one is. */
+  locations?: { id: string; name: string }[];
+  /** Keys from before a disconnect are still kept, so it can be connected again without new ones. */
+  saved?: boolean };
+/** A website the café computer can sign in to with a login the owner saved. `refused`: the website did not take it the last time. */
+export type SiteLoginSummary = { id: string; site: string; username: string; refused: boolean };
+/** The keys the owner made in Toast, with the Toast location each of the café's own is. A café without a location of its own sends an empty one. */
+export type ToastConnectionInput = { action: "reconnect" } | { action: "connect"; clientId: string; clientSecret: string; locations: { id: string; restaurantId: string }[] };
 
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
@@ -240,15 +272,18 @@ export const workspaceEndpoints = {
   adminLessons: "/api/admin?lessons=1",
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
-  instagram: "/api/workspace/instagram",
+  instagram: "/api/workspace/social/instagram",
+  facebook: "/api/workspace/social/facebook",
   square: "/api/workspace/square",
+  toast: "/api/workspace/toast",
+  logins: "/api/workspace/logins",
   employees: "/api/workforce",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",
   publicationMetrics:"/api/workforce/publication-metrics",
-  publicationPreview:"/api/workforce/publication-preview",
+  actionPreview:"/api/workforce/action-preview",
   reviewBrief: "/api/workforce/cafe-knowledge?brief=1",
   templates: "/api/workforce/templates",
   initialize: "/api/workforce/initialize",

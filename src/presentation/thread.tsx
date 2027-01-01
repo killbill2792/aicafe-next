@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
+import { dateTime, deviceWords } from "../application/cafe-clock";
 import { ConnectionState } from "./assistant-ui/elements/connection-state";
 import { DropdownMenu } from "radix-ui";
 import { Monitor } from "lucide-react";
@@ -18,8 +19,8 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { Icon } from "./icons";
 import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
-import { toolLabel } from "./tool-labels";
-import { OwnerApproval } from "./rich";
+import { sourceLine, toolLabel } from "./tool-labels";
+import { ActionPart } from "./rich";
 import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
 import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
@@ -129,7 +130,7 @@ function MessageArtifacts() {
     {files.map(file => <button key={file.id} type="button" className="aui-kit"
       onClick={() => nav.openPanel({kind:"file", conversationId, artifactId:file.id, name:file.name})}
       aria-label={"Open or download " + file.name}>
-      <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB" + (file.createdAt ? " · "+new Date(file.createdAt*1000).toLocaleString() : "") + (files.filter(other=>other.name===file.name).length>1?" · "+file.id.slice(-8):"")} />
+      <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB" + (file.createdAt ? " · "+deviceWords(file.createdAt*1000, dateTime) : "") + (files.filter(other=>other.name===file.name).length>1?" · "+file.id.slice(-8):"")} />
     </button>)}
   </div>;
 }
@@ -137,11 +138,15 @@ function MessageArtifacts() {
 // are the employee's working material, and the employee reports the result in its reply.
 // What waits on the owner is not a step: it is a card of its own in the conversation.
 const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartComponent = props => props.approval!=null
-  ? <OwnerApproval {...props}/>
+  ? <ActionPart {...props}/>
   : props.messages!==undefined
   ? <TaskCard part={{...props, argsText:"", result:undefined}}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} argsText="" result={undefined}/>;
-function MessageFooter(){return <><MessageBrowserApprovals/><MessageArtifacts/></>}
+function MessageSources() {
+  const line = useAuiState(s => sourceLine(s.message.metadata.custom.sources as string[] | undefined ?? []));
+  return line ? <p className="answer-source">{line}</p> : null;
+}
+function MessageFooter(){return <><MessageSources/><MessageBrowserApprovals/><MessageArtifacts/></>}
 // Progress and reasoning stay in the native history. Tool groups, owner
 // actions, colleague cards and final messages have separate native slots.
 const conversationComponents = { ReasoningGroup: () => null, TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };

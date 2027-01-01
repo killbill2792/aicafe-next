@@ -35,7 +35,7 @@ export async function staffRequest(request: Request) {
       return imageResponse(image);
     }
     if (request.method === "GET")
-      return json({ name: staff.name, messages: chat(await staff.workforce.store.staffMessages(staff.owner.businessId, staff.id)) });
+      return json({ name: staff.name, timeZone: await staff.workforce.cafeZone(staff.owner.businessId), messages: chat(await staff.workforce.store.staffMessages(staff.owner.businessId, staff.id)) });
     if (request.method !== "POST") throw new AccessError(405, "Send a message.");
     const parsed = send.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AccessError(400, "Write a message.");

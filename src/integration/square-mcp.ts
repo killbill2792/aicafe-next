@@ -15,6 +15,8 @@ export const squareTools = ["get_service_info", "get_type_info", "make_api_reque
 /** Every Square call an employee makes only reads: the grant carries read permissions alone, so Square itself refuses
  * a write (and the Sandbox server also runs with Square's own DISALLOW_WRITES). */
 export const squareReads: readonly string[] = squareTools;
+/** The two that only describe how Square works. They bring nothing about the café. */
+export const squareGuides: ReadonlySet<string> = new Set(squareTools.slice(0, 2));
 /** Square's read-only OAuth permissions for what a café's employees look at. */
 export const squareScopes = ["MERCHANT_PROFILE_READ", "ITEMS_READ", "ORDERS_READ", "PAYMENTS_READ", "INVENTORY_READ",
   "CUSTOMERS_READ", "EMPLOYEES_READ", "TIMECARDS_READ"] as const;

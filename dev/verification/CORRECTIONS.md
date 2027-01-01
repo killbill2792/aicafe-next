@@ -248,6 +248,208 @@ The same plan was set aside while it ran. One question, "has what this rested on
 
 **The repair.** The lookup during the work is gone. What stood behind a save is added when the work ends, by the loop that already reads finished work (`learn`), as the app's own version of the entry. The regressions list a turn's calls only once it has ended, run one scheduled job straight after another, and return answers as OpenAI does.
 
+### 2026-12-29 · A record an employee keeps is not a question for the owner
+
+**What went wrong.** Three times in the week before, the owner was asked to approve work that only an employee does: a recheck, an open item to keep an eye on and a review. The first two were never offered to the owner. The guidance tells employees to record what they do as a decision, and the form that runs when work ends (#194 and before) took every unanswered decision saved in that work for a proposal, gave it a goal and so put it on a card. On the live café that path made three cards from saved decisions: these two, and one the employee had also asked about itself.
+
+**Why it was not seen.** The form predates `propose_plan`. When plans got their own form on December 24, asking the owner became something an employee does on purpose, and the older guess stayed beside it. The tests saved ideas and expected each to become a plan, so they agreed with the guess.
+
+**The rule.** When something gets a way to be said on purpose, remove the place that guesses it. A test of what reaches the owner includes the ordinary records that must not.
+
+**The repair.** The form gives a goal only to what the owner was asked about. `propose_plan` asks whether the work is only the employees' own, and such work is not saved as a plan. Who is named does not tell the two apart: an employee was also named for an offer that the counter staff carried out. What employees note for themselves, and what they schedule once, is shown under Chores. Whether employees mark their own work rightly is the model's answer and has not been observed live.
+
+### 2026-12-29 · An answer's source is what was read, not what was typed
+
+**What went wrong.** Answers about the café's sales ended in two boxes that linked to a service's developer documentation. The employee had read the café's own orders; the links came from a guide on how to read them.
+
+**Why.** Answers are drawn with the whole component library since they became cards. Its source card asks for a title and a link for each source and shows whatever is given. A call to a connected service has no link, and the guide has two, so the only links at hand were shown as the source. The guide was not the fault. Nothing compared the card with what was read, although the app has worked that out for every save since #205.
+
+**The rule.** What the app can observe is not asked from the model. A part of a library that lets a claim look verified is not offered until something checks it.
+
+**The repair.** The source card is no longer offered. The app names under each answer the services that were really read in that turn, by the same test that stands behind a save (`answerSource` in `src/application/learning.ts`), in one small line. Saved cards still open, without the box. Not covered: an answer that only builds on an earlier turn, a saved note or a colleague's message has no line, and an employee can still write a link in its own words.
+
+### 2026-12-29 · A check that failed is not the answer "not connected"
+
+**What went wrong.** On December 27 the café's till was connected, and for some hours the app could not read its own saved connection to it. The employees' profile then said the till's state was "unknown" and listed it as one to connect, with "The owner connects these in Settings." One employee believed that, asked the owner to connect it or leave it disconnected, and saved the answer as the owner's choice. Hours after the till worked again that employee still said it was disconnected. Another kept a retry of its own and lost nothing.
+
+**Why.** That shape was made for cafés that had connected nothing yet. "Not connected" and "could not be checked" went through the same line, and the reason was dropped. A failed read of the app's own database was also reported as "Toast API unavailable".
+
+**The rule.** A failed check is no news about what it checks. Whoever acts on a state is told which of the two it is, and an offer to connect something needs to know that it is not connected.
+
+**The repair.** For every service in the profile, only a known state names who connects it. A check that failed says that the service could not be reached just now and that this does not mean it is disconnected. A fault in the app's own saved connection has its own reason. No instruction to employees was added: another employee had already planned a retry without one.
+
+### 2026-12-29 · Work left out for a reason still needs someone to finish it
+
+**What went wrong.** An employee's own retry was delivered on December 28 while the usage limit was reached. OpenAI marked it completed and its run was refused, so it never ran, and nothing said so or ran it again.
+
+**Why.** #189 repaired this on December 24 for the checks of accepted plans, and left out all other one-time work on purpose: it can act, and any refusal since the delivery counted as possibly its own. The reason was right. That such work was then simply lost, and shown as completed, was not among the open points.
+
+**The rule.** When a case is left out because acting on it could do harm, say what happens to it instead, and look for what would make it safe.
+
+**The repair.** The same path repeats an employee's own one-time job, with a test that leaves no other explanation: nothing was running when it was delivered, every run that started in the minutes after it was refused, and none of them left a call or a word. That is the shape measured for #189 (delivery at 69 seconds, refused run at 70, no saved items). When that isn't clear, the job isn't repeated, and its page still says only that it was delivered.
+
+### 2026-12-29 · What the app sends an employee is not what the owner said
+
+**What went wrong.** An owner wrote two words on a plan's card. In the chat they saw the app's whole message to the employee: a sentence for the employee, the plan, and their words inside a line of code. An approval with a note looked the same.
+
+**Why.** The app sends these as one input so that the employee has the plan beside the words, and the chat draws an input as it is. Files, quotes and colleagues' messages had each been given their own way to be read back. These two had not.
+
+**The rule.** Whoever adds an input that the app writes also says how the owner reads it, in the same place that defines it.
+
+**The repair.** `planMessage`, beside the two sentences it reads, gives the owner's own words over the plan they are about. What the employee receives is unchanged, so conversations saved before read properly too.
+
+### 2026-12-29 · A label that says "Connected" has checked it
+
+**What went wrong.** The Connections page showed a row with the café's name and "records", always marked "Connected". It stood for the till, named neither Toast nor anything the owner knows, and nothing checked it. It said the same during an outage and for a café without a till, and there was no way to connect or disconnect it.
+
+**Why.** The row was made when the app still copied the till's records into its own database, which was always there. The copy was retired on December 22 and the row stayed, with its words.
+
+**The rule.** When what a label stands for is retired, the label goes with it. A state on a page comes from the thing it names, at the moment it is shown.
+
+**The repair.** The row is Toast, beside Square and in the same shape, with what Toast answers now. The owner can connect and disconnect it, and every connection asks before it is taken away. The label never reached employees, so it did not cause what they said about the outage.
+
+### 2026-12-29 · The same question for everything that is taken away
+
+**What went wrong.** Disconnecting Google, Instagram or Square, removing a staff member, making an employee forget a note and turning off a code each happened at one touch. Removing an employee, deleting a routine or a conversation, and ending a meeting asked first. A staff member who could not be removed simply stayed on the list, with no word about it.
+
+**Why.** Each question was written where it was needed, so a new button had none until someone thought of it.
+
+**The rule.** A button that takes something away uses the one shared question. When one case is reported, look for the others of its kind before repairing it.
+
+**The repair.** `AreYouSure` in `src/presentation/ui.tsx` asks for all of them, the conversation's own question included. Those that already asked in their own way work as before.
+
+### 2026-12-29 · One thing to do is one card, however many reasons there are
+
+**What went wrong.** On December 26 and again on December 27 two employees asked the owner to restore the same connection, within a minute of each other. The app compared the two questions and kept them as two cards. The second time the owner's answers on the two cards disagreed.
+
+**Why.** The comparison was told to weigh the facts and choices under each question, and asked whether the owner would feel asked the same thing again. That was written to keep apart two orders that sound alike. Each employee's reason, such as which of their jobs was blocked, was therefore part of what was compared, and in these questions it stood in the title itself.
+
+**The rule.** Questions are compared by what the owner has to do or decide. A reason belongs on the card, not in the comparison.
+
+**The repair.** Only the wording for questions in `repeatRules` changed; scheduled checks and printed pieces are judged as before. The one card lists every colleague with what they asked and why. Not proven: whether the model now joins such a pair. That needs a real call, which waits until OpenAI can be used again.
+
+### 2026-12-29 · "Didn't match" is said only when the sign-in service said so
+
+**What went wrong.** Whatever kept a person from signing in, the page said that the email and password didn't match. During an outage that sends them to reset a password that is right. Sign-up, the reset link and a new password blamed what was typed in the same way.
+
+**Why.** Each step had one sentence for any error. The test fixture hid it: it named its refusal in a field where Supabase does not put it, so nothing could tell a refusal from a fault, and no test had a service that was down.
+
+**The rule.** Words that blame what a person entered need the service's own code for that. A fixture gives a refusal in the shape of the real service, and a fault beside it.
+
+**The repair.** `signInStep` in `src/application/sign-in-words.ts` runs every one of these steps for owners and staff. Not reached, too many tries and an unknown reason each have their own words. Its test uses Supabase's own client over a fixture network.
+
+### 2026-12-29 · A lost answer is looked for wherever the work could be by now
+
+**What went wrong.** Found in review, before release. When the app sets a refused one-time job again and the answer to that is lost, it looks for the job before making another. That search passed over every job that had run, and looked only in the current day's work. A second job that had already run would have been made a third time.
+
+**Why.** Passing over completed jobs was the way to leave out the one being replaced. That names it by its state, and the new one reaches the same state a minute later. For a plan's check, which only reads, a second run did no harm, so nothing showed it. An own job can act.
+
+**The rule.** Tell two things apart by which one they are, never by a state that both of them reach. Before a retry that can act, look everywhere the first try could be by now, also in the day before.
+
+**The repair.** Only what was made after the job being replaced counts as its replacement, whatever its state, in every day's work since that job's. The test for it showed one more gap: when setting a job again failed after a day's last finished work, the next day no longer looked at that job, and it was lost. It now looks one finished day further. The other places that look for work whose answer was lost were read: none of them passes over work by its state.
+
+### 2026-12-29 · Being allowed is checked where the change is written
+
+**What went wrong.** Found in review, before release. The app checked that the person was the owner, then asked Toast about the keys, which can take many seconds, and then saved them. An owner whose access ended in between would still have changed the café's connection.
+
+**Why.** The Toast rows are written through the server's own database key, which passes every access rule, so the check has to be in the code beside the write. Google, Square and Instagram already checked again before each write. The new path was written beside them and checked only at the start.
+
+**The rule.** Whatever is written after waiting for an outside service is written under a check made then, in a transaction that holds that person's access until the write is done.
+
+**The repair.** The Toast account writes only inside `commit`, which holds the owner's membership as it was when they asked. The same gap was in one more place: a picture drawn or a screen captured by an employee who was paused meanwhile was still added to the café's pictures. It now goes through the employee's own check. Every other write after a call outside was read and already had one.
+
+### 2026-12-29 · Every state of a connection has its way out
+
+**What went wrong.** Found in review, before release. When Toast refused the saved keys, the page offered only the form for new ones, so an owner who wanted to stop could not disconnect. For Google, Square and Instagram it was the other way round: the row said "Reconnect", and the page behind it offered only Disconnect, with no word that this comes first.
+
+**Why.** The buttons were chosen by one state after another as each was added, and nobody listed what an owner can want in each.
+
+**The rule.** For each state of a connection, name both ways: how to get it working and how to end it.
+
+**The repair.** Whatever is not already disconnected can be disconnected. A connection that has to be disconnected before it can be connected says so, and the button to connect again then appears in the same place.
+
+### 2026-12-29 · One path for what the owner approves, instead of one for each service
+
+**What went wrong.** An email, an Instagram post and a routine each had their own form, their own card and their own long function after the owner's yes. Anything else got a card with a name on it and none of what it would do. The owner asked why it was being fixed again for a few cases.
+
+**Why.** Each service was added by copying the one before it. The card was written for the fields that one form had, so a new detail or a new service was not on it until somebody drew it, and nothing noticed when a card left something out.
+
+**The rule.** The owner approves what they see, so the card is drawn from the saved request itself, and the same saved request is what is carried out. A new service brings its connection and its entry in the list. If it seems to need a card, a form, a receipt or a function of its own, the shared one is missing something, and that is what to change.
+
+**The repair.** One request, one card and one function after the yes, in `src/application/owner-actions.ts`, `ActionCard` and `decideAction`. The three copies are deleted. Facebook was the first service added this way. The tests go through every detail of every action and look for it on the card, and through actions the app has never heard of.
+
+### 2026-12-29 · Read the maker's own documentation before copying its pattern
+
+**What went wrong.** The owner asked for sign-ins like Grok Bot's. The computer's plan described them from guides by others and said that a person always types the password on the computer. Grok's own documentation has a form on a card and a vault, which is what the owner meant, and what they were told the app already had.
+
+**Why.** The plan noted that no official page had been found, and nobody looked again before it was used as the answer to "do we follow the same pattern?".
+
+**The rule.** A pattern the owner names is compared with its maker's own pages, on the day it is compared, one part at a time: what we have, what is missing. A plan written from other sources says so and is checked again before anyone relies on it.
+
+**The repair.** The plan's section on Grok Bot is rewritten from the official pages, and section 4a adds the form and the vault.
+
+### 2026-12-29 · Leaving a request is not an answer to it
+
+**What went wrong.** Giving the café computer back, turning it off or erasing it answered the employee's waiting request, also when the owner had only looked. The card was gone, and the employee had to notice and ask again.
+
+**Why.** The end of private control and the end of the request were one step, from the time when taking control was the only thing an owner could do with one.
+
+**The rule.** A request ends with what the owner said about it, or with the thing it asked for having happened. Every other step leaves it open.
+
+**The repair.** Only signed in, done, allowed and declined answer the request. The panel has a button for "done" beside the one that gives control back.
+
+### 2026-12-29 · A promise about where something goes is kept by the destination, not by recognising it
+
+**What went wrong.** The card says that the password goes only to the website it names. The browser kept that by looking for the password in each request, in the five ways a page usually writes it. A page that wrote it any other way, such as JSON inside base64 or in hex, could send it anywhere. Codex found it before release. It also found that saving a login while the website still wanted a code was recorded as signed in, and that any page without a password field, such as one about a locked account, counted as signed in.
+
+**Why.** Each new way of writing it had been added as one more case, and the tests tried the ways that were in the list. The saved outcome was written as a fixed word in the statement that saves, not taken from what had happened.
+
+**The rule.** A limit on where something may go is checked against where it goes. If a check has to understand the content to be right, somebody can write content that it does not understand. And it is checked in the one place that everything passes: the next review found a connection opened before the password was typed, which a check on each new request never sees. A record says what was seen, passed in by the code that saw it, and success is something that was seen, never that nothing went wrong.
+
+**The repair.** From when the password is typed, nothing leaves the website for another address until the website itself has sent the browser on. That Chrome has one way out, `openGate`, which cuts every connection to anywhere else. The tests hide the password in ways no list has. A saved login keeps how its sign-in went. Signed in needs the website to offer to sign out, or its sign-in page to stop asking; without either the owner looks.
+
+### 2026-12-29 · One sign-in is one card, whoever asks
+
+**What went wrong.** Two employees who needed the same website, or one employee in two chats, gave the owner two cards for one sign-in, and signing in on one left the other asking. An employee who asked twice in one breath got two cards in one chat. With the login form open on one device and the screen on another, both ways were offered at once, and with the computer open beside the chat the card and the panel had the same buttons. The owner asked for this before release.
+
+**Why.** Each card was checked by itself. Questions already had a rule for several people asking the same thing, and it was not carried over to the computer, which the whole team shares.
+
+**The rule.** What the owner does once is asked once. Before a new kind of request is ready, look at two of them at the same time: two employees, two chats, two devices, twice in one turn. A card offers one way at a time, and the place where it is being done has the buttons.
+
+**The repair.** Home and Work show one card for a website and say who else asked, and one answer goes to all of them. A chat shows one computer request at a time. The card follows the owner to the screen and has no buttons while the panel has them. The form uses the same two buttons as every other decision.
+
+### 2026-12-29 · The café's time for the café, the device's for the person holding it
+
+**What went wrong.** On December 27 at 7:28 PM, Maya took it for December 28, noticed, and eight minutes later still saved a note about "the owner's Dec 28 request". Other evenings, Alex, Leo and Maya saved notes with the next day's date. On screens, some times followed the café and others followed the phone or computer in the owner's hand.
+
+**Why.** OpenAI gives its models the date in UTC, which in California is already the next day from 4 PM in winter and 5 PM in summer. The app put a UTC time at the top of each session as well, sent the owner's messages with no time at all, and wrote its notes, questions and knowledge in UTC. Each place that needed a date had its own few lines for it. Five of them were helpers, about forty more formatted a date where they stood, and when the time zone was missing some fell back to UTC and some to California. Correcting the top of a session would not have been enough: Maya's was from that day and right, and by the evening it was nineteen hours old.
+
+The first repair then put every screen on café time. Before release the owner pointed out that some times belong to the device: a greeting, or when they last had a chat, is about the person reading.
+
+**The rule.** Everything an employee is told, and everything that happens at the café, is on the café's clock. What is about the person reading is on their device's. Only `src/application/cafe-clock.ts` works out either, and each screen says which one it means. What is saved stays an exact moment. Whatever goes to an employee says what time it is at the café when it is sent.
+
+**The repair.** The helpers are one file, which grew out of the one Toast's business day already used, and the copies are gone. A session starts with the café's date, time and time zone. Each message and each answer carries them too, as a last part that `managed-agents.ts` adds and takes out again wherever saved items are read, so no screen, title, search or copied text meets it. A screen uses `cafeWords` or `deviceWords`, and a café time names its zone when the device's clock shows another time. A message sent again carries the time of the first attempt, because OpenAI takes a retry only when it is the same to the letter. Tool results give the café's own records in café time, each still the same exact moment, and leave what Toast sent as it is. The tests stand at 7:28 PM in California, on both days the clocks change, and in three other zones, and one of them fails when a date is formatted anywhere else or a screen does not say whose time it shows.
+
+### 2026-12-31 · Work is not finished because a run ended
+
+**What went wrong.** Of 40 real mornings, 4 finished their work. 16 were turned away or never started, 8 were blocked, 6 waited, 3 were cut off, and 2 said that nothing was new without looking at anything. The app kept none of this. A session that went idle counted as an end, and a form at that end asked what was learned, so work that never ran had no trace. When a colleague's reply finished a job, the form skipped that turn on purpose, because "the job's own end covers it", and no such end existed. A lesson could be saved while its job was still open, and again when it closed.
+
+**Why.** Each part was right about its own piece: the scheduler about deliveries, the form about one session, the request table about messages. Nothing held the job that those pieces were for, and each part took the end of its piece for the end of the job.
+
+**The rule.** Decide what a thing belongs to before deciding that it is over. Expected work is written down before its time, so that its absence can be seen. "Done" and "nothing new" need something that shows them, and what the app can see for itself is never asked of a model.
+
+**The repair.** One lasting row for each job, and every request and turn names it. The app reads waiting, refused, cut off and never started from its own records. The form is asked only about the rest, once, when the job is over, with what was read for it in every session. Real mornings are the test cases (`business-records.test.ts`).
+
+### 2026-12-31 · A list of kinds is a list of what was thought of
+
+**What went wrong.** Related knowledge was found only through seven kinds of object, such as an ingredient or a supplier item. A supplier, a machine or a campaign was saved with its links and never found through them. The form had one section for menu items and nothing for anything else, and it left out every lesson that had a link, so a linked lesson would have been written twice.
+
+**Why.** The list kept a shared restaurant or a whole report from joining everything, and it did that by naming what had been useful so far.
+
+**The rule.** Leave something out for what it does, not for what it is called. When a list of names decides what the app can see, the next business brings one that is not on it.
+
+**The repair.** An outside object joins what names it unless it is the account itself or more than 20 entries share it. The form's section is for anything the business has, with one entry for each. The tests are about a bike shop and a gift shop as much as a café.
+
 ### 2026-12-29 · A message and its answer are one connection
 
 **What went wrong.** The owner's messages took several connections each, and the start of some answers was missed. Slow and empty chats were repaired more than once, each time in the part that listens.

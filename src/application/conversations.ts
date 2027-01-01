@@ -1,3 +1,4 @@
+import { functionOutput } from "./mcp-calls";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getCache, waitUntil } from "@vercel/functions";
@@ -9,7 +10,9 @@ import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type 
 import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
+import { answerSource } from "./learning";
 import { sharedImageId } from "../integration/vercel-desktop";
+import { actionOutcome, isActionId } from "./owner-actions";
 import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, ownerRequestApproval, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords, sameInput } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationInput, ConversationItem,
@@ -26,7 +29,10 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]),
+const approvalInput = z.object({
+  /** What the card had on screen (ActionAnswer). */
+  linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), bindings:z.record(z.string(),z.string()).optional(), confirmed:z.boolean().optional(),
+  requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]),
   /** The owner's own words with a decision, or in place of one. */
   note: z.string().trim().min(1).max(4000).optional() });
 const computerApprovalInput = z.object({
@@ -78,13 +84,6 @@ function sessionError(error: string | null | undefined): NativeExecutionError | 
 const callStatus = (status: string | null | undefined) =>
   status === "completed" ? "completed" as const : status === "in_progress" ? "in_progress" as const : "incomplete" as const;
 
-/** A native function call's output: the owner's answer, as submitted. */
-function functionOutput(output: unknown) {
-  if (typeof output === "string") return parsed(output);
-  if (Array.isArray(output)) return parsed(output.map((part) => (part as { text?: string }).text ?? "").join(""));
-  return output;
-}
-
 function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
   if (item.type === "message") {
     const id = item.id ?? (index === undefined ? undefined : `${item.turn_id}:message:${index}`);
@@ -100,9 +99,10 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
   if (item.type === "function_call_output") return;
   // Every native activity has a timeline entry. Forward the original kind,
   // identity and owner-visible fields without serializing provider secrets.
+  const source = answerSource(item);
   const native: NativeTraceItem = {
     type: item.type, id: item.id, turn_id: item.turn_id,
-    status: "status" in item ? callStatus(item.status) : "completed",
+    status: "status" in item ? callStatus(item.status) : "completed", ...(source ? { source } : {}),
   };
   switch (item.type) {
     case "mcp_call": {
@@ -495,9 +495,9 @@ export async function answerDecidedPlan(workforce: Workforce, owner: Owner, save
   if (!choice) return;
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
-  const zone = review && (await workforce.withOwnerRead(owner, c => workforce.store.cafeProfile(owner.businessId, c)))?.timezone;
+  const zone = await workforce.cafeZone(owner.businessId);
   const where = chat ? " in another chat." : " in Work.";
-  const text = (!choice.accepted ? "Declined" + where : "Approved" + where + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone ?? "UTC") : ""))
+  const text = (!choice.accepted ? "Declined" + where : "Approved" + where + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone) : ""))
     + (choice.note ? "\nNote from the owner: " + choice.note : "");
   const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
     const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];
@@ -1041,7 +1041,7 @@ export function eventsResponse(workforce: Workforce, owner: Owner, employeeId: s
     },
   });
   return new Response(body, {
-    status: sent ? sent.status ?? 202 : 200,
+    status: sent ? sent.status ?? (sent.result === undefined ? 202 : 200) : 200,
     headers: { ...(scope ? { "X-AICafe-View": scope } : {}),
       "Server-Timing": "admission;dur=" + Math.round(performance.now() - started),
       "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
@@ -1249,19 +1249,16 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
-      const decide = decoded.data.requestId.startsWith("routine:") ? workforce.decideRoutineRequest.bind(workforce)
-        : decoded.data.requestId.startsWith("publication:") ? workforce.decidePublication.bind(workforce)
-        : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
-      if (decide) {
+      if (isActionId(decoded.data.requestId)) {
         // What came of it, so the card says Sent only once it was.
-        const { requestId, decision, note } = decoded.data;
+        const { requestId, decision, ...answer } = decoded.data;
         let already = false;
-        const { status, reason } = await decide(owner, employee.id, session.id, requestId, decision,
-          () => waitingRequests(workforce, session, request.signal), decoded.data.sendBinding, decoded.data.linkedPlan, note)
+        const { status, reason } = await workforce.decideAction(owner, employee.id, session.id, requestId, decision,
+          () => waitingRequests(workforce, session, request.signal), answer)
           .catch(async (error: unknown) => {
             const saved = noLongerWaiting(error) && await alreadyAnswered(workforce, session.id,
               call => ownerRequestApproval(call)?.id === requestId,
-              ({ status, ownerNote }) => ownerNote === note && (status === "rejected" || ["declined", "discarded"].includes(String(status)) === (decision !== "approve")),
+              ({ status, ownerNote }) => ownerNote === answer.note && (actionOutcome(status) === "done" ? decision === "approve" : actionOutcome(status) !== "declined" || decision !== "approve"),
               request.signal);
             if (!saved) throw error;
             already = true;

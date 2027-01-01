@@ -31,4 +31,11 @@ function scopeRoles(scope,paths){
   }
   return {roles,errors};
 }
-module.exports={source,frameworkEntrypoint,packageConfigEntries,scopeRoles,SCOPE};
+// The compiler this kit pins, by its own path (kit.cjs puts its directory in NODE_PATH). By name alone, Node takes the
+// app's compiler first once the app is installed, and that is another version with another interface.
+function kitCompiler(file=''){
+  const fs=require('node:fs'),path=require('node:path');
+  const own=(process.env.NODE_PATH||'').split(path.delimiter).filter(Boolean).map(directory=>path.join(directory,'typescript')).find(p=>fs.existsSync(p));
+  return own?path.join(own,file):require.resolve(['typescript',file].filter(Boolean).join('/'));
+}
+module.exports={kitCompiler,source,frameworkEntrypoint,packageConfigEntries,scopeRoles,SCOPE};

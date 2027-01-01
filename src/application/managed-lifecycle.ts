@@ -30,7 +30,8 @@ async function followSession(workforce: Workforce, kind: string, session: string
   if (!stopped || kind === "agent.session.created") return stopped;
   if (!await workforce.reconcileGoogleNativeSession(session)) return false;
   if (kind === "agent.session.in_progress") return true;
-  if (kind === "agent.session.action_required") return workforce.reconcileRoutineAction(session);
+  if (kind === "agent.session.action_required")
+    return await workforce.reconcileRoutineAction(session) && workforce.reconcileSavedSignIn(session);
   if (kind === "agent.session.idle") {
     if (!await workforce.recordOwnerQuestions(session, true)) return false;
     if (!await workforce.reconcileColleagueMessages({ targetSessionId: session })) return false;
@@ -115,7 +116,9 @@ export async function managedLifecycleRequest(request: Request, source: string, 
       // Only the canonical production deployment may upgrade cafés, and it upgrades every one.
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || await workforce.reconcileStandingRevisions();
-      settled = toastSettled && spendSettled && accessSettled && sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      const jobsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
+        || await workforce.reconcileJobs();
+      settled = toastSettled && spendSettled && accessSettled && sessionsSettled && revisionsSettled && jobsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
       if (settled && schedule && process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF === "main") {
         schedule(async () => {
           try {

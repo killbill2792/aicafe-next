@@ -25,6 +25,8 @@ export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automatio
 const refusals = new Set<NonNullable<Turn["error"]>["code"] | undefined>(["session_budget_exceeded", "usage_limit_exceeded", "project_spend_limit_exceeded",
   "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "billing_not_active", "credit_balance_exhausted", "rate_limit_exceeded",
   "flex_unavailable", "server_overloaded", "connection_failed", "server_error", "request_timeout", "internal_error"]);
+/** How long after a delivery its input can still be what started a run. */
+const arrivalSeconds = 300;
 export type AgentInput = AgentSessionInputMessageParam["content"];
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
@@ -55,6 +57,8 @@ type ConversationInput = {
   metadata: Record<string, string>;
   /** Required: a session without a provider environment starts with its input. */
   input: string | AgentInput;
+  /** The café's date and time now, in words, and its IANA time zone. */
+  clock?: { now: string; zone: string };
   /** What this session may cost before OpenAI stops it: what is left of its café's week. */
   spendLimitCents?: number;
 };
@@ -62,6 +66,8 @@ type ConversationInput = {
 /** Optional provider-native limits; unset fields retain OpenAI defaults. */
 export type NativeSessionOptions = {
   promptCacheTtl?: "30m" | "12h";
+  /** Functions the configured ones took the place of. A session loses them when it next gets its functions; a call it already made is still answered. */
+  replacedFunctions?: readonly string[];
   sessionFunctions?: (metadata: Record<string, string>) => Extract<PersistedAgentToolParam, { type: "function" }>[];
 };
 
@@ -73,10 +79,33 @@ export type LearningStoreKind = "memory" | "history";
 /** The employee's own native memory and history, attached to every session. */
 export type LearningStores = { memory: string; history: string };
 
-const message = (input: AgentInput): AgentSessionInputMessageParam => ({
+/** What an employee reads beside everything it is sent: the café's date and time at that moment. OpenAI tells its models only the
+ * UTC date, which is already tomorrow in a Pacific evening. It is the last part of a message, or the last field of an answer.
+ * It is added in this file and taken out again wherever saved items are read here, so nobody else ever meets it. */
+const message = (input: AgentInput, now?: string): AgentSessionInputMessageParam => ({
   role: "user",
-  content: input,
+  content: now ? [...input, { type: "input_text", text: `<cafe_time>${now}</cafe_time>` }] : input,
 });
+const timed = (output: string, now?: string) => now && /^\{.+\}$/s.test(output) ? output.slice(0, -1) + `,"cafeTime":${JSON.stringify(now)}}` : output;
+const untimed = (output: string) => output.replace(/,"cafeTime":"[^"]*"\}$/, "}");
+export function asSent<T extends AgentSessionItem>(item: T): T {
+  if (item.type === "message" && item.role === "user") {
+    const last = item.content.at(-1);
+    return item.content.length > 1 && last?.type === "input_text" && /^<cafe_time>[^<]*<\/cafe_time>$/.test(last.text)
+      ? { ...item, content: item.content.slice(0, -1) } : item;
+  }
+  if (item.type !== "function_call_output") return item;
+  const output: unknown = item.output;
+  return typeof output === "string" ? { ...item, output: untimed(output) }
+    : Array.isArray(output) ? { ...item, output: output.map((part: { text?: string }) => part.text === undefined ? part : { ...part, text: untimed(part.text) }) } : item;
+}
+/** Saved items as they were sent, one by one or as OpenAI's first page. */
+function sentItems<T extends AgentSessionItem>(list: PromiseLike<{ data: T[] }> & AsyncIterable<T>) {
+  const each = (items: AsyncIterable<T>) => ({ async *[Symbol.asyncIterator]() { for await (const item of items) yield asSent(item); } });
+  const page = async () => { const first = await list; return { ...each(list), data: first.data.map(item => asSent(item)) }; };
+  type Page = Awaited<ReturnType<typeof page>>;
+  return { ...each(list), then: <A = Page, B = never>(done?: ((value: Page) => A | PromiseLike<A>) | null, failed?: ((reason: unknown) => B | PromiseLike<B>) | null) => page().then(done, failed) };
+}
 
 /** Turns a text into numbers that are close together when two texts mean the same thing. Saved vectors are only
  * comparable within one model: changing it means clearing aicafe_workforce.cafe_knowledge_meaning. */
@@ -99,12 +128,17 @@ export class RetiredSessionError extends Error {
   }
 }
 
+const particular = { differs: "What the two name differently, in a few words, or nothing",
+  another: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" };
 const repeatRules = {
-  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words. Compare each open question with the new one, the facts and choices under them included.",
-    same: "Whether the owner, having answered the new one, would feel asked the same thing again" },
-  check: { compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
+  // The owner acts once however many reasons there are for it, so questions are compared by what the owner has to do.
+  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words and for their own reason. For each, work out what the owner has to do or decide to settle it. Compare each open question with the new one on that alone. Why they ask, what it holds up, what they found and which choices they offer are not part of it.",
+    differs: "What the owner would have to do or decide differently for the two, in a few words, or nothing",
+    another: "Whether that is another action, or the same one for another product, amount, price, day, person, event or other particular thing, and not just another reason or other words for the same one",
+    same: "Whether the owner, doing or deciding one thing once, would settle both" },
+  check: { ...particular, compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
     same: "Whether doing both would do the same work twice" },
-  piece: { compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
+  piece: { ...particular, compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
     same: "Whether the café can use the one it has as it is instead of the new one" },
 };
 
@@ -290,7 +324,7 @@ export class ManagedAgents {
   // Only the configured frontend function contract is owned by this app.
   // Native/provider tools, MCP origins, credentials and approvals are preserved.
   private withFunctionTools(tools: AgentToolParam[], functions = this.functionTools): AgentToolParam[] {
-    const configured = new Set(functions.map(tool => tool.name));
+    const configured = new Set([...functions.map(tool => tool.name), ...this.sessionOptions.replacedFunctions ?? []]);
     return this.withNativeDiscovery([...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...functions]);
   }
 
@@ -502,7 +536,9 @@ export class ManagedAgents {
     const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
     // The café computer (the business MCP's computer and shell tools) is the only computer: browser,
     // commands and files. Sessions have no provider environment.
-    const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use"), nativeFunctions);
+    // The café's time zone goes with web search too: OpenAI localizes its results by it.
+    const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use")
+      .map(tool => tool.type === "web_search" && input.clock ? { ...tool, location: { ...tool.location, timezone: input.clock.zone } } : tool), nativeFunctions);
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: this.delegation, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
@@ -512,12 +548,13 @@ export class ManagedAgents {
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
       ...(input.spendLimitCents === undefined ? {} : { spend_control: { limit: input.spendLimitCents } }),
       metadata: input.metadata,
-      input: typeof input.input === "string" ? input.input : [message(input.input)],
+      input: typeof input.input === "string" && !input.clock ? input.input
+        : [message(typeof input.input === "string" ? [{ type: "input_text", text: input.input }] : input.input, input.clock?.now)],
     }, { maxRetries: 0 });
   }
 
   /** A short run of the same employee that only answers a form: no tools, and an answer that matches the schema. */
-  createForm(input: { agentId: string; instructions: string; input: string; schema: Record<string, unknown>; metadata: Record<string, string>; spendLimitCents: number }) {
+  createForm(input: { agentId: string; instructions: string; input: string; now: string; schema: Record<string, unknown>; metadata: Record<string, string>; spendLimitCents: number }) {
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: this.delegation, instructions: input.instructions, tools: [],
@@ -525,7 +562,7 @@ export class ManagedAgents {
       environment: { type: "none" },
       spend_control: { limit: input.spendLimitCents },
       metadata: input.metadata,
-      input: input.input,
+      input: [message([{ type: "input_text", text: input.input }], input.now)],
     }, { maxRetries: 0 });
   }
 
@@ -552,10 +589,10 @@ export class ManagedAgents {
    * "almond milk", so the model reads them. Other words for one thing and the same words about two things are opposite
    * mistakes, so it answers both, and anything it is unsure of stays apart. */
   async repeats(kind: keyof typeof repeatRules, text: string, existing: readonly string[]) {
-    const ids = existing.map((_, i) => String(i + 1)), { compare, same } = repeatRules[kind];
+    const ids = existing.map((_, i) => String(i + 1)), { compare, differs, another, same } = repeatRules[kind];
     const pair = { type: "object", additionalProperties: false, required: ["differs", "another", "same"], properties: {
-      differs: { type: "string", description: "What the two name differently, in a few words, or nothing" },
-      another: { type: "boolean", description: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" },
+      differs: { type: "string", description: differs },
+      another: { type: "boolean", description: another },
       same: { type: "boolean", description: same } } };
     const response = await this.client.responses.create({ model: this.model, store: false, reasoning: { effort: "medium" }, instructions: compare,
       input: JSON.stringify({ new: text, existing: existing.map((other, i) => ({ id: ids[i], text: other })) }),
@@ -714,7 +751,7 @@ export class ManagedAgents {
   }
 
   items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc", after?: string, limit = 100) {
-    return this.api.sessions.items.list(sessionId, { order, limit, ...(after ? { after } : {}) }, { signal });
+    return sentItems(this.api.sessions.items.list(sessionId, { order, limit, ...(after ? { after } : {}) }, { signal }));
   }
 
   turns(sessionId: string, order?: "asc" | "desc", signal?: AbortSignal) {
@@ -722,7 +759,7 @@ export class ManagedAgents {
   }
 
   turnItems(sessionId: string, turnId: string) {
-    return this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 });
+    return sentItems(this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 }));
   }
 
   /** Files published by sessions of the retired hosted environment stay readable. */
@@ -734,22 +771,27 @@ export class ManagedAgents {
     return this.api.sessions.artifacts.content(artifactId, { session_id: sessionId }, { signal });
   }
 
-  subscribe(sessionId: string, signal: AbortSignal) {
-    return this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
+  async subscribe(sessionId: string, signal: AbortSignal): Promise<AsyncIterable<AgentSessionEvent>> {
+    const events = await this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
+    return { async *[Symbol.asyncIterator]() {
+      for await (const event of events)
+        yield event.type === "agent.session.turn.item.added" || event.type === "agent.session.turn.item.done" ? { ...event, item: asSent(event.item) } as AgentSessionEvent : event;
+    } };
   }
 
   unwrapWebhook(payload: string, headers: Headers, secret: string) {
     return this.client.webhooks.unwrap(payload, headers, secret);
   }
 
-  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>, scope?: SessionMcpScope) {
+  /** `now` is the café's time at the first attempt: OpenAI takes a retry only with the same key and the same message. */
+  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>, scope?: SessionMcpScope, now?: string) {
     await this.ensureSessionModel(sessionId, scope, revalidate);
     // Model/tool reconciliation is a remote lookup. Recheck the admission
     // before dispatching the actual native input, even during an active turn.
     await revalidate?.();
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
-      events: [{ type: "agent.session.input.message", input: [message(input)] }],
+      events: [{ type: "agent.session.input.message", input: [message(input, now)] }],
     });
   }
 
@@ -764,13 +806,13 @@ export class ManagedAgents {
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
-  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string, revalidate?: () => Promise<void>) {
+  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string, revalidate?: () => Promise<void>, now?: string) {
     await this.currentSession(sessionId);
     // The session read is a remote lookup: recheck the admission right before dispatch, as steer does.
     await revalidate?.();
     return this.api.sessions.events.create(sessionId, {
       ...(key ? { "Idempotency-Key": key } : {}),
-      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
+      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: timed(result.output, now) }],
       // With its key OpenAI takes the same result once, so the SDK can send it again, as steer does.
     }, key ? undefined : { maxRetries: 0 });
   }
@@ -814,6 +856,30 @@ export class ManagedAgents {
         if (!turn.subagent_id && turn.status === "failed" && refusals.has(turn.error?.code)) return turn.completed_at ?? turn.created_at;
       }
     } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+  }
+
+  /** Whether the model service turned this run away (a spending limit, an outage), rather than failing in it. */
+  turnedAway(turn: { status: string; error?: Turn["error"] }) {
+    return turn.status === "failed" && refusals.has(turn.error?.code);
+  }
+
+  /** The runs a delivery started, when the model service turned every one of them away. A delivery names no turn, and its input
+   * can arrive some time after it, so this answers only when there is no other explanation: nothing was running when it was
+   * delivered, and whatever started in the minutes after it was refused. */
+  async refusedRuns(delivery: { session_id: string | null; created_at: number }) {
+    const runs: Turn[] = [];
+    try {
+      for await (const turn of this.turns(delivery.session_id!, "desc")) {
+        if (turn.subagent_id || turn.created_at > delivery.created_at + arrivalSeconds) continue;
+        if (turn.created_at < delivery.created_at) {
+          if ((turn.completed_at ?? Infinity) > delivery.created_at) return [];
+          break;
+        }
+        if (turn.status !== "failed" || !refusals.has(turn.error?.code)) return [];
+        runs.push(turn);
+      }
+    } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; return []; }
+    return runs;
   }
 
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {

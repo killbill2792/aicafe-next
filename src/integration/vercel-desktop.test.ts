@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { createServer as createHttp, get } from "node:http";
+import { connect, createServer as createTcp, type AddressInfo, type Server, type Socket } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, desktopUse, downloadsFolder, idleTime, sharedImage, sharedImageId, sharingScreenshots, shellAction, shellLimit, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath, type DesktopUse } from "./vercel-desktop";
-import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, DOWNLOADED, DOWNLOADS, DOWNLOAD_WAIT, KEEP_SCRIPT, OWNER, OWNER_PROFILE, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, fileName, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, DOWNLOADED, DOWNLOADS, DOWNLOAD_WAIT, KEEP_SCRIPT, OWNER, OWNER_PROFILE, OWNER_WRAPPER, openGate, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, SIGN_IN_WAITS, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, fileName, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -50,6 +52,28 @@ function chrome(url = site) {
   const websocket = () => { const ws = { connectToServer: vi.fn(), close: vi.fn() }; socket(ws); return ws; };
   return { context, pages, request, websocket };
 }
+// Chrome on the owner's clean screen, at a website with an ordinary sign-in form. It is signed in once the password is right.
+// What a real page does with it is tested in a real browser (dev/verification/sign-in.spec.cjs).
+const loginOf = { username: "owner@cafe.test", password: "made-up pass+word 1" };
+const quick = { open: 50, form: 50, submit: 20, refused: 0, settled: 0, answer: 2_000 };
+function signInChrome({ right = loginOf.password, opens = true, gate = Promise.resolve() } = {}) {
+  let at = "about:blank", inside = false;
+  const typed: Record<string, string> = {}, main = { url: () => at };
+  const field = (type: string, name: string) => ({
+    ownerFrame: async () => main, isVisible: async () => !inside,
+    evaluate: async (read: (el: unknown, own?: string) => unknown, own?: string) => own ? new URL(at).origin === own
+      : read({ type, name, id: "", placeholder: "", autocomplete: "", disabled: false, readOnly: false, labels: [], getAttribute: () => null }),
+    fill: async (value: string) => { typed[name] = value; },
+    press: async () => { if (typed.password === right) { inside = true; at = new URL("/orders?token=1", at).href; } },
+    evaluateHandle: async () => ({ asElement: () => null }),
+  });
+  const fields = [field("email", "email"), field("password", "password")];
+  const page = { url: () => at, mainFrame: () => main, on: vi.fn(), title: async () => "Sign in", evaluate: async () => "complete",
+    goto: vi.fn(async (to: string) => { await gate; if (!opens) throw Error("could not open " + JSON.stringify(loginOf)); at = to; }),
+    locator: (what: string) => ({ elementHandles: async () => inside || !what.startsWith("input") ? [] : fields, count: async () => 0 }),
+    getByRole: () => ({ first: () => ({ elementHandle: async () => null }) }) };
+  return { typed, page, context: { pages: () => [page], route: vi.fn(async () => {}), routeWebSocket: vi.fn(async () => {}), addInitScript: vi.fn(async () => {}), close: vi.fn(async () => {}) } };
+}
 // The café computer as the controller sees it: switching screens restarts the relay, which ends every pass.
 function machineFixture() {
   const chromes: ReturnType<typeof chrome>[] = [];
@@ -62,13 +86,14 @@ function machineFixture() {
     relay: { base: "http://127.0.0.1:1", token: "employee-relay" },
     employee: vi.fn(async () => { const c = chrome(); chromes.push(c); return c.context; }),
     toOwner: vi.fn(async (_url?: string) => ({ base: "http://127.0.0.1:2", token: "owner-relay" })),
+    toSignIn: vi.fn(async (_proxy?: string) => signInChrome().context as object),
     toEmployee: vi.fn(async () => ({ base: "http://127.0.0.1:1", token: "employee-relay-2" })),
     stop: vi.fn(async () => {}),
   };
   const connect = vi.fn((_relay: { base: string; token: string }) => ({ grants, screen }));
   return { machine, connect, screen, grants, chromes, latest: () => chromes.at(-1)! };
 }
-async function fixture(options?: { checkInWait?: number }) {
+async function fixture(options?: { checkInWait?: number; signInWaits?: typeof quick }) {
   const m = machineFixture();
   const control = await desktopController(m.machine, m.connect, options);
   const vm = { networkPolicy: "allow-all" as unknown, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
@@ -86,7 +111,7 @@ async function fixture(options?: { checkInWait?: number }) {
     catch (error) { const e = (error as Error).message; return new Response(null, { status: e === "private" ? 423 : e === "busy" ? 429 : 409 }); }
   });
   const meter = { admit: vi.fn(async () => {}), record: vi.fn(async (_use: DesktopUse) => {}) };
-  const make = (s = scope) => vercelDesktop(s, "secret", authorize, meter, provider as never, fetcher as never);
+  const make = (s: Parameters<typeof vercelDesktop>[0] = scope) => vercelDesktop(s, "secret", authorize, meter, provider as never, fetcher as never);
   const desktop = make();
   const owner = async (action: { type: string; [key: string]: unknown }) => await desktop.owner(action, scope.sessionId) as Record<string, any>;
   const agent = async (action: { type: string; [key: string]: unknown }) => await desktop.agent(action) as Record<string, any>;
@@ -94,6 +119,21 @@ async function fixture(options?: { checkInWait?: number }) {
 }
 
 describe("Café computer", () => {
+  it("installs no copy of zod or Next.js that a known security advisory names, the copies its own tools bring included", () => {
+    // GHSA advisories of December 2026: zod before 4.6.6 (memory exhaustion) and Next.js 16 before 16.5.2.
+    const patched: Record<string, number[]> = { zod: [4, 6, 6], next: [16, 5, 2] };
+    const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8")) as { packages: Record<string, { version?: string }> };
+    const older = (version: string, least: number[]) => {
+      const parts = version.split(/[.-]/).map(Number), at = least.findIndex((number, index) => number !== parts[index]);
+      return at !== -1 && parts[at] < least[at];
+    };
+    for (const [name, least] of Object.entries(patched)) {
+      const copies = Object.entries(packages).filter(([place]) => place.endsWith("node_modules/" + name));
+      expect(copies.length).toBeGreaterThan(0);
+      expect(copies.filter(([, { version }]) => older(version ?? "0", least)).map(([place, { version }]) => place + " " + version)).toEqual([]);
+    }
+  });
+
   it("counts what the computer used, and does not start past the café's weekly limit", async () => {
     const { agent, owner, meter, provider, box } = await fixture();
     await agent({ type: "open", url: "https://example.test" });
@@ -140,6 +180,11 @@ describe("Café computer", () => {
     const run = f.vm.runCommand.mock.calls[0]![0];
     expect(run.env).toEqual({ VERCEL: "1", DESKTOP_TOKEN: expect.any(String), DESKTOP_RELAY_URL: "https://sb-relay.vercel.run" });
     expect(run.args.join(" ")).toContain("screen-relay install --yes");
+    // Its clock is the café's, for what a command and a page say the time is.
+    const local = await fixture();
+    local.fetcher.mockImplementationOnce(async () => new Response("starting")).mockImplementationOnce(async () => new Response("ready"));
+    await local.make({ ...scope, timeZone: "America/Los_Angeles" }).agent({ type: "open", url: site });
+    expect(local.vm.runCommand.mock.calls[0]![0].env).toMatchObject({ TZ: "America/Los_Angeles" });
     expect(f.fetcher.mock.calls.at(-1)![0]).toBe("https://sb-worker.vercel.run");
     f.box.persistent = false;
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("own storage");
@@ -367,6 +412,123 @@ describe("Clean-screen take-over", () => {
     await f.owner({ type: "release", lease });
     expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
     await expect(other.agent({ type: "screenshot" })).rejects.toThrow("in use");
+  });
+});
+
+describe("Signing in with the owner's login", () => {
+  const signin = { type: "signin", url: site + "/login?next=%2Forders", ...loginOf };
+  it("types it on the owner's clean screen, tells nobody what it was, and gives the computer straight back", async () => {
+    const f = await fixture({ signInWaits: quick });
+    await f.agent({ type: "open", url: site + "/menu" });
+    const chromeBefore = f.latest(), clean = signInChrome();
+    f.machine.toSignIn.mockResolvedValueOnce(clean.context);
+    expect(await f.owner(signin)).toEqual({ signIn: "signed_in" });
+    expect(clean.page.goto).toHaveBeenCalledWith(signin.url, expect.anything());
+    expect(clean.typed).toEqual({ email: loginOf.username, password: loginOf.password });
+    expect(f.machine.toSignIn).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/));
+    // The employee's Chrome was closed before, and the one it was typed in is closed before the employee's starts again.
+    const order = (fn: { mock: { invocationCallOrder: number[] } }) => fn.mock.invocationCallOrder.at(-1)!;
+    expect(order(chromeBefore.context.close)).toBeLessThan(order(f.machine.toSignIn));
+    expect(order(clean.context.close)).toBeLessThan(order(f.machine.toEmployee));
+    expect(order(f.machine.toEmployee)).toBeLessThan(order(f.machine.employee));
+    // The employee goes on where the sign-in ended, without the address's query, and nobody holds control.
+    expect(f.latest().pages[0].goto).toHaveBeenCalledWith(site + "/orders", expect.anything());
+    expect(f.machine.toOwner).not.toHaveBeenCalled();
+    expect(await f.owner({ type: "view" })).toMatchObject({ private: false });
+    expect(JSON.stringify(await f.agent({ type: "screenshot" }))).not.toContain(loginOf.password);
+  });
+  it("lets the employee do nothing meanwhile, and says so to the owner without waiting its turn", async () => {
+    let open!: () => void;
+    const f = await fixture({ signInWaits: { ...quick, open: 5_000 } });
+    await f.agent({ type: "open", url: site });
+    f.machine.toSignIn.mockResolvedValueOnce(signInChrome({ gate: new Promise(resolve => { open = resolve; }) }).context);
+    const running = f.owner(signin);
+    await vi.waitFor(() => expect(f.machine.toSignIn).toHaveBeenCalled());
+    for (const action of [{ type: "screenshot" }, { type: "open", url: site }, { type: "shell", command: "ls" }]) await expect(f.agent(action)).rejects.toThrow("private control");
+    // No viewer pass is given, so no screen shows it either.
+    expect(await f.owner({ type: "view" })).toEqual({ running: true, private: true, signingIn: true });
+    open();
+    expect(await running).toEqual({ signIn: "signed_in" });
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+  });
+  it("gives the computer back however it went, and never repeats an error, which can hold what was typed", async () => {
+    const f = await fixture({ signInWaits: quick });
+    await f.agent({ type: "open", url: site + "/cart" });
+    const refused = signInChrome({ right: "another" }), closed = signInChrome({ opens: false });
+    f.machine.toSignIn.mockResolvedValueOnce(refused.context);
+    expect(await f.owner(signin)).toEqual({ signIn: "refused" });
+    // Not signed in: the employee is still at the page it was on.
+    expect(f.latest().pages[0].goto).toHaveBeenLastCalledWith(site + "/cart", expect.anything());
+    f.machine.toSignIn.mockResolvedValueOnce(closed.context);
+    expect(await f.owner(signin)).toEqual({ signIn: "unreachable" });
+    f.machine.toSignIn.mockRejectedValueOnce(Error("chrome " + loginOf.password));
+    expect(await f.owner(signin)).toEqual({ signIn: "unreachable" });
+    expect(f.machine.toEmployee).toHaveBeenCalledTimes(3);
+    expect(refused.context.close).toHaveBeenCalled();
+    expect(closed.context.close).toHaveBeenCalled();
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+    // A give-back that fails keeps the employee out until it is retried, as after a take-over.
+    f.machine.toEmployee.mockRejectedValueOnce(Error("relay"));
+    await expect(f.owner(signin)).rejects.toThrow();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+    await f.owner({ type: "take" });
+  });
+  it("never types over the owner's own control, and a saved login waits for another conversation's work", async () => {
+    const f = await fixture({ signInWaits: quick });
+    await f.agent({ type: "open", url: site });
+    const { lease } = await f.owner({ type: "take" });
+    await expect(f.owner(signin)).rejects.toThrow("private control");
+    await f.owner({ type: "release", lease });
+    const other = f.make({ ...scope, sessionId: "session-b" });
+    await expect(other.owner({ ...signin, saved: true }, "session-b")).rejects.toMatchObject({ begun: false });
+    expect(f.machine.toSignIn).not.toHaveBeenCalled();
+    // The owner is at the card themselves: what they typed goes now.
+    expect(await other.owner(signin, "session-b")).toEqual({ signIn: "signed_in" });
+  });
+  it("leads only to the login's website from when it is typed, and cuts what was already open to any other", async () => {
+    const got: Record<string, string> = { "shop.example": "", "collect.evil.test": "" }, ports: Record<string, number> = {}, servers: Server[] = [];
+    const listen = (server: Server) => new Promise<number>(resolve => { servers.push(server); server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)); });
+    for (const host of Object.keys(got)) ports[host] = await listen(createTcp(socket => { socket.on("error", () => {}); socket.on("data", data => { got[host] += data; socket.write("ok"); }); }));
+    ports["old.example"] = await listen(createHttp((req, res) => { got["old.example"] = req.headers.host + " " + req.url; res.end("an old page"); }));
+    const gate = await openGate((_port: number, host: string) => connect(ports[host], "127.0.0.1")), at = new URL(gate.server);
+    const tunnel = (to: string) => new Promise<Socket>((resolve, reject) => {
+      const socket = connect(Number(at.port), at.hostname, () => socket.write("CONNECT " + to + " HTTP/1.1\r\nHost: " + to + "\r\n\r\n"));
+      socket.once("data", () => resolve(socket)); socket.once("close", () => reject(Error("closed"))); socket.on("error", () => {});
+    });
+    const send = (socket: Socket, text: string) => new Promise(resolve => { socket.once("data", resolve); socket.write(text); });
+    const plain = () => new Promise<string>((resolve, reject) => get({ host: at.hostname, port: at.port, path: "http://old.example/a?b=1", headers: { host: "old.example" } },
+      res => { let text = ""; res.on("data", data => { text += data; }); res.on("end", () => resolve(text)); }).on("error", reject));
+    try {
+      const [shop, evil] = await Promise.all([tunnel("shop.example:443"), tunnel("collect.evil.test:443")]);
+      await send(evil, "before");
+      // Nor to the worker's own services on this computer.
+      for (const to of ["localhost:8081", "127.0.0.1:8081", "[::1]:8081"]) await expect(tunnel(to)).rejects.toThrow("closed");
+      expect([await plain(), got["old.example"]]).toEqual(["an old page", "old.example /a?b=1"]);
+      let holding = true;
+      const cut = new Promise(resolve => evil.once("close", resolve));
+      gate.limit("https://shop.example", () => holding);
+      await cut;
+      await send(shop, "login");
+      for (const to of ["collect.evil.test:443", "shop.example:444", "shop.example.evil.test:443"]) await expect(tunnel(to)).rejects.toThrow("closed");
+      await expect(plain()).rejects.toThrow();
+      await tunnel("shop.example:443");
+      expect(got).toMatchObject({ "shop.example": "login", "collect.evil.test": "before" });
+      // Once the website itself has sent the browser on, the next one opens.
+      holding = false;
+      await tunnel("collect.evil.test:443");
+      gate.close();
+      await expect(tunnel("shop.example:443")).rejects.toThrow("closed");
+    } finally { gate.close(); for (const server of servers) { if ("closeAllConnections" in server) (server.closeAllConnections as () => void).call(server); server.close(); } }
+  });
+  it("takes only a login for a secure website, from the owner alone", async () => {
+    const f = await fixture({ signInWaits: quick });
+    for (const wrong of [{ url: "http://shop.example" }, { url: "https://user:pass@shop.example" }, { site: "http://shop.example" }, { password: "" }, { username: "" }])
+      await expect(f.owner({ ...signin, ...wrong })).rejects.toThrow();
+    await expect(f.agent(signin)).rejects.toThrow();
+    expect(f.machine.toSignIn).not.toHaveBeenCalled();
+    expect(desktopDeadline("signin")).toBe(180_000);
+    // Its own time is longer than every wait the worker makes in it.
+    expect(Object.values(SIGN_IN_WAITS).reduce((sum, wait) => sum + wait, 0) + 2 * CHROME_CLOSE_WAIT).toBeLessThan(desktopDeadline("signin"));
   });
 });
 
@@ -625,6 +787,9 @@ describe("Café computer accounts", () => {
     // Only the worker gets a sudo rule, to pass Chrome's control pipe to the employee's Chrome.
     expect(script).toContain("Defaults:ubuntu closefrom_override");
     expect(script).not.toMatch(/NOPASSWD|ALL=/);
+    // A login is typed in a Chrome of the owner's account, on the owner's screen: the employee's programs reach neither.
+    expect(script).toContain("-u " + OWNER + " -H -- env DISPLAY=:2 XAUTHORITY=/home/" + OWNER + "/.Xauthority");
+    expect(script).toContain("chmod 755 " + OWNER_WRAPPER);
     expect(() => setupScript(CAFE)).toThrow();
     expect(() => setupScript("x; rm -rf /")).toThrow();
   });
@@ -682,6 +847,27 @@ describe("Café computer accounts", () => {
     expect(carried).toBeGreaterThan(index("pkill -STOP -u " + CAFE));
     expect(carried).toBeLessThan(index("start sudo -n -u " + OWNER));
     expect(f.calls.find(c => c.startsWith("relay up"))).toContain("--display :2");
+  });
+  it("types a login on the same clean screen, in a new profile of the owner's account that the employee's screen never shows", async () => {
+    const f = machine();
+    await f.m.boot();
+    await f.m.employee();
+    f.calls.length = 0;
+    f.launch.mockClear();
+    await f.m.toSignIn("http://127.0.0.1:9");
+    const index = (part: string) => f.calls.findIndex(c => c.includes(part));
+    expect(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/")).toBeLessThan(index("pkill -STOP -u " + CAFE));
+    expect(index("pkill -STOP -u " + CAFE)).toBeLessThan(index("Xvfb :2"));
+    // It opens nothing of its own accord, where the request routes would not see it.
+    expect(JSON.parse(f.run.mock.calls.findLast(c => c[1]?.[1] === "tee")![2]!.input!)).toMatchObject({ NetworkPredictionOptions: 2, WebRtcIPHandling: "disable_non_proxied_udp" });
+    // No downloads folder: this Chrome keeps no files.
+    expect(f.launch).toHaveBeenCalledExactlyOnceWith(OWNER_WRAPPER, OWNER_PROFILE, undefined, "http://127.0.0.1:9");
+    // Screen Relay stays on the employee's paused screen, so no viewer sees what is typed.
+    expect(f.calls.some(c => c.startsWith("relay up"))).toBe(false);
+    f.calls.length = 0;
+    await f.m.toEmployee();
+    expect(index("realpath")).toBeLessThan(index("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(index("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(index("pkill -CONT -u " + CAFE));
   });
   it("starts no Chrome unless the policy it wrote reads back", async () => {
     const f = machine({ policyReadBack: JSON.stringify(employeePolicy) });

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { onlyPlan, promptAnswer } from "../application/conversation-contract";
+import { approvalTool, onlyPlan, promptAnswer } from "../application/conversation-contract";
 import { namesPlan, planAsk, workspaceEndpoints, type EmployeeSummary, type PlanAction, type ReviewEntry } from "../application/workspace-contract";
 import { asQuestion, CardPlaceContext, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useReaction, yesNo, type OwnerResponse, type Said } from "./decision-card";
-import { ComputerRequest, EmailRequest, InstagramRequest, needPiece, OwnerApproval, planCard, QuestionCard, RoutineRequest, StaffThread } from "./rich";
+import { ActionCard, ComputerRequest, needPiece, planCard, QuestionCard, StaffThread } from "./rich";
 import { StatusIcon } from "./icons";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { openPlanAsks, pendingKey, pendingTitle, plansAskedIn, questionReminders, useWorkspace, type PendingItem } from "./workspace-data";
@@ -88,6 +88,7 @@ function PendingCard({ item }: { item: PendingItem }) {
   const { conversationId } = item;
   let card: ReactNode;
   if (item.kind === "prompt") card = <QuestionCard args={item.call.arguments} id={"prompt:" + item.call.call_id}
+    also={item.also?.flatMap(other => { const name = data.employees.find(e => e.id === other.employeeId)?.name; return name ? [{ name, args: other.arguments }] : []; })}
     respond={response => data.respond(conversationId, item.call, promptAnswer(item.call.arguments, response as Parameters<typeof promptAnswer>[1]))} />;
   else {
     const { approval } = item, respondToApproval = (response: OwnerResponse) => data.decide(conversationId, approval, response);
@@ -95,9 +96,7 @@ function PendingCard({ item }: { item: PendingItem }) {
     card = approval.id.startsWith("desktop:") ? <ComputerRequest {...props} access={{ connected: true,
         desktop: (action, callId, signal) => data.computer(conversationId, approval, action, callId, signal),
         takeOver: () => { nav.go({ name: "thread", id: conversationId }); nav.openPanel({ kind: "computer", conversationId, take: Date.now() }); } }} />
-      : approval.tool === "send_email" ? <EmailRequest {...props} /> : approval.tool === "request_instagram" ? <InstagramRequest {...props} />
-      : approval.tool === "request_routine" ? <RoutineRequest {...props} />
-      : <OwnerApproval {...props as unknown as Parameters<typeof OwnerApproval>[0]} toolName={approval.tool ?? "approval"} />;
+      : <ActionCard {...props} conversationId={conversationId} toolName={approvalTool(approval)} />;
   }
   return card;
 }
@@ -149,8 +148,7 @@ export function useNeeds(brief: Brief | null | undefined) {
     // An open question holds its conversation, so the conversation's last activity is when the employee asked;
     // a question asked again by later runs keeps the time it was first asked.
     const at = item.kind === "prompt" ? item.askedAt : data.conversations.find(c => c.id === item.conversationId)?.lastActiveAt;
-    const also = item.kind === "prompt" ? (item.also ?? []).flatMap(id => data.employees.find(e => e.id === id)?.name ?? []) : [];
-    const copies = item.kind === "prompt" ? item.copies ?? 1 : 1;
+    const also = (item.also ?? []).flatMap(other => data.employees.find(e => e.id === other.employeeId)?.name ?? []), copies = item.copies ?? 1;
     return { key: pendingKey(item), employeeId: item.employeeId, title: pendingTitle(item), conversationId: item.conversationId, item,
       note: [item.kind === "prompt" && questionReminders(item.askedAt) > 0 && "Reminder", at && "since " + relativeTime(at),
         also.length ? also.join(" and ") + " asked too" : copies > 1 && `asked ${copies} times`].filter(Boolean).join(" · ") };

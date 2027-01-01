@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { sameVersion, type CafeKnowledge, type CafeKnowledgeInput, type KnowledgeEvidence, type KnowledgeVersion, type ReviewPeriod } from "../business/workforce-store";
-import { cut } from "./learning";
-import { addCalendarDays, clockTime } from "../integration/business-mcp";
-import { foundWords, goalWords, replyAnswer } from "./plan-words";
+import { ownSystem, sameVersion, type DecisionCheck, type Job, type CafeKnowledge, type CafeKnowledgeInput, type KnowledgeEvidence, type KnowledgeVersion, type ReviewPeriod } from "../business/workforce-store";
+import { cut, onlyOutside } from "./learning";
+import { addCalendarDays, clockTime, localClock, noteTime } from "./cafe-clock";
+import { figure, foundWords, goalWords, replyAnswer } from "./plan-words";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
 type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
@@ -52,6 +52,8 @@ export function whoActs(who: Review["who"], people: readonly Person[]) {
   return first.length === 1 ? first[0] : undefined;
 }
 
+/** Said with a figure that no connected service answered itself. */
+const outsideFigure=(check?:DecisionCheck)=>check && check.amount!==null && onlyOutside(check.reads) ? " This figure is an outside report, not read from the source itself." : "";
 /** Kept with every figure an employee measured itself. */
 export const employeeMeasured = "Measured by the employee, not independently checked.";
 
@@ -94,10 +96,12 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
   // The employee read this figure for the check. It is shown whether or not it settles the goal.
   const read=check && check.amount!==null && check.reads.length ? check.amount : undefined;
   if(check && read!==undefined)evidence.measurement={metric:review.metric,amount:read,unit:review.unit,method:check.how,grain:"total",
-    period:period ? period.from+" through "+period.through : "until "+new Date(review.due*1000).toISOString(),coverage:check.coverage,limitations:employeeMeasured};
+    period:period ? period.from+" through "+period.through : "until "+noteTime(review.due*1000,zone),coverage:check.coverage,limitations:employeeMeasured};
+  // The same number of days right before, as the employee read them. It says what changed, never why.
+  const earlier=read!==undefined && !assessed && period && typeof check!.before==="number" ? " "+beforeWords(review,check!.before,reviewDayCount(period),1) : "";
   if(assessed && review.direction){ evidence.measurement=assessed.evidence!.measurement!; basis.push(version(assessed)); }
   const amount=evidence.measurement?.amount;
-  const found=amount===undefined ? check ? "The figure couldn't be read." : "There is no figure for this yet." : foundWords(review,amount);
+  const found=amount===undefined ? check ? "The figure couldn't be read." : "There is no figure for this yet." : foundWords(review,amount)+earlier+(assessed ? "" : outsideFigure(check));
   let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
   let comparison:string;
   if (adoption === "unimplemented") {
@@ -130,16 +134,44 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
     lesson:doing(decision).replace(/[.\s]+$/,"")+". "+ended(resultWords[result])+" "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
 }
 
+const beforeWords=(measure:{unit:string},total:number,days:number,times:number)=>times>1
+  ? "The "+times+" times "+days+" days before: "+figure(total/times,measure.unit)+" on average." : "The "+(days===1 ? "day" : days+" days")+" before: "+figure(total,measure.unit)+".";
+
+/** What came of an ordinary job whose result was due, by the same measures as a plan: the figure, and what it was before. Nobody
+ * set a goal for it, so better than before is what counts, and one time is only one observation. */
+export function jobFinding(job:Job,check:DecisionCheck,businessId:string):CafeKnowledgeInput & {evidence:KnowledgeEvidence & {work:NonNullable<KnowledgeEvidence["work"]>}} {
+  const review=job.work.review!, days=reviewDayCount(review.period), {amount,before}=check, period=review.period.from+" through "+review.period.through;
+  const usual=typeof before==="number" ? before/review.before : undefined, counted=amount!==null && check.coverage==="complete" && usual!==undefined;
+  const result=!counted ? "inconclusive" as const : (review.better==="more" ? amount>usual : amount<usual) ? "met" as const : "missed" as const;
+  const comparison=amount===null ? review.metric+" couldn't be read." : review.metric+": "+figure(amount,review.unit)+" in "+days+" days."
+    +(typeof before==="number" ? " "+beforeWords(review,before,days,review.before) : " What it was before couldn't be read.")+(check.coverage==="partial" ? " Only part of the time could be counted." : "")+outsideFigure(check);
+  return {subject:job.work.title,topic:"Result · "+review.metric,source:"Review of a finished job",lesson:[job.work.result ?? job.work.title,comparison].map(ended).join(" "),
+    ...(job.work.about?.length ? {links:job.work.about.map(({id})=>({from:{system:ownSystem,scope:businessId,kind:"job",id:job.id},relation:"result for",to:{system:ownSystem,scope:businessId,kind:"thing",id}}))} : {}),
+    effectiveFrom:new Date().toISOString(),kind:"fact",status:"proposed",
+    evidence:{basis:job.work.method ? [job.work.method] : [],work:{job:job.id,result,comparison},check,
+      ...(amount===null ? {} : {measurement:{metric:review.metric,amount,unit:review.unit,method:check.how,period,grain:"total",coverage:check.coverage,limitations:employeeMeasured}})}};
+}
+
+/** How sure a way of working is, from results alone. One good result is an observation, never proof. */
+export const methodLevel=({met,missed}:{met:number;missed:number})=>met && missed ? "mixed" as const : met || missed ? "observed" as const : "untested" as const;
+
 /** A result in a few words, as every page and message names it. Reaching a goal is not proof the plan caused it. */
 export const resultWords:Record<NonNullable<KnowledgeEvidence["outcome"]>["result"],string> = {met:"Goal reached",missed:"Goal not reached",
   unimplemented:"Not done",unknown:"Was this done?",inconclusive:"No clear result"};
 
-/** Saved entries with what came of them: a decision with its finding, a playbook with how often decisions that follow it as it
- * is worded now reached their target. Counted from the findings each time, so there is no tally to keep in step. */
-export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly CafeKnowledge[]):(K & {result?:string;record?:{met:number;missed:number}})[] {
-  const findings=new Map(records.flatMap(r=>r.evidence?.outcome && !r.retired && !r.basis_changed && r.status!=="contradicted"
-    ? [[r.evidence.outcome.decision.id,r.evidence.outcome] as const] : []));
-  if(!findings.size)return rows;
+/** Whether the figure behind a result is only what a page, a program or another assistant reported. It informs, and proves no way of working. */
+const reported=(finding:CafeKnowledge)=>!!finding.evidence?.check && onlyOutside(finding.evidence.check.reads);
+/** Whether a result still stands: nobody took it back or put it right, and what it rests on is unchanged. */
+const stands=(finding:CafeKnowledge)=>!finding.retired && !finding.basis_changed && finding.status!=="contradicted";
+/** Whether it also counts, for a way of working and for how an employee's work turns out: its figure was read at the source. */
+export const stillCounts=(finding:CafeKnowledge)=>stands(finding) && !reported(finding);
+/** Saved entries with what came of them: a decision with its finding, a playbook with how often plans and ordinary jobs that
+ * followed it as it is worded now did what they were for. Counted from the findings each time, so there is no tally to keep in step. */
+export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly CafeKnowledge[]):(K & {result?:string;record?:{level:ReturnType<typeof methodLevel>;met:number;missed:number}})[] {
+  const findings=new Map(records.flatMap(r=>r.evidence?.outcome && stands(r)
+    ? [[r.evidence.outcome.decision.id,{...r.evidence.outcome,reported:reported(r)}] as const] : []));
+  const jobs=records.filter(r=>r.evidence?.work && stillCounts(r));
+  if(!findings.size && !jobs.length)return rows;
   // A finding belongs to the exact revision it measured, not to an earlier proposal or a later change.
   const measured=(decision:CafeKnowledge)=>{
     const outcome=findings.get(decision.id);
@@ -152,9 +184,9 @@ export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly C
     }
     if(row.kind!=="playbook")return row;
     const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>sameVersion(row,b))
-      ? [measured(r)?.result] : []);
+      ? [measured(r)] : []).flatMap(outcome=>outcome && !outcome.reported ? [outcome.result] : []).concat(jobs.flatMap(r=>r.evidence!.basis.some(b=>sameVersion(row,b)) ? [r.evidence!.work!.result] : []));
     const met=results.filter(r=>r==="met").length, missed=results.filter(r=>r==="missed").length;
-    return met || missed ? {...row,record:{met,missed}} : row;
+    return met || missed ? {...row,record:{level:methodLevel({met,missed}),met,missed}} : row;
   });
 }
 
@@ -163,18 +195,19 @@ const entryShown=200;
 
 /** One employee's own record: what it suggested, what came of it, and what the owner said about its replies. Newest first. */
 export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
-  ratings:readonly {rating:"positive"|"negative";comment:string;at:Date}[],limit:number) {
+  ratings:readonly {rating:"positive"|"negative";comment:string;at:Date}[],limit:number,zone:string) {
   const lines=[
     ...withResults(records.filter(r=>r.kind==="decision" && r.contributor_id===employeeId && !r.retired && r.evidence?.choice),records).flatMap(r=>{
       const accepted=r.evidence!.choice!.accepted;
       return accepted && !r.result ? [] : [{at:new Date(r.recorded_at),text:cut(r.lesson,entryShown)+" · "+(accepted ? cut(r.result!,entryShown) : "declined by the owner")}];
     }),
+    ...records.filter(r=>r.evidence?.work && r.contributor_id===employeeId && stands(r)).map(r=>({at:new Date(r.recorded_at),text:cut(r.lesson,entryShown*2)+(reported(r) ? " · only an outside report" : "")})),
     ...ratings.map(r=>({at:r.at,text:"The owner rated a reply "+(r.rating==="positive" ? "good" : "bad")+": "+cut(r.comment,entryShown)})),
   ].sort((a,b)=>b.at.getTime()-a.at.getTime());
   if(!lines.length)return;
-  let note="What came of my suggestions\nFor: deciding what to suggest next";
+  let note="What came of my suggestions and work\nFor: deciding what to suggest or do next";
   for(const {at,text} of lines){
-    const line="\n- "+at.toISOString().slice(0,10)+" · "+text.replace(/\s+/g," ").trim();
+    const line="\n- "+localClock(at,zone).today+" · "+text.replace(/\s+/g," ").trim();
     if(note.length+line.length>limit)break;
     note+=line;
   }
@@ -185,7 +218,8 @@ const ended=(text:string)=>/[.!?…]$/.test(text.trim()) ? text.trim() : text.tr
 
 // Preserve the period the source actually measured. Never add income,
 // changes in sales and owner estimates into one alleged savings figure.
-export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeFormat){
+export function dailySummary(rows:CafeKnowledge[],day:string,zone:string){
+  const dayOf=(at:number|string)=>localClock(at,zone).today;
   const basis=new Map<string,KnowledgeVersion>();
   const current=rows.filter(r=>!r.role && !r.retired && !r.basis_changed && r.status!=="contradicted" &&
     !r.evidence?.daily);
@@ -195,13 +229,13 @@ export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeF
   for(const row of current){
     const e=row.evidence;
     if(!e)continue;
-    const today=date.format(new Date(e.outcome && e.invocation ? row.effective_from : row.recorded_at))===day;
+    const today=dayOf(e.outcome && e.invocation ? row.effective_from : row.recorded_at)===day;
     if(e.choice?.accepted && e.review && !conclusions.has(row.id)){
-      lines.push("In progress: "+ended(doing(row))+" Checked "+date.format(new Date(e.review.due*1000))+".");
+      lines.push("In progress: "+ended(doing(row))+" Checked "+dayOf(e.review.due*1000)+".");
     }else if(today && e.implementation && conclusions.has(e.implementation.decision.id)){
       // The result says it already.
-    }else if(today && (e.outcome || e.report || e.implementation || e.mail || e.delivery)){
-      lines.push(e.outcome ? ended(row.lesson) : row.subject+": "+ended(row.lesson));
+    }else if(today && (e.outcome || e.report || e.implementation || e.mail || e.delivery || e.work)){
+      lines.push(e.outcome || e.work ? ended(row.lesson) : row.subject+": "+ended(row.lesson));
     }else if(e.review && !e.choice && row.kind==="decision" &&
       (!row.effective_until || Date.parse(row.effective_until)>Date.now())){
       lines.push("Needs your yes or no: "+ended(doing(row)));

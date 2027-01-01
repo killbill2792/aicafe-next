@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { AlertDialog } from "radix-ui";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { Mark, type AvatarFamily } from "./avatar";
+import { deviceWords, deviceZone, localClock } from "../application/cafe-clock";
 import { Icon } from "./icons";
 import type { Answer } from "./managed-conversation-adapter";
 
@@ -57,7 +59,7 @@ export function viewToHash(view: View) {
 }
 export function hashToView(hash: string): View {
   const h = hash.replace(/^#/, "");
-  if (h.startsWith("google-consent?") || h.startsWith("instagram-consent?") || h.startsWith("square-consent?")) return { name: "connections" };
+  if (h.startsWith("google-consent?") || h.startsWith("social-consent?") || h.startsWith("square-consent?")) return { name: "connections" };
   const m = h.match(/^(?:thread-(.+)|employee-([^/]+)(?:\/(.+))?)$/);
   if (m) return m[1] ? { name: "thread", id: decodeURIComponent(m[1]) }
     : { name: "employee", id: decodeURIComponent(m[2]), ...(m[3] ? { section: decodeURIComponent(m[3]) } : {}) };
@@ -101,21 +103,40 @@ export function Ambient() {
 
 export function timeGroup(seconds?: number) {
   if (!seconds) return "Earlier";
-  const d = new Date(seconds * 1000), now = new Date();
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = (day(now) - day(d)) / 86400000;
+  const day = (at: number) => Date.parse(localClock(at, deviceZone()).today);
+  const diff = (day(Date.now()) - day(seconds * 1000)) / 86400000;
   if (diff <= 0) return "Today";
   if (diff === 1) return "Yesterday";
   if (diff < 7) return "Previous 7 days";
   return "Earlier";
 }
 
+/** How long ago for the person reading, on their own device: a time today, then "Yesterday", a weekday or a date. */
 export function relativeTime(seconds?: number) {
   if (!seconds) return "";
-  const d = new Date(seconds * 1000);
-  const group = timeGroup(seconds);
-  if (group === "Today") return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const at = seconds * 1000, group = timeGroup(seconds);
+  if (group === "Today") return deviceWords(at, { hour: "numeric", minute: "2-digit" });
   if (group === "Yesterday") return "Yesterday";
-  if (group === "Previous 7 days") return d.toLocaleDateString(undefined, { weekday: "short" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (group === "Previous 7 days") return deviceWords(at, { weekday: "short" });
+  return deviceWords(at, { day: "numeric", month: "short" });
+}
+
+/** The one question before something is taken away: a connection, a person, a note, a conversation. Give it the button that
+ * asks, or `open` when something else does. */
+export function AreYouSure({ question, children, action, keep = "Cancel", onYes, button, open, onOpenChange }: {
+  question: string; children: React.ReactNode; action: string; keep?: string; onYes: () => void;
+  button?: React.ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void;
+}) {
+  return <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+    {button && <AlertDialog.Trigger asChild>{button}</AlertDialog.Trigger>}
+    <AlertDialog.Portal>
+      <AlertDialog.Overlay className="scrim" />
+      <AlertDialog.Content className="modal small">
+        <AlertDialog.Title className="h">{question}</AlertDialog.Title>
+        <AlertDialog.Description>{children}</AlertDialog.Description>
+        <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">{keep}</button></AlertDialog.Cancel>
+          <AlertDialog.Action asChild><button className="btn danger" onClick={onYes}>{action}</button></AlertDialog.Action></div>
+      </AlertDialog.Content>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>;
 }

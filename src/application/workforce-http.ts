@@ -1,8 +1,8 @@
-import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
+import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs, withResults, stillCounts } from "./decision-review";
 import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
+import { localClock } from "./cafe-clock";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
-import {publication} from "./publication";
 import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { routine } from "./routines";
@@ -12,7 +12,8 @@ import { authorized, conversationInputParts, failure, imageResponse, json, noCac
 import { answerDecidedPlan, eventsResponse, listen, takenMessage } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
-import type { ReviewEntry } from "./workspace-contract";
+import type { Chore, JobEntry, MethodEntry, ReviewEntry, WorkMeasures } from "./workspace-contract";
+import { jobEntry, shownJob, workMeasures } from "./jobs";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
 import type { WorkspaceFile } from "../integration/vercel-desktop";
@@ -20,6 +21,9 @@ import type { WorkspaceFile } from "../integration/vercel-desktop";
 const text = z.string().trim().min(1);
 const uuid = z.uuid();
 const profile = z.object({ name: text, role: text, objectives: text });
+/** How often an owner's own responsibility is due, on days that exist. */
+const every = <T extends string>(period: T, days: number) => z.strictObject({ every: z.literal(period), on: z.array(z.number().int().min(1).max(days)).min(1).max(days).optional() });
+const howOften = z.union([z.strictObject({ every: z.enum(["day", "quarter"]) }), every("week", 7), every("month", 31)]);
 const create = profile.extend({ id: uuid, autonomous: z.boolean().default(true) });
 const appearance = z.object({
   kind: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
@@ -84,10 +88,11 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       // particular completed turn. Never link a session outside this scope.
       const deliveredSessionId = delivery?.session_id === existing.target.session_id
         ? existing.target.session_id : null;
+      const refused = delivery && await workforce.refusedDelivery(owner, current, existing, delivery);
       return json({ ...routineSummary(existing), latestDelivery: delivery ? {
         id: delivery.id, sessionId: deliveredSessionId,
         status: delivery.status, createdAt: delivery.created_at, scheduledAt: delivery.scheduled_at,
-        source: delivery.source.type,
+        source: delivery.source.type, ...(refused ? { refused } : {}),
       } : null });
     });
   }
@@ -140,10 +145,8 @@ export async function workforceRequest(request: Request, path: string[]) {
     const [id, operation, child, ...rest] = path;
     if(id==="publication-metrics" && !operation && request.method==="POST")
       return json(await workforce.publicationMetrics(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
-    if(id==="publication-preview" && !operation && request.method==="POST") {
-      const {account,original,binding}=await workforce.publicationPreview(owner,await input(request,publication));
-      return json({account,original,binding});
-    }
+    if(id==="action-preview" && !operation && request.method==="POST")
+      return json(await workforce.actionPreview(owner,await input(request,z.object({id:z.string().min(1).max(512),session:z.string().min(1).max(256),tool:z.string().min(1).max(64),arguments:z.record(z.string(),z.unknown())}).strict())));
     if (!id) {
       const activity = request.method === "GET" ? await workforce.workspaceActivity(owner) : undefined;
       if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({
@@ -191,9 +194,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       if (!operation && request.method === "GET") {
         const params = new URL(request.url).searchParams;
         if (params.has("brief")) return workforce.withOwnerRead(owner, async connection => {
-          const profile = await workforce.store.cafeProfile(owner.businessId,connection);
-          const timeZone = profile?.timezone ?? "UTC";
-          const date = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"});
+          const timeZone = await workforce.cafeZone(owner.businessId,connection), dayOf = (at:number|string) => localClock(at,timeZone).today;
           const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,reviewHistory:true,forOwner:owner.userId,asOf:new Date().toISOString()},connection);
           const records = Array.isArray(rows) ? rows : rows.knowledge;
           const outcomes = new Map(records.flatMap(row => {
@@ -221,7 +222,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named},connection) : [];
           for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
             if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
-              plans.push({id:row.id,revision:row.revision,...(row.evidence?.proof?.of ? {of:row.evidence.proof.of} : {}),employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
+              plans.push({id:row.id,revision:row.revision,...(row.evidence?.proof?.of ? {of:row.evidence.proof.of} : {}),employeeId:row.contributor_id,day:dayOf(row.recorded_at),
                 doing:row.lesson,next:"Set a goal for it, check it and tell you how it went",due:"",state:"Needs your yes",actions:[],deliveries:[],adoption:"unknown"});
           }
           for (const decision of records) {
@@ -244,7 +245,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
               employee.work_session_id && decision.contributor_id===employee.id;
             // A proposal shows the days it would run if the owner said yes now.
-            const period = pending && review.period ? trialDays(review.period,date.format(Date.now())) : review.period;
+            const period = pending && review.period ? trialDays(review.period,dayOf(Date.now())) : review.period;
             const dueAt = period && period !== review.period ? reviewAt(period,timeZone) : review.due;
             const due = pending && review.period && !period ? true : dueAt*1000 <= Date.now();
             const actions: ReviewEntry["actions"] = [];
@@ -270,8 +271,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             for (const row of emails.get(key) ?? []) {
               const delivery = row.evidence!.delivery!;
               const receipt = delivery.state === "sent" && row.author_id === owner.userId
-                ? await workforce.store.workRequest(connection,{kind:delivery.channel==="Instagram"?"publication":"email",businessId:owner.businessId,
-                    requesterId:owner.userId,id:delivery.request}) : undefined;
+                ? await workforce.actionReceipt(owner,delivery.request,connection) : undefined;
               deliveries.push({revision:row.revision,post:!!delivery.post && !!receipt?.native_id,
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
@@ -284,7 +284,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               ...(staff ? {thread:{name:staff.name,...(staff.words ? {said:staff.words} : {})}} : {}),
               ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),
               ...(pending ? {goal:{target:review.target,unit:measure.unit},...(review.of ? {of:review.of} : {})} : {}),
-              id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
+              id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:dayOf(recorded),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,
               needsSource:!!changed || evidence?.result==="inconclusive", ask:!changed && evidence?.result==="unknown" && actions.includes("observed"),
               ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
@@ -304,7 +304,19 @@ export async function workforceRequest(request: Request, path: string[]) {
             return calls.length ? [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:calls.join(", ")}] : [];
           });
           const dropped = await workforce.store.withdrawnDecisions(owner.businessId,connection);
-          return json({handoffs,daily,plans,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const chores: Chore[] = (await workforce.store.chores(owner.businessId,connection)).map(({at,...chore})=>({...chore,at:new Date(at).toISOString()}));
+          const since = Date.now()-28*86_400_000, work = await workforce.asItStands(owner,await workforce.store.jobs(owner,connection,{since}),connection), current = employees.filter(e=>e.authorized_by===owner.userId);
+          // A plan is listed as a plan, and what the owner has to answer is asked already.
+          const jobs: JobEntry[] = work.filter(job=>shownJob(job) && !job.work.plan && job.status!=="scheduled" && job.status!=="in_progress" && !(job.status==="waiting" && job.work.wait?.on==="owner")).map(job=>jobEntry(job,timeZone));
+          const measures: WorkMeasures[] = current.map(e=>({employeeId:e.id,...workMeasures(work.filter(job=>job.employeeId===e.id),
+            records.flatMap(row=>{
+              const result = row.evidence?.work?.result ?? row.evidence?.outcome?.result;
+              return result && row.contributor_id===e.id && stillCounts(row) && new Date(row.recorded_at).getTime()>=since ? [result] : [];
+            }))}));
+          const saved = await workforce.store.cafeKnowledge(owner.businessId,{asOf:new Date().toISOString()},connection), all = Array.isArray(saved) ? saved : saved.knowledge;
+          const methods: MethodEntry[] = withResults(all.filter(row=>row.kind==="playbook" && row.status!=="contradicted"),all).map(row=>
+            ({id:row.id,employeeId:row.contributor_id,title:row.subject,...(row.record ?? {level:"untested",met:0,missed:0})}));
+          return json({jobs,measures,methods,handoffs,daily,plans,chores,dropped,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
@@ -439,7 +451,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const change = request.method === "PATCH" && child
         ? { cardId: child, ...await input(request, z.object({ active: z.boolean() })) }
         : request.method === "POST" && !child
-          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600) }))
+          ? await input(request, z.object({ title: text.max(80), instructions: text.max(600), due: howOften.optional() }))
           : undefined;
       if (change) {
         const saved = await workforce.switchResponsibility(owner, id, change);

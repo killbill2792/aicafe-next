@@ -6,7 +6,8 @@ import {getCache} from "@vercel/functions";
 import type {RuntimeCache} from "@vercel/functions";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
-export type ToastFailure = "invalid_request"|"invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
+/** `saved_connection_unavailable`: AI Cafe's own database did not answer. Every other one is about Toast or what was asked of it. */
+export type ToastFailure = "invalid_request"|"invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"saved_connection_unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
 export class ToastApiError extends Error {
   constructor(public readonly category:ToastFailure, public readonly status?:number, public readonly retryAt?:string, public readonly toastCode?:string, public readonly toastMessage?:string) {
     super("Toast request failed: "+category);
@@ -16,6 +17,18 @@ export class ToastApiError extends Error {
 // Toast identifiers are RFC-4122-formatted UUIDs of more than one version.
 export const GUID=z.uuid();
 const tokenSchema=z.object({token:z.object({accessToken:z.string().min(1),expiresIn:z.number().positive()})});
+const restaurantSchema=z.looseObject({guid:GUID,general:z.looseObject({timeZone:z.string().min(1),
+  closeoutHour:z.number().int().min(0).max(12),
+  name:z.string().nullish()})});
+async function login(origin:string,clientId:string,clientSecret:string):Promise<Response> {
+  try {
+    return await fetch(origin+"/authentication/v1/authentication/login",{
+      method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({clientId,clientSecret,userAccessType:"TOAST_MACHINE_CLIENT"}),
+    });
+  }catch {throw new ToastApiError("timeout");}
+}
 const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 /** Toast requires a numeric timezone offset without the ISO colon; query-string
  * plus signs must be percent-encoded. The existing UTC-offset convention is safe. */
@@ -125,6 +138,31 @@ export function toastNextPageQuery(
   return Object.fromEntries(nextEntries);
 }
 
+/** What Toast itself says about keys an owner gives, asked before anything of the café's connection changes:
+ * whether it accepts them, and each location's own name, time zone and closing hour. */
+export async function checkToastKeys(origin:string,clientId:string,clientSecret:string,restaurantGuids:readonly string[]) {
+  const trusted=trustedToastOrigin(origin),answer=await login(trusted,clientId,clientSecret);
+  // A login Toast can't read (400) is a mistyped ID or secret, like one it doesn't know.
+  if(!answer.ok)throw answer.status===400?new ToastApiError("authentication",400):failure(answer.status,"authentication");
+  const parsed=tokenSchema.safeParse(await answer.json().catch(()=>null));
+  if(!parsed.success)throw new ToastApiError("invalid_response");
+  const found:{guid:string;name?:string|null;timeZone:string;closeoutHour:number}[]=[];
+  for(const guid of restaurantGuids){
+    if(!GUID.safeParse(guid).success)throw new ToastApiError("unauthorized_location");
+    let res:Response;
+    try {
+      res=await fetch(trusted+"/restaurants/v1/restaurants/"+guid,{redirect:"error",signal:AbortSignal.timeout(12000),
+        headers:{"Authorization":"Bearer "+parsed.data.token.accessToken,"Toast-Restaurant-External-ID":guid,"Accept":"application/json"}});
+    }catch {throw new ToastApiError("timeout");}
+    if(!res.ok)throw [400,401,403,404].includes(res.status)?new ToastApiError("unauthorized_location",res.status):failure(res.status);
+    const restaurant=restaurantSchema.safeParse(await res.json().catch(()=>null));
+    if(!restaurant.success)throw new ToastApiError("invalid_response");
+    const {name,timeZone,closeoutHour}=restaurant.data.general;
+    found.push({guid,name,timeZone,closeoutHour});
+  }
+  return found;
+}
+
 type Credential={api_origin:string;client_id:string;client_secret_enc:string;configuration_version:number|string;
   bearer_token_enc:string|null;bearer_expires_at:string|null;retry_after:string|null;
   scopes_available?:Record<string,unknown>|null};
@@ -190,7 +228,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
         .eq("business_id",businessId).neq("state","disconnected").maybeSingle(),
       db.from("toast_location_mappings").select(locationColumns).eq("business_id",businessId),
     ]);
-    if(credential.error||locations.error)throw new ToastApiError("unavailable");
+    if(credential.error||locations.error)throw new ToastApiError("saved_connection_unavailable");
     const parsed=savedConnection.safeParse({businessId,credential:credential.data??null,locations:locations.data??[]});
     if(!parsed.success)throw new ToastApiError("invalid_response");
     return parsed.data;
@@ -245,7 +283,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
         .eq("api_origin", expected.api_origin).eq("client_id", expected.client_id)
         .neq("state", "disconnected").select("business_id").maybeSingle()
       : await update;
-    if (result.error) throw new ToastApiError("unavailable");
+    if (result.error) throw new ToastApiError("saved_connection_unavailable");
     if (expected && !result.data) { await forget(); throw new ToastApiError("authorization_changed", 409); }
     await forget();
   }
@@ -275,23 +313,14 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
         if(current.retry_after&&Date.parse(current.retry_after)>Date.now())
           throw new ToastApiError("rate_limited",429,current.retry_after);
         const {data:claimed,error:claimError}=await db.rpc("toast_claim_auth_lease",{p_business_id:businessId});
-        if(claimError)throw new ToastApiError("unavailable");
+        if(claimError)throw new ToastApiError("saved_connection_unavailable");
         if(!claimed){await wait(400);continue;}
         try{
           // A token may have been refreshed while this worker claimed its lease.
           const latest=await row(expected),already=validCached(latest);
           if(already){await connection(true);return already;}
           const origin=trustedToastOrigin(latest.api_origin);
-          let res:Response;
-          try {
-            res=await fetch(origin+"/authentication/v1/authentication/login",{
-              method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
-              headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({clientId:latest.client_id,
-                clientSecret:decryptToken(latest.client_secret_enc),
-                userAccessType:"TOAST_MACHINE_CLIENT"}),
-            });
-          }catch {throw new ToastApiError("timeout");}
+          const res=await login(origin,latest.client_id,decryptToken(latest.client_secret_enc));
           if(!res.ok){
             if(res.status===429){
               const retryAt=toastRetryAt(res);
@@ -310,7 +339,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
             p_ciphertext:encryptToken(accessToken),
             p_expires_at:new Date(Date.now()+expiresIn*1000).toISOString(),
           });
-          if(saveError)throw new ToastApiError("unavailable");
+          if(saveError)throw new ToastApiError("saved_connection_unavailable");
           if(!committed)continue; // Lease expired or credential rotated. Never use stale token.
           await connection(true);
           return accessToken;
@@ -336,7 +365,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
     const retryAt=toastRetryAt(response);
     const hash=createHash("sha256").update(clientId).digest("hex");
     const {error}=await db.rpc("toast_claim_client_budget",{p_hash:hash,p_block_until:retryAt});
-    if(error)throw new ToastApiError("unavailable");
+    if(error)throw new ToastApiError("saved_connection_unavailable");
     const ttl=Math.ceil((Date.parse(retryAt)-Date.now())/1000);
     if(ttl>0)try { await cache.set(blockKey(clientId),retryAt,{ttl,name:"toast-client-block"}); } catch { /* Toast still answers 429. */ }
   }
@@ -411,7 +440,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
           const {error}=await db.rpc("toast_invalidate_token_if_match",{
             p_business_id:businessId,p_expected_ciphertext:latest.bearer_token_enc,
           });
-          if(error)throw new ToastApiError("unavailable");
+          if(error)throw new ToastApiError("saved_connection_unavailable");
           // The rejected token may still be saved on other instances.
           await forget();
           bearer=await token(pinned);
@@ -462,9 +491,7 @@ export function createToastClient(db:SupabaseClient,businessId:string,cache:Toas
   }
   async function fetchRestaurantInfo(restaurantGuid:string,allowUnverified=false,deadlineAt?:number) {
     return request("/restaurants/v1/restaurants/"+restaurantGuid,restaurantGuid,
-      z.looseObject({guid:GUID,general:z.looseObject({timeZone:z.string().min(1),
-      closeoutHour:z.number().int().min(0).max(12),
-      name:z.string().nullish()})}),{allowUnverified,deadlineAt});
+      restaurantSchema,{allowUnverified,deadlineAt});
   }
   return {request,fetchRestaurantInfo,assertSourceAccess,verifiedLocations,forget};
 }
@@ -481,7 +508,7 @@ export async function reconcileSavedToastConnections(db:SupabaseClient,cache:Toa
     db.from("toast_api_credentials").select("business_id,state,"+fingerprintColumns),
     db.from("toast_location_mappings").select("business_id,"+locationColumns),
   ]);
-  if(credentials.error||locations.error)throw new ToastApiError("unavailable");
+  if(credentials.error||locations.error)throw new ToastApiError("saved_connection_unavailable");
   const credentialRows=(credentials.data??[]) as unknown as {business_id:string;state:string}[];
   const locationRows=(locations.data??[]) as unknown as {business_id:string}[];
   const current:Record<string,string>={};

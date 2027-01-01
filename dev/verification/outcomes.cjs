@@ -50,7 +50,7 @@ function inventory(ref) {
 // Parse only literal named tests. Compare executable callback syntax, stripping
 // comments and formatting. Unknown/dynamic names cannot satisfy a regression.
 function bodies(text, file) {
-  const ts=require('typescript');
+  const ts=require(require('./architecture-paths.cjs').kitCompiler());
   const ast=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true);
   const printer=ts.createPrinter({removeComments:true});
   const result=new Map();

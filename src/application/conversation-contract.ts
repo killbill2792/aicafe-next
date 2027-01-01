@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { v5 as uuidv5 } from "uuid";
+import { actionId, actionTitle, actionTools, readAction } from "./owner-actions";
 import type { AgentSessionItem } from "../ai/managed-agents";
 
 export function readQuote(text: string): { quote?: string; text: string } {
@@ -62,6 +62,8 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   arguments?: Record<string, unknown>;
   output?: unknown;
   failed?: boolean;
+  /** On a read that worked: the connected service it came from, `computer` or `web`. The answer names it (`tool-labels.ts`). */
+  source?: string;
   /** On a question from the live stream: what was asked, sealed by the server, returned with an answer given before OpenAI saves it. */
   asked?: string;
   /** The turn the owner's answer started, when it came after the call's own turn ended. */
@@ -74,8 +76,7 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
 
 /** Employee function tools that wait for the owner. See docs/owner-requests.md. */
 export const promptUserName = "prompt_user";
-export const ownerRequestTools = [promptUserName, "request_routine", "send_email", "request_instagram"] as const;
-export type OwnerRequestTool = typeof ownerRequestTools[number];
+export const ownerRequestTools: readonly string[] = [promptUserName, ...actionTools];
 
 /** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
  * details, questions and their choices) in plain words. Generated ids are left out, except the one that says which
@@ -110,13 +111,20 @@ export function oneQuestion(args: unknown) {
     ...(options.length ? ["Choices: " + options.map(({ label, description }) => label + (description ? " (" + description + ")" : "")).join("; ")] : [])].join("\n") || undefined;
 }
 
+/** Every saved plan a card asks about, however many questions it has. */
+export function askedPlans(args: unknown) {
+  const read = ownerQuestions.safeParse(args);
+  return [...new Set((read.success ? read.data.questions : []).flatMap(question => question.options ?? []).flatMap(option => option.proposal ? [option.proposal.id] : []))];
+}
+
 /** The record of a question an employee asked, read from its own call. The catalog and the provider's webhook both save it,
  * and whichever comes first is kept, so both build it here. */
 export function askedQuestion(employeeId: string, sessionId: string, call: { call_id: string; arguments: unknown }, kind: string) {
   let args = call.arguments;
   if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
+  const plan = onlyPlan(args)?.yes.proposal, plans = plan ? [] : askedPlans(args);
   return { employeeId, sessionId, callId: call.call_id, key: questionKey(employeeId, args), title: questionTitle(args),
-    ownerPresent: kind === "conversation", text: oneQuestion(args), plan: onlyPlan(args)?.yes.proposal };
+    ownerPresent: kind === "conversation", text: oneQuestion(args), plan, ...(plans.length ? { plans } : {}) };
 }
 
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
@@ -126,7 +134,7 @@ export type { OwnerQuestionRecord } from "../business/workforce-store";
 
 export type OwnerPrompt = NativeTraceItem & {
   type: "function_call";
-  name: OwnerRequestTool;
+  name: string;
   call_id: string;
   arguments: Record<string, unknown>;
 };
@@ -319,7 +327,7 @@ export type ApprovalDecision = "approve" | "deny" | "cancel";
 
 /** Tools that answer from the app's own memory or team, so nothing they return was measured. */
 export const ownTools: ReadonlySet<string> = new Set(["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge","propose_plan",
-  "universal_reference","employee_profile","list_coworkers","message_coworker"]);
+  "universal_reference","employee_profile","list_coworkers","message_coworker","owner_photos"]);
 
 /** Tools that draw what the owner sees. They bring nothing from a source and change nothing. */
 export const drawingTools: ReadonlySet<string> = new Set(["read_me","show_widget","edit_widget","render_spec","render_chart"]);
@@ -433,69 +441,33 @@ export function sameInput(item: ConversationItem, content: ConversationInput["co
 }
 
 export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
-  return item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
+  return item.type === "function_call" && ownerRequestTools.includes(item.name ?? "")
     && item.status === "completed" && !!item.call_id && !!item.arguments && item.output === undefined;
 }
 
-export function routineApprovalId(turnId: string, callId: string) {
-  return "routine:" + turnId + ":" + callId;
+/** The tool behind an approval, named with its service when it is not the café's own. */
+export const approvalTool = ({ server, tool }: Pick<ConversationApproval, "server" | "tool">) => server && server !== "aicafe" && tool ? server + "/" + tool : tool ?? "approval";
+/** The sign-in page a computer request names, when a website needs the owner's username and password. Google has its own
+ * connection, so its sign-ins stay on the screen, beside the offer to connect it. */
+export function signInPage(args: unknown): URL | undefined {
+  if (typeof args === "string") { try { args = JSON.parse(args); } catch { return undefined; } }
+  const page = args && typeof args === "object" ? (args as { signIn?: unknown }).signIn : undefined;
+  const url = typeof page === "string" ? URL.parse(page) : null;
+  return url && url.protocol === "https:" && !url.username && !url.password && !/(^|\.)google\.com$/.test(url.hostname) ? url : undefined;
 }
-export function publicationApprovalId(turn:string,call:string,args:Record<string,unknown>) {
-  return "publication:"+turn+":"+call+":"+uuidv5(JSON.stringify(args),uuidv5.URL);
-}
-const requiredLine=z.string().trim().min(1).regex(/^[^\r\n]+$/);
-const outreachFields={source:requiredLine,reason:requiredLine,previousContact:requiredLine,asOf:z.iso.date()};
-export const emailPurpose=z.discriminatedUnion("type",[
-  z.object({type:z.literal("order"),item:requiredLine,packs:z.int().positive(),packSize:requiredLine,
-    price:z.number().positive(),currency:z.string().regex(/^[A-Z]{3}$/),expiresAt:z.iso.datetime({offset:true})}).strict(),
-  z.object({type:z.literal("event"),...outreachFields}).strict(),
-  z.object({type:z.literal("outreach"),...outreachFields}).strict(),
-]);
-export type EmailPurpose=z.infer<typeof emailPurpose>;
-export function orderTerms(terms:Extract<EmailPurpose,{type:"order"}>){
-  if(!Intl.supportedValuesOf("currency").includes(terms.currency))return;
-  const digits=new Intl.NumberFormat("en",{style:"currency",currency:terms.currency}).resolvedOptions().maximumFractionDigits!;
-  const minor=Math.round(terms.price*10**digits);
-  if(minor/10**digits!==terms.price || !Number.isSafeInteger(terms.packs*minor))return;
-  return {packs:terms.packs,currency:terms.currency,total:terms.packs*minor/10**digits};
-}
-export function approvedText(body:string,purpose?:EmailPurpose) {
-  if(purpose?.type!=="order")return body.trim();
-  const terms=orderTerms(purpose);
-  if(!terms)return;
-  return body.trim()+"\n\nPurchase order · "+purpose.item+"\n"+purpose.packs+" packs ("+purpose.packSize+") × "+
-    purpose.price+" "+purpose.currency+" per pack. Maximum total "+terms.total+" "+terms.currency+". Valid until "+purpose.expiresAt+".";
-}
-
-export function emailApprovalId(turnId: string, callId: string, args: Record<string, unknown>) {
-  // A change to any visible field invalidates the old decision. The ID is
-  // a content version only. Current owner and native call checks still apply.
-  const version = uuidv5(JSON.stringify([args.to, args.cc, args.subject, args.body, ...(args.decision === undefined ? [] : [args.decision]), ...(args.purpose===undefined?[]:[args.purpose])]), uuidv5.URL);
-  return "email:" + turnId + ":" + callId + ":" + version;
-}
-
-/** Owner requests decided with a yes or no use the approval card: a recurring routine (Add/Dismiss)
- * and an email (Send/Discard). Questions use the question card instead. */
+/** How a sign-in went, and what is saved for the website a request asks for, as its card reads them. */
+export type SignInOutcome = "signed_in" | "refused" | "more" | "elsewhere" | "blocked" | "no_form" | "unreachable";
+/** Another request the same sign-in answered, by its conversation, turn and call. */
+export type SameSignIn = { session: string; turnId: string; callId: string };
+export type SavedSignIn = { username?: string; trying?: boolean; outcome?: SignInOutcome };
+/** What an employee asks to do in the owner's name, as the approval its card draws. It holds the saved request itself. */
 export function ownerRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {
-  if (item.name === "request_instagram")
-    return {id:publicationApprovalId(item.turn_id,item.call_id,item.arguments),turnId:item.turn_id,
-      tool:item.name,server:"aicafe",message:"Instagram approval",arguments:item.arguments};
-  if (item.name === "send_email") {
-    const { to, subject } = item.arguments as Record<string, unknown>;
-    if (!Array.isArray(to) || !to.length || typeof subject !== "string" || !subject.trim()) return;
-    return { id: emailApprovalId(item.turn_id, item.call_id, item.arguments), turnId: item.turn_id, tool: "send_email", server: "aicafe",
-      message: `Send the email “${subject}”`, arguments: item.arguments };
-  }
-  const schedule = item.name === "request_routine" ? item.arguments.schedule : undefined;
-  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) return;
-  const { name, expression, timezone, instructions } = schedule as Record<string, unknown>;
-  if (![name, expression, timezone, instructions].every(value => typeof value === "string" && value.trim())) return;
-  return { id: routineApprovalId(item.turn_id, item.call_id), turnId: item.turn_id, tool: "request_routine", server: "aicafe",
-    message: `Add the routine “${name}”`,
-    arguments: { type: "periodic", name, expression, timezone, instructions } };
+  if (item.name === promptUserName) return;
+  return { id: actionId(item), turnId: item.turn_id, tool: item.name, server: "aicafe",
+    message: actionTitle(readAction(item.name, item.arguments)), arguments: item.arguments };
 }
 
-export function isOpenOwnerRequest(history: Pick<ConversationHistory, "items" | "kind">, callId: string, turnId: string, name?: OwnerRequestTool) {
+export function isOpenOwnerRequest(history: Pick<ConversationHistory, "items" | "kind">, callId: string, turnId: string, name?: string) {
   return openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === turnId && (!name || item.name === name));
 }
 
@@ -593,6 +565,14 @@ export const standingInputs: readonly string[] = [standingHandover, standingStar
 export const planPrefix = "The owner approved this plan: ";
 /** Gives the owner's words about a plan to the employee whose plan it is, before it is decided or once it was checked. */
 export const planReply = "The owner wrote about this plan. Their words are not a yes or a no to it: ";
+/** What the owner sees of an input the app sent for them about a plan: their own words, over the plan they are about. The
+ * rest of it is for the employee. */
+export function planMessage(text: string) {
+  const prefix = [planReply, planPrefix].find(start => text.startsWith(start)), end = text.lastIndexOf("\n");
+  if (!prefix || end < prefix.length) return;
+  const sent = fields(text.slice(end + 1)), words = prefix === planReply ? sent.ownerWords : sent.decision && (sent.ownerNote ?? "Approved");
+  return typeof words === "string" && words ? { text: words, quote: text.slice(prefix.length, end) } : undefined;
+}
 /** Whether the app itself wrote an input in standing work. */
 export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix) || text.startsWith(planReply);
 

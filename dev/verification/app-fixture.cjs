@@ -144,7 +144,7 @@ async function startSupabase(db) {
       const account = url.searchParams.get("grant_type") === "password" ? accounts.get(input.email)
         : [...accounts.values()].find(a => a.user.id === input.refresh_token) ?? accounts.get(ownerEmail);
       if (!account || (url.searchParams.get("grant_type") === "password" && input.password !== account.password)) {
-        return send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials", code: "invalid_credentials" });
+        return send(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
       }
       if (!account.confirmed) return send(res, 400, { code: "email_not_confirmed", error_code: "email_not_confirmed", msg: "Email not confirmed" });
       return send(res, 200, session(account));
@@ -298,7 +298,8 @@ function emulator() {
     return { ...text(turn, "user", ""), content };
   };
   const inputText = (messages) => messages.flatMap(message => message.content)
-    .filter(part => part.type === "input_text").map(part => part.text).join("\n");
+    // The café's time comes with every message. The saved item keeps it, so the screens prove that they never show it.
+    .filter(part => part.type === "input_text" && !part.text.startsWith("<cafe_time>")).map(part => part.text).join("\n");
   // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
   // is a native async function call: the turn ends while it waits, and the owner's later answer starts a new turn.
   const present = (turn, tree) => ({
@@ -321,7 +322,7 @@ function emulator() {
   // An async function call never holds its turn: the provider ends the turn and accepts the result later.
   const asyncCall = (s, item) => s.tools.some((tool) => tool.type === "function" && tool.name === item.name && tool.async);
   function openPrompt(s, turn) {
-    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn
+    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine","request_desktop_handoff"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn
       && !s.items.some((result) => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn));
   }
 
@@ -354,7 +355,7 @@ function emulator() {
     clearTimeout(pendingFinishes.get(s));
     const finish = () => {
       if (openPrompt(s, turn)) {
-        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
+        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine","request_desktop_handoff"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
         s.status = "requires_action"; s.turns.at(-1).status = "waiting";
         emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
         // The recorded provider could report idle while the root turn was waiting.
@@ -488,11 +489,13 @@ function emulator() {
   // turn ends. Until it starts the session still reads idle. An input that arrives while a turn runs joins that turn.
   const startMs = 3000, pieceMs = 100;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const started = (s, input = "") => s.asOpenAI || input.startsWith("UI one connection ");
+  // Only for the journeys that ask for it, and for what joins their work or answers their question: other journeys share these chats.
+  const started = (s, input = "") => input.startsWith("UI one connection ") || !input && s.asOpenAI?.asks || s.asOpenAI?.running;
   function startAsOpenAI(s, input, messages = [], answer, result) {
     s.asOpenAI ??= { inputs: 0, waiting: [], running: false, finished: 0 };
     const work = s.asOpenAI;
     work.inputs++;
+    work.asks = input === "UI one connection question";
     work.waiting.push({ input, messages, answer, result });
     if (work.running) return;
     work.running = true;
@@ -820,6 +823,7 @@ function emulator() {
           for (const user of messages) {
             user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;
             s.items.push(user);
+            emit(s.id, { type: "agent.session.turn.item.added", item: user });
             emit(s.id, { type: "agent.session.turn.item.done", item: user });
           }
         }

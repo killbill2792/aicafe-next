@@ -7,7 +7,7 @@ import { WorkforceStore, type ResponsibilitySwitch } from "../business/workforce
 const owner = { businessId: "11111111-1111-4111-8111-111111111111", userId: "22222222-2222-4222-8222-222222222222" };
 const starter = (key: string) => ({ id: starterId(owner, key), business_id: owner.businessId, authorized_by: owner.userId });
 const on_ = (card_id: string, extra: Partial<ResponsibilitySwitch> = {}): ResponsibilitySwitch =>
-  ({ card_id, active: true, title: null, instructions: null, changed_at: "2026-12-27 10:00:00+00", ...extra });
+  ({ card_id, active: true, title: null, instructions: null, due: null, changed_at: "2026-12-27 10:00:00+00", ...extra });
 
 describe("responsibilities library", () => {
   it("gives every starter employee cards, each with a unique AICAFE ID, owner group, three steps and short instructions", () => {
@@ -34,6 +34,13 @@ describe("responsibilities library", () => {
     expect(responsibilityLibrary({ id: "33333333-3333-4333-8333-333333333333", business_id: owner.businessId, authorized_by: owner.userId }, [])).toBeUndefined();
   });
 
+  it("promises a post only where the café is connected, and says what to connect for the rest", () => {
+    const feature = (connected: Parameters<typeof responsibilityLibrary>[2]) => responsibilityLibrary(starter("growth"), [], connected)!.cards.find(c => c.id === "AICAFE:feature-of-the-week")!;
+    expect(feature([])).toMatchObject({ line: expect.stringContaining("posted on Instagram and Facebook,"), posts: { on: [], connect: ["Instagram", "Facebook"] } });
+    expect(feature(["instagram"])).toMatchObject({ line: expect.stringContaining("posted on Instagram,"), posts: { on: ["Instagram"], connect: ["Facebook"] } });
+    for (const card of libraryCards.filter(c => c.posts)) expect([card.line, ...card.steps, card.instructions].join(" "), card.id).not.toMatch(/Google/);
+  });
+
   it("adds nothing to an employee's instructions while nothing is on", () => {
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), []))).toBe("");
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:google-review-replies", { active: false })]))).toBe("");
@@ -58,9 +65,9 @@ describe("responsibilities library", () => {
     expect(on.endsWith("\n\n" + snapshot)).toBe(true);
   });
 
-  it("tells a switched-on employee to set up regular work with a routine request, and keeps each card's ask-first lines", () => {
+  it("tells a switched-on employee to do what is due in its existing work, and keeps each card's ask-first lines", () => {
     const on = switchedOnInstructions(switchedOnResponsibilities(starter("growth"), [on_("AICAFE:guest-photo-repost"), on_("AICAFE:todays-special-story")]));
-    expect(on).toContain("Set up any regular time one needs with a routine request");
+    expect(on).toContain("Do everything that is due in your existing working session. Ask for a separate routine only when the time one needs cannot fit there.");
     expect(on).toContain("send it only after the owner's yes");
     expect(on).toContain("prepare one Instagram Story the evening before");
     const hiring = switchedOnInstructions(switchedOnResponsibilities(starter("staffing"), [on_("AICAFE:hiring-help")]));
@@ -91,6 +98,8 @@ describe("responsibilities library", () => {
     const own = on_(id, { title: "Check the pastry case", instructions: "At 2 PM ask what is left." });
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [own]))).toContain(`${id} Check the pastry case: At 2 PM ask what is left.`);
     expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [{ ...own, active: false }]))).toBe("");
+    // When the owner said how often, the employee is told so in whatever language the rest is.
+    expect(switchedOnInstructions(switchedOnResponsibilities(starter("operations"), [{ ...own, title: "Revisar la caja", instructions: "Cuenta la caja.", due: { every: "week", on: [1, 5] } }]))).toContain(`${id} Revisar la caja (due every Monday and Friday): Cuenta la caja.`);
   });
 });
 

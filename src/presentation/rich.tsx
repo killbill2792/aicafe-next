@@ -1,12 +1,14 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, unstable_useInteractableState, useAuiState, type Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
-import { cloneElement, Component, isValidElement, useEffect, useState, type ReactNode } from "react";
+import { cloneElement, Component, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
+import { cafeWords, dateTime, isZone, zoneName } from "../application/cafe-clock";
 import { BrowserControl, ComputerPart, type ComputerAccess, type View } from "./live-browser";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { asQuestion, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useAsker, useReaction, yesNo, type OwnerResponse, type Said, type Settled } from "./decision-card";
+import { SignInForm, signInWords, useSavedSignIn } from "./sign-in";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -19,10 +21,11 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool, verdictComponent } from "../application/generative-ui";
-import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
+import { signInPage, type SignInOutcome, ownerSaid, onlyPlan, planChoice, promptContext, promptControls, promptQuestions } from "../application/conversation-contract";
+import { actionKnown, actionOutcome, actionProblem, actionTools, actionView, actionWords, nativeAction, readAction, serviceNames, services, type ActionAnswer, type ActionPlace, type ActionView, yesWaitsFor } from "../application/owner-actions";
 import { Icon } from "./icons";
 import { useNav, type Panel } from "./ui";
-import { namesPlan, planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
+import { namesPlan, planRows, workspaceEndpoints, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
@@ -144,7 +147,9 @@ const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, action
 
 type ToolPart = React.ComponentProps<import("@assistant-ui/react").ToolCallMessagePartComponent>;
 /** One of the café's own pictures, opened with the owner's sign-in. */
-function CafePicture({ imageId, alt }: { imageId: string; alt: string }) {
+function CafePicture({ imageId, alt, onShown }: { imageId: string; alt: string;
+  /** Given where the picture is part of a decision: it says once the owner can see it, and offers no download. */
+  onShown?: (imageId: string) => void }) {
   const account = useAccount();
   const [src, setSrc] = useState<string>();
   const [type, setType] = useState("");
@@ -161,11 +166,11 @@ function CafePicture({ imageId, alt }: { imageId: string; alt: string }) {
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [account, imageId, attempt]);
   return <figure className="rich cafe-image">
-    {src ? <img src={src} alt={alt}/> : failed
+    {src ? <img src={src} alt={alt} onLoad={() => onShown?.(imageId)}/> : failed
       ? <p className="p-3" role="alert">This picture could not be loaded.{" "}
           <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
       : <p className="p-3" role="status">Loading the picture…</p>}
-    {src && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
+    {src && !onShown && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
   </figure>;
 }
 
@@ -239,26 +244,10 @@ function approvalSettled(approval: ToolPart["approval"], subject: string, answer
 
 type Respond = (response: OwnerResponse) => Promise<unknown> | void;
 
-/** Any native approval that waits for a yes or a no (docs/owner-requests.md). It is the owner's to answer even as the
- * employee keeps working. The provider takes only the decision, so there is no line to write on. */
-export function OwnerApproval(props: ToolPart & { children?: ReactNode }) {
-  const label = toolLabel(props.toolName);
-  const subject = label === toolLabel(undefined) ? toolLabel("approval") : label;
-  const settled = approvalSettled(props.approval, subject, props.approval?.approved ? "Approved" : undefined);
-  const said = useReaction(settled);
-  const own = !!props.approval?.options?.length || !!props.approval?.questions?.length || !!props.interrupt;
-  return <DecisionCard ask="needs your approval" question={asQuestion(props.approval?.prompt ?? subject)} sub={props.approval?.prompt ? subject : undefined} settled={settled} said={said}
-    controls={own ? <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt} approval={props.approval}
-        respondToApproval={props.respondToApproval} status={{ type: "requires-action", reason: "tool-calls" }} />
-      : <DecisionControls approval={yesNo(props.approval?.id ?? "approval", "Approve", false)} respond={response => {
-          const yes = readYesNo(response).choice === "yes";
-          return said.answer(yes ? { words: "Approved", way: "yes" } : declined, () => props.respondToApproval({ approved: yes }));
-        }} />}>{props.children}</DecisionCard>;
-}
-
 /** An employee's question, in a conversation, on Home and in Work: the question, the facts to decide it, and Assistant UI's
- * own answer controls (`promptControls`). A yes or no to one saved plan is that plan's card. */
-export function QuestionCard({ args, id, settled, respond }: { args: unknown; id: string; settled?: Settled | undefined; respond: Respond }) {
+ * own answer controls (`promptControls`). A yes or no to one saved plan is that plan's card. Colleagues who need the same
+ * thing from the owner are listed with what each asked and why, since the one answer goes to them too. */
+export function QuestionCard({ args, id, settled, respond, also = [] }: { args: unknown; id: string; settled?: Settled | undefined; respond: Respond; also?: { name: string; args: unknown }[] }) {
   const asker = useAsker(), said = useReaction(settled);
   const [draft, setDraft] = useState<string>();
   const questions = promptQuestions(args), { title, details } = promptContext(args), only = questions.length === 1 ? questions[0] : undefined;
@@ -286,6 +275,10 @@ export function QuestionCard({ args, id, settled, respond }: { args: unknown; id
       {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
     </dl>}
     {!drawn && !problem && plans.map(entry => <PlanFacts key={entry.id} plan={entry} />)}
+    {also.length > 0 && <dl className="owner-details" aria-label="Also asked by">
+      {also.map((other, index) => <div key={other.name + index}><dt>{other.name} asked too</dt><dd>{promptQuestions(other.args).map(question => question.prompt).join(" ")}
+        {promptContext(other.args).details.map((row, index) => <p key={row.label + index}>{row.label}: {row.value}</p>)}</dd></div>)}
+    </dl>}
     {problem}
   </DecisionCard>;
 }
@@ -299,46 +292,17 @@ const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent 
     respond={response => props.respondToApproval(response as never)} />;
 };
 
-/** The routine's schedule in words, with its time zone, such as "Mondays at 8:00 AM PST". */
-function routineSchedule(expression?: string, timezone?: string) {
+/** A schedule in words, with its time zone, such as "Mondays at 8:00 AM PST". */
+function routineSchedule({ expression, timezone }: { expression: string; timezone: string }) {
   const when = expression ? describeSchedule({ type: "periodic", expression }) : "";
-  let zone = "";
-  try {
-    zone = timezone ? new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "short" }).formatToParts(new Date())
-      .find(part => part.type === "timeZoneName")?.value ?? timezone : "";
-  } catch { zone = timezone ?? ""; }
-  return [when, zone].filter(Boolean).join(" ");
+  return [when, timezone && (isZone(timezone) ? zoneName(Date.now(), timezone, "short") : timezone)].filter(Boolean).join(" ");
 }
 
 type RequestProps = Pick<ToolPart, "args" | "result" | "approval"> & { respondToApproval: Respond };
 /** What the app did with a request the owner decided, from the call's saved result. */
 const requestOutput = (result: unknown) => (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
-  { status?: string; reason?: string; receipt?: string } | null | undefined;
+  { status?: string; reason?: string; site?: string; places?: Record<string, { status?: string } | undefined> } | null | undefined;
 const isWaiting = (approval: ToolPart["approval"]) => !!approval && approval.approved === undefined && approval.resolution === undefined;
-
-/** A routine request: what repeats and when, and whether to add it. Its instructions are the employee's, not the owner's
- * to read here. */
-export function RoutineRequest({ args, result, approval, respondToApproval }: RequestProps) {
-  const input = (args ?? {}) as { schedule?: Record<string, unknown> } & Record<string, unknown>;
-  const schedule = (input.schedule ?? input) as { name?: unknown; expression?: unknown; timezone?: unknown };
-  const output = requestOutput(result), asker = useAsker();
-  const name = typeof schedule.name === "string" ? schedule.name : "Routine";
-  const when = routineSchedule(typeof schedule.expression === "string" ? schedule.expression : undefined,
-    typeof schedule.timezone === "string" ? schedule.timezone : undefined) || "Recurring routine";
-  const settled: Settled | undefined = isWaiting(approval) ? undefined
-    : output?.status === "created" ? { outcome: "done", line: `Routine added · ${name} · ${when}` }
-    : output?.status === "declined" || approval?.approved === false ? { outcome: "refused", line: "Routine declined · " + name }
-    : output?.status === "rejected" ? { outcome: "refused", line: "Routine not added · " + name + (output.reason ? " · " + output.reason : "") }
-    : approval?.approved ? undefined
-    : { outcome: "closed", line: "Routine closed without a decision · " + name };
-  const said = useReaction(settled);
-  return <DecisionCard ask="wants to add a routine" question={<>Can I do this regularly: {name}?</>} sub={when} settled={settled} said={said}
-    controls={<DecisionControls approval={yesNo(approval?.id ?? "routine", "Add it")} placeholder="Ask for a change" respond={response => {
-      const { choice, note } = readYesNo(response);
-      return said.answer(choice === "yes" ? { words: "Added", way: "yes", sending: "Adding…", unsent: "Not added" } : choice === "words" ? sentTo(asker) : declined,
-        () => respondToApproval({ approved: choice === "yes", ...(note ? { text: note } : {}) }));
-    }} />} />;
-}
 
 const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
 const widgets = createWidgetToolkit({
@@ -387,29 +351,31 @@ function CoworkerMessageReceipt(props:PresentProps) {
   // Never replace its native approval controls with a delivery receipt.
   const waiting=status.type==="requires-action" || (!!approval && approval.approved===undefined && approval.resolution===undefined);
   // While it waits on the owner it is the owner's card, with the message to be sent; a failed call stays a step.
-  if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
+  if (waiting) return <ActionPart {...props}/>;
   if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
   // A message to a staff member has no colleague receipt: the tool's own result says it was saved in their chat.
   const sent = toolOutput<{ status?: string }>(props.result)?.status;
   const state = status.type === "running" ? "Sending…" : sent === "delivered" ? "Sent" : sent ? "Not sent" : "Delivery unconfirmed";
-  return <>{approval && <OwnerApproval {...props}/>}
+  return <>{approval && <ActionPart {...props}/>}
     {receipt ? <CoworkerExchange receipt={receipt}/> : typeof args.message === "string"
       ? <CoworkerCard title="Message to a colleague" status={state}>{args.message}</CoworkerCard>
       : <span role="status">{state}</span>}
   </>;
 }
 
-/** The employee asks for the owner's help on the café computer (sign in, send what was held). The card holds the computer's
- * own screen, live; Take over opens it large in the Computer panel, and giving it back answers the request. */
+/** The employee asks for the owner's help on the café computer (sign in, send what was held). A website that needs the owner's
+ * login asks for it here, or on the computer's screen. The card holds that screen, live; Take over opens it large in the
+ * Computer panel. The request waits until the website is signed in, or the owner says they are done, allows it or declines. */
 export function ComputerRequest({ args, result, approval, access }: Pick<RequestProps, "args" | "result" | "approval"> & { access?: ComputerAccess | undefined }) {
   const asker = useAsker(), nav = useNav();
   const [view, setView] = useState<View>();
   const held = !!view?.held?.length;
   const waiting = isWaiting(approval), callId = approval?.id.slice("desktop:".length);
-  const given = args as { reason?: unknown; url?: unknown } | undefined;
+  const given = args as { reason?: unknown; url?: unknown; signIn?: unknown } | undefined, start = given?.url ?? given?.signIn;
   const reason = typeof given?.reason === "string" ? given.reason : approval?.prompt;
   const output = requestOutput(result);
   const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
+    : output?.status === "signed_in" ? { outcome: "done", line: "Signed in · " + (output.site ?? "the website") }
     : output?.status === "allowed" ? { outcome: "done", line: "You allowed it" }
     : output?.status === "done" ? { outcome: "done", line: "You said it’s done" }
     : { outcome: "closed", line: "Computer request closed" };
@@ -419,22 +385,72 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
   // While the owner holds private control, giving it back is the answer: any other would leave the computer locked to the
   // employee it went back to. The panel open beside the card is where control is held, and has every answer too.
   const inControl = beside || !!view?.locked;
+  const page = waiting ? signInPage(args) : undefined;
+  // Once the owner has gone to the screen, the card shows it, so that whatever is unfinished there is what they come back to.
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => { if (beside) setOnScreen(true); }, [beside]);
+  const saved = useSavedSignIn(ready && page ? access : undefined, callId);
+  const submit = useRef<(note?: string) => Promise<void>>(undefined), [tries, setTries] = useState(0);
+  const [tried, setTried] = useState<{ signIn?: SignInOutcome; site?: string; problem?: string }>();
+  const site = tried?.signIn === "elsewhere" && tried.site || page?.origin, asks = new URL(site ?? "https://website").host;
+  const told = tried?.problem ?? (tried ? signInWords(tried.signIn, page?.host ?? asks) : saved.trying ? undefined : signInWords(saved.outcome, asks, true));
+  const helper = asker?.name ?? "your team";
+  /** Resolves to whether to keep what was typed: only when it was not tried, because the website sent it on to another. */
+  const signIn = async (login: Record<string, unknown>) => {
+    let result: { signIn?: SignInOutcome; site?: string; saved?: boolean; locked?: boolean } = {};
+    try {
+      await said.answer({ words: "Signed in", way: "yes", sending: "Signing in…" }, async () => {
+        result = await access!.desktop({ type: "signin", ...login }, callId);
+        if (result.signIn !== "signed_in") throw new Error(signInWords(result.signIn, page!.host) ?? "The sign-in wasn’t finished.");
+        if (result.saved === false) nav.toast("Signed in, but the login couldn’t be saved. You’ll be asked for it again.");
+        return { status: "signed_in" };
+      });
+      return false;
+    } catch (error) {
+      setTries(count => count + 1);
+      setTried(result.signIn ? result : { problem: result.locked ? "You’re in control of the computer on another screen. Finish there, or take over here." : error instanceof Error ? error.message : "The sign-in wasn’t finished. Try again." });
+      if (result.signIn === "more" || result.locked) setOnScreen(true);
+      return result.signIn === "elsewhere" && !!result.site;
+    }
+  };
+  const words = (response: OwnerResponse) => {
+    const { choice, note } = readYesNo(response);
+    return said.answer(choice === "words" ? sentTo(asker) : declined, () => access!.desktop({ type: "decline", ...(note ? { note } : {}) }, callId).then(() => undefined));
+  };
+  const typing = ready && !!page && !onScreen && !beside;
+  const choices = yesNo(approval?.id ?? "", site === page?.origin ? "Sign in" : "Sign in at " + asks);
+  if (typing) return <DecisionCard ask="needs you to sign in" question={reason ?? "Can you sign in to " + page.host + "?"} settled={settled} said={said}
+    links={<>
+      <button type="button" onClick={() => { setTried(undefined); setOnScreen(true); access.takeOver?.(); }}>Open the screen instead</button>
+      {saved.username && !saved.trying && !tried && saved.outcome !== "refused" && <button type="button" onClick={() => void signIn({ saved: true })}>Use the login you saved</button>}
+    </>}
+    controls={<DecisionControls key={tries} placeholder={"Tell " + helper + " something"} approval={saved.trying ? { ...choices, options: choices.options!.filter(option => option.id !== "yes") } : choices}
+      respond={response => { const { choice, note } = readYesNo(response); return choice === "yes" ? submit.current!(note) : words(response); }} />}>
+    {saved.trying ? <p role="status">Signing in with the login you saved for {asks}…</p> : told && <p role="alert" className="sign-in-told">{told}</p>}
+    {!saved.trying && <SignInForm site={site!} username={saved.username} keep submit={submit} note={helper + " never sees it."}
+      onSubmit={login => signIn({ ...login, ...(site === page.origin ? {} : { site }) })} />}
+  </DecisionCard>;
   return <DecisionCard ask="needs your help on the computer" question={reason ?? "I need your help on the café computer"} settled={settled} said={said}
-    controls={waiting && ready && <>
-      <button type="button" className="btn decision-take" onClick={access.takeOver}>Take over</button>
+    links={page && ready && !inControl && <button type="button" onClick={() => { setTried(undefined); setOnScreen(false); }}>Type the login here instead</button>}
+    controls={waiting && ready && !beside && <>
+      <button type="button" className={"btn decision-take" + (held || onScreen ? " later" : "")} onClick={access.takeOver}>Take over</button>
       {!inControl && <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
         const { choice, note } = readYesNo(response);
         return said.answer(choice === "yes" ? { words: held ? "Allowed" : "Done", way: "yes" } : choice === "words" ? sentTo(asker) : declined,
           () => access.desktop({ type: choice !== "yes" ? "decline" : held ? "allow" : "done", ...(note ? { note } : {}) }, callId).then(() => undefined));
       }} />}
     </>}>
-    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this. Finish there and give it back.</p>
-      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof given?.url === "string" ? given.url : undefined} onSeen={setView} />)}
+    {page && ready && !beside && told && <p role="alert" className="sign-in-told">{told}</p>}
+    {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this. Finish there and press I’m done.</p>
+      : <BrowserControl card managed={access} employee={asker!.name} callId={callId} restart={typeof start === "string" ? start : undefined} onSeen={setView} />)}
   </DecisionCard>;
 }
 const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const managed = useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
   const id = useAuiState(s => s.threadListItem.remoteId), { openPanel } = useNav();
+  // Asked in the same breath as the request that still waits: that one is the card.
+  const card = managed?.history.approvals?.find(approval => approval.id.startsWith("desktop:"));
+  if (card && !props.approval && props.result === undefined && managed!.history.items.some(item => item.type === "function_call" && item.call_id === props.toolCallId && item.turn_id === card.turnId)) return null;
   return <ComputerRequest {...props} access={managed && id ? { desktop: managed.desktop, history: managed.history, connected: managed.connected,
     takeOver: () => openPanel({ kind: "computer", conversationId: id, take: Date.now() }) } : undefined} />;
 };
@@ -478,153 +494,136 @@ function usePlanLink(id:string|undefined,active:boolean) {
     {options.map(o=><option key={o.id} value={o.id}>{o.doing}</option>)}</select></label> :
     <span>No open accepted plans</span>}
       </div>;
-  return {control,plan,bind:(sendBinding?:string)=>plan && sendBinding ?
-    JSON.stringify({sendBinding,linkedPlan:{id:plan.id,revision:plan.revision}}):sendBinding};
+  return {control,plan};
 }
 
-export function InstagramRequest({args,result,approval,respondToApproval}:RequestProps) {
-  const {request}=useWorkspace();
-  const account=useAccount();
-  const asker=useAsker();
-  const waiting=isWaiting(approval);
-  const draft=(args??{}) as {validFrom?:string;expiresAt?:string;decision?:{revision:number};
-    content?:{type?:string;imageId?:string;commentId?:string;caption?:string;message?:string}};
-  const link=usePlanLink(approval?.id,waiting && !draft.decision);
-  const imageId=draft.content?.imageId;
-  const reply=draft.content?.type==="reply";
-  const body=JSON.stringify(args);
-  type Preview={binding:string;account:{id:string;username:string};original?:string;src?:string;body:string};
-  const [preview,setPreview]=useState<Preview>();
-  const [failed,setFailed]=useState(false);
-  const [retry,reload]=useState(0);
-  useEffect(()=>{
-    if(!waiting)return;
-    const controller=new AbortController();
-    const {signal}=controller;
-    let src:string|undefined;
-    setFailed(false);
-    setPreview(undefined);
-    void (async()=>{
-      const value=await request<Preview>(workspaceEndpoints.publicationPreview,{method:"POST",json:JSON.parse(body),signal});
-      if(imageId) {
-        const response=await account.fetch("/api/workforce/images/"+encodeURIComponent(imageId),{signal});
-        if(!response.ok)throw new Error();
-        const blob=await response.blob();
-        if(signal.aborted)return;
-        src=URL.createObjectURL(blob);
-        const picture=new Image();
-        picture.src=src;
-        await picture.decode();
-      }
-      if(!signal.aborted)setPreview({...value,src,body});
-    })().catch(()=>{if(!signal.aborted)setFailed(true);});
-    return ()=>{controller.abort();if(src)URL.revokeObjectURL(src);};
-  },[waiting,body,imageId,request,account,retry]);
-  const checked=preview?.body===body ? preview : undefined;
-  const output=requestOutput(result);
-  const settled:Settled|undefined=waiting?undefined:output?.status==="sent"
-    ? {outcome:"done",line:"Instagram "+(reply?"reply":"post")+" confirmed · "+output.receipt}
-    : output?.status==="discarded"||approval?.approved===false ? {outcome:"refused",line:"Instagram draft declined"}
-    : approval?.approved ? undefined : {outcome:"closed",line:"Instagram draft closed"};
-  const said=useReaction(settled);
-  const time=(value?:string)=>value && Number.isFinite(Date.parse(value))?
-    new Date(value).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}):"an unknown time";
-  const [now,setNow]=useState(()=>Date.now());
-  const start=Date.parse(draft.validFrom??""),end=Date.parse(draft.expiresAt??"");
-  useEffect(()=>{
-    if(!waiting)return;
-    const next=now<start?start:end;
-    if(!(now<next))return;
-    const timer=setTimeout(()=>setNow(Date.now()),Math.min(next-now,2147483647));
-    return ()=>clearTimeout(timer);
-  },[waiting,start,end,now]);
-  const open=now>=start && now<end;
-  const shown=!checked ? undefined : !open ? now<start ? "You can answer this from "+time(draft.validFrom)+"." : "The time for this draft has passed. Ask for a new one." : undefined;
-  return <DecisionCard ask={reply?"wants to reply publicly":"wants to publish on Instagram"} settled={settled} said={said}
-    question={reply?"Can I post this reply?":"Can I post this on Instagram?"}
-    sub={checked?"On @"+checked.account.username+", everyone can see it":failed?"The preview couldn’t be loaded":waiting?"Checking your Instagram account…":undefined}
-    controls={waiting && <DecisionControls approval={yesNo(approval!.id,reply?"Reply":"Publish")} placeholder="Ask for a change" respond={response=>{
-      const {choice,note}=readYesNo(response);
-      if(choice==="yes" && !(open && checked))return Promise.reject(new Error(shown ?? "Wait for the preview, so you can see exactly what will be posted."));
-      return said.answer(choice==="yes"?{words:reply?"Replied":"Published",way:"yes",sending:reply?"Sending…":"Publishing…",unsent:"Not posted"}:choice==="words"?sentTo(asker):declined,
-        ()=>respondToApproval({approved:choice==="yes",...(choice==="yes"?{reason:link.bind(checked!.binding)}:{}),...(note?{text:note}:{})}));
-    }}/>}>
-    {checked?.src && <figure className="rich cafe-image"><img src={checked.src} alt="Picture to publish on Instagram"/></figure>}
-    {reply ? <div className="staff-thread" aria-label="Instagram comment and reply">
-      <p><small>Customer</small>{checked?.original??(waiting?"Loading the comment…":"The comment")}</p><p className="theirs"><small>You</small>{draft.content?.message}</p>
-    </div> : draft.content?.caption && <p className="decision-text">{draft.content.caption}</p>}
-    {link.control}
-    {waiting && (shown ? <p role="status">{shown}</p> : open && <p className="foot">Answer by {time(draft.expiresAt)}</p>)}
-    {failed && waiting && <button className="btn" onClick={()=>reload(n=>n+1)}>Retry preview</button>}
-  </DecisionCard>;
-}
+type ActionProps = RequestProps & { toolName: string;
+  /** The conversation that asked. */
+  conversationId: string | undefined;
+  /** Controls the approval brings of its own. */
+  controls?: ReactNode };
+const noPlaces: ActionPlace[] = [];
 
-/** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md). */
-export function EmailRequest({ args, result, approval, respondToApproval }: RequestProps) {
-  const email = (args ?? {}) as {purpose?:unknown; to?: string[]; cc?: string[]; subject?: string; body?: string; decision?: {revision:number} };
-  const output = requestOutput(result), asker = useAsker();
-  const list = (value?: string[]) => (Array.isArray(value) ? value : []).join(", ");
-  const [confirmed,confirm]=useState<string>();
-  const purpose=emailPurpose.safeParse(email.purpose).data;
-  const message=approvedText(typeof email.body==="string"?email.body:"",purpose);
-  const subject = email.subject || "(no subject)";
-  const details: { label: string; value: string }[] = [];
-  if(purpose && purpose.type!=="order")details.push({label:"Source",value:purpose.source+" · "+purpose.asOf},
-    {label:"Reason",value:purpose.reason},{label:"History",value:purpose.previousContact});
-  const waiting = isWaiting(approval);
-  const {request} = useWorkspace();
-  const [sender,setSender] = useState<GoogleConnectionSummary | null>();
-  useEffect(()=>{
-    if (!waiting) return;
-    const controller = new AbortController();
-    request<GoogleConnectionSummary>(workspaceEndpoints.google,{signal:controller.signal})
-      .then(value=>{ if (!controller.signal.aborted) setSender(value); })
-      .catch(()=>{ if (!controller.signal.aborted) setSender(null); });
-    return ()=>controller.abort();
-  },[waiting,request,approval?.id]);
-  const from = waiting && sender?.sends ? sender.account : undefined;
-  const senderLine = waiting && sender === undefined ? "Checking…" : from ?? "Your Gmail";
-  const settled: Settled | undefined = waiting ? undefined
-    : output?.status === "sent" ? { outcome: "done", line: `Email sent · ${subject} · ${list(email.to)}` }
-    : output?.status === "discarded" || approval?.approved === false ? { outcome: "refused", line: "Email declined · " + subject }
-    : output?.status === "rejected" ? { outcome: "refused", line: "Email not sent · " + subject + (output.reason ? " · " + output.reason : "") }
+/** Whatever an employee wants to do in the owner's name, or a connected tool waits for, drawn from the request itself: the
+ * action as one question, then exactly what goes out. One card for every service and every action (docs/owner-requests.md):
+ * an action the app has no words for shows all of its details too, and only what is on the card can be approved. */
+export function ActionCard({ toolName, conversationId, args, result, approval, respondToApproval, controls }: ActionProps) {
+  const own = actionTools.includes(toolName), body = JSON.stringify(args ?? {}), id = approval?.id ?? toolName;
+  const asker = useAsker(), nav = useNav(), { employees, request, business } = useWorkspace();
+  const read = useMemo(() => own ? readAction(toolName, JSON.parse(body)) : nativeAction(toolName, JSON.parse(body)), [own, toolName, body]);
+  const { known } = read, words = actionWords(read), waiting = isWaiting(approval);
+  const view = useMemo(() => actionView(read, value => employees.find(employee => employee.id === value)?.name), [read, employees]);
+  const { original, places = noPlaces, failed, reload } = useActionPlaces(own && waiting && !!known, conversationId, id, toolName, body);
+  const link = usePlanLink(id, waiting && !!known?.spec.plan && !known.decision);
+  const now = useClock(waiting && known ? [known.validFrom, known.expiresAt] : []);
+  // Each picture reports once it is on the screen.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const show = useCallback((picture: string) => setSeen(shown => new Set(shown).add(picture)), []);
+  const open = places.filter(place => !place.state), checked = JSON.stringify([id, link.plan, open.map(place => place.binding)]);
+  const [confirmed, confirm] = useState<string>();
+
+  const label = toolLabel(toolName), subject = label === toolLabel(undefined) ? words.name : label;
+  const output = requestOutput(result), outcome = actionOutcome(output?.status);
+  const done = Object.entries(output?.places ?? {}).flatMap(([service, place]) => actionOutcome(place?.status) === "done" ? [service] : []);
+  const settled: Settled | undefined = waiting ? undefined : !own ? approvalSettled(approval, subject, approval?.approved ? "Approved" : undefined)
+    : outcome === "done" ? { outcome: "done", line: [words.name + " " + words.done, words.about, words.detail, words.schedule && routineSchedule(words.schedule)].filter(Boolean).join(" · ") }
+    : outcome === "partly" ? { outcome: "done", line: `${words.name} ${words.done} on ${serviceNames(done)} only · ${words.about}` }
+    : outcome === "unconfirmed" ? { outcome: "closed", line: `${words.name} not confirmed · ${words.about}` }
+    : outcome === "rejected" ? { outcome: "refused", line: `${words.name} not ${words.done} · ${words.about}` + (output?.reason ? " · " + output.reason : "") }
+    : outcome === "declined" || approval?.approved === false ? { outcome: "refused", line: `${words.name} declined · ${words.about}` }
     : approval?.approved ? undefined
-    : { outcome: "closed", line: "Email closed without a decision · " + subject };
+    : { outcome: "closed", line: `${words.name} closed without a decision · ${words.about}` };
   const said = useReaction(settled);
-  const link=usePlanLink(approval?.id,waiting && !email.decision);
-  const eligible=!!message && (email.purpose===undefined || !!purpose && !!(email.decision??link.plan) && email.to?.length===1 && !email.cc?.length);
-  const checked=link.bind(approval?.id+"|"+sender?.sendBinding)!;
-  const rows = [["From", senderLine], ["To", list(email.to)], ["Cc", list(email.cc)]].filter(([, value]) => value);
-  return <DecisionCard ask="wants to send an email" question={purpose?.type==="order" ? "Can I place this order?" : "Can I send this email?"} settled={settled} said={said}
-    controls={waiting && <DecisionControls approval={yesNo(approval!.id, purpose?.type==="order" ? "Place order" : "Send")} placeholder="Ask for a change" respond={response => {
-      const { choice, note } = readYesNo(response);
-      if (choice === "yes") {
-        const missing = !eligible ? "Check the recipient, linked plan and terms before sending." : sender === undefined ? "Wait a moment while your Gmail is checked."
-          : purpose && confirmed !== checked ? "Tick the box above first." : purpose && !sender?.sendBinding ? "Connect Google in Connections to send email from your Gmail." : undefined;
-        if (missing) return Promise.reject(new Error(missing));
-      }
-      return said.answer(choice === "yes" ? { words: "Sent", way: "yes", sending: "Sending…" } : choice === "words" ? sentTo(asker) : declined,
-        () => respondToApproval({ approved: choice === "yes", ...(choice === "yes" ? { reason: purpose ? checked : link.bind(sender?.sendBinding) } : {}), ...(note ? { text: note } : {}) }));
-    }} />}>
-    <div className="mail">
-      <h4>{subject}</h4>
-      <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <p className="mail-body">{message}</p>
-    </div>
-    {details.length > 0 && <dl className="owner-details">{details.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-    {link.control}
-    {waiting && purpose && eligible && <label className="mail-authorization">
-      <input type="checkbox" checked={confirmed===checked} onChange={e=>confirm(e.target.checked?checked:undefined)}/>
-      {purpose.type==="order"?"I verified the supplier and authorize this purchase at the stated maximum.":
-        purpose.type==="event"?"I checked the lead, prior contact and permission to send.":"I selected this recipient and verified marketing permission."}
-    </label>}
+
+  const incomplete = own && !known ? actionKnown(read.request.action) ? "Something is missing here, so I can’t do it as it is. Ask for a change." : "AI Cafe can’t do this for you yet." : undefined;
+  const problem = known && actionProblem(known, { linked: !!link.plan, now });
+  const blocked = open.filter(place => place.problem);
+  // Nothing is left to do anywhere: a yes only tells the employee what became of it.
+  const over = !!places.length && !open.length;
+  const missing = () => yesWaitsFor({ places, problem, confirm: words.confirm }, { photos: view.pictures.every(picture => seen.has(picture)), ticked: confirmed === checked });
+  const accounts = places.flatMap(place => place.account ?? []);
+  const sub = words.schedule ? routineSchedule(words.schedule) || "Recurring routine"
+    : words.open && waiting ? failed ? "The preview couldn’t be loaded" : !places.length ? "Checking the account…" : (accounts.length ? "On " + accounts.join(" and ") + ", everyone" : "Everyone") + " can see it" : undefined;
+  const decide = (response: OwnerResponse) => {
+    const { choice, note } = readYesNo(response), yes = choice === "yes", wait = yes && own ? missing() : undefined;
+    if (wait) return Promise.reject(new Error(wait));
+    const answer: ActionAnswer = { bindings: Object.fromEntries(open.map(place => [place.service, place.binding!])), confirmed: !!words.confirm,
+      ...(link.plan && !over ? { linkedPlan: { id: link.plan.id, revision: link.plan.revision } } : {}) };
+    const [saved, sending, unsent] = words.said;
+    return said.answer(yes ? { words: saved, way: "yes", ...(own ? { sending, unsent } : {}) } : choice === "words" ? sentTo(asker) : declined,
+      () => respondToApproval({ approved: yes, ...(yes && own ? { reason: JSON.stringify(answer) } : {}), ...(note ? { text: note } : {}) }));
+  };
+  const choices = yesNo(id, own ? words.yes : "Approve", own);
+  return <DecisionCard ask={own ? "wants your yes" : "needs your approval"} question={!own && approval?.prompt ? asQuestion(approval.prompt) : words.question}
+    sub={own ? sub : approval?.prompt ? subject : undefined} settled={settled} said={said}
+    controls={controls ?? (waiting && <DecisionControls placeholder="Ask for a change" respond={decide}
+      approval={incomplete ? { ...choices, options: choices.options!.filter(option => option.id !== "yes") } : choices}/>)}>
+    <ActionContent view={view} original={original} reply={read.request.action === "reply" && !!known} from={known && !words.open && !words.schedule ? accounts[0] ?? (waiting && !failed ? "Checking…" : "Your " + serviceNames(known.services)) : undefined} onShown={waiting ? show : undefined}/>
+    {!over && link.control}
+    {incomplete ? <p role="status">{incomplete}</p> : waiting && known && <>
+      {places.filter(place => place.state).map(place => <p key={place.service} role="status">{serviceNames([place.service])}: {place.state === "done" ? "already " + words.done + (over ? ". Say yes once more to finish." : ". A yes only does the rest.") : "not confirmed. Check it there before asking for another one."}</p>)}
+      {blocked.map(place => <p key={place.service} role="status">{place.problem}{" "}{services[place.service].connection && <button type="button" className="chip-btn" onClick={() => nav.go({ name: "connections" })}>Open Connections</button>}</p>)}
+      {over ? null : problem ? <p role="status">{problem}</p> : known.expiresAt && <p className="foot">Answer by {cafeWords(known.expiresAt, business?.timezone, { ...dateTime, timeZoneName: "short" })}</p>}
+      {failed && <button type="button" className="btn" onClick={reload}>Try again</button>}
+      {words.confirm && !problem && !blocked.length && !!open.length && <label className="mail-authorization">
+        <input type="checkbox" checked={confirmed === checked} onChange={event => confirm(event.target.checked ? checked : undefined)}/>{words.confirm}</label>}
+    </>}
   </DecisionCard>;
 }
 
-/** A shared card in its conversation: the answer goes through the conversation's own part. */
-const inChat = (Card: (props: RequestProps) => ReactNode): import("@assistant-ui/react").ToolCallMessagePartComponent => props =>
-  <Card {...props} respondToApproval={response => props.respondToApproval(response as never)} />;
-const RoutineRequestPart = inChat(RoutineRequest), InstagramRequestPart = inChat(InstagramRequest), EmailRequestPart = inChat(EmailRequest);
+/** What goes out, whole: every picture, every fact and every text. */
+function ActionContent({ view, original, reply, from, onShown }: { view: ActionView; original?: string | undefined; reply?: boolean; from?: string | undefined; onShown?: ((picture: string) => void) | undefined }) {
+  const { title, pictures, rows, texts } = view, facts = [...(from ? [{ label: "From", value: from }] : []), ...rows];
+  const words = (className: string) => texts.map(({ label, text }, i) => <p key={i} className={className}>{label && <small>{label}</small>}{text}</p>);
+  return <>
+    {pictures.length > 0 && <div className="action-pictures">
+      {pictures.map((picture, i) => <CafePicture key={picture + i} imageId={picture} alt={pictures.length > 1 ? `Photo ${i + 1} of ${pictures.length}` : "The photo"} onShown={onShown ?? shownAnyway}/>)}</div>}
+    {reply ? <div className="staff-thread" aria-label="The comment and the reply">
+        {original !== undefined && <p><small>Customer</small>{original}</p>}{texts.map(({ text }, i) => <p key={i} className="theirs"><small>You</small>{text}</p>)}</div>
+      : title || facts.length ? <div className="mail">{title && <h4>{title}</h4>}
+          {facts.length > 0 && <dl>{facts.map(({ label, value }, i) => <div key={label + i}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}{words("mail-body")}</div>
+      : words("decision-text")}
+  </>;
+}
+const shownAnyway = () => {};
+
+/** Where a waiting request goes: the account behind each place, the words a reply answers, and what stands in the way. */
+function useActionPlaces(active: boolean, session: string | undefined, id: string, tool: string, body: string) {
+  const { request } = useWorkspace(), of = id + body;
+  const [found, setFound] = useState<{ of: string; places: ActionPlace[] }>();
+  const [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!active || !session) return;
+    const controller = new AbortController();
+    setFailed(false);
+    request<{ places: ActionPlace[] }>(workspaceEndpoints.actionPreview, { method: "POST", json: { id, session, tool, arguments: JSON.parse(body) }, signal: controller.signal })
+      .then(({ places }) => { if (!controller.signal.aborted) setFound({ of: id + body, places }); }, () => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [active, session, id, tool, body, request, attempt]);
+  const places = found?.of === of ? found.places : undefined;
+  return { places, original: places?.find(place => place.original !== undefined)?.original, failed: failed && !places, reload: () => setAttempt(n => n + 1) };
+}
+
+/** The time, kept current past each of these moments. */
+function useClock(moments: (string | undefined)[]) {
+  const [now, setNow] = useState(() => Date.now());
+  const next = Math.min(...moments.map(value => Date.parse(value ?? "")).filter(at => at > now));
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(next - now, 2147483647));
+    return () => clearTimeout(timer);
+  }, [next, now]);
+  return now;
+}
+
+/** The card in its conversation, where an answer goes through the conversation's own part. */
+export const ActionPart: import("@assistant-ui/react").ToolCallMessagePartComponent = props => {
+  const { approval, interrupt } = props, own = !!approval?.options?.length || !!approval?.questions?.length || !!interrupt;
+  const conversationId = useAuiState(s => s.threadListItem.remoteId);
+  return <ActionCard conversationId={conversationId} toolName={props.toolName} args={props.args} result={props.result} approval={approval} respondToApproval={response => props.respondToApproval(response as never)}
+    controls={own ? <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={interrupt} approval={approval}
+      respondToApproval={props.respondToApproval} status={{ type: "requires-action", reason: "tool-calls" }} /> : undefined}/>;
+};
 
 /** Assistant UI's backend and generative UI renderers, registered once by native tool name. */
 export const generativeToolkit = defineToolkit({
@@ -652,8 +651,10 @@ export const generativeToolkit = defineToolkit({
   render_chart: chartEntry,
   present: presentEntry,
   prompt_user: { type: "backend", display: "standalone", render: OwnerQuestion },
-  request_routine: { type: "backend", display: "standalone", render: RoutineRequestPart },
-  request_instagram: { type: "backend", display: "standalone", render: InstagramRequestPart },
-  send_email: { type: "backend", display: "standalone", render: EmailRequestPart },
+  request_action: { type: "backend", display: "standalone", render: ActionPart },
+  // Requests saved before there was one form (earlier-requests.ts).
+  request_routine: { type: "backend", display: "standalone", render: ActionPart },
+  request_instagram: { type: "backend", display: "standalone", render: ActionPart },
+  send_email: { type: "backend", display: "standalone", render: ActionPart },
   create_image: { type: "backend", display: "standalone", render: CafeImageCard },
 });

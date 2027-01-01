@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AssistantRuntimeProvider, MessageNotSentError, useExternalStoreRuntime, type AppendMessage, type ThreadMessageLike } from "@assistant-ui/react";
 import { Thread } from "./assistant-ui/elements/thread.aui";
-import { NavContext, type Nav } from "./ui";
+import { AreYouSure, NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
+import { cafeWords, dateTime } from "../application/cafe-clock";
 import { staffDone, staffNotDone } from "../application/workspace-contract";
 
 type ChatMessage = { id: string; picture?: boolean; awaiting?: boolean; plan?: boolean; author: "staff" | "manager"; body: string; at: string };
-type StaffChat = { name: string; messages: ChatMessage[] };
+type StaffChat = { name: string; messages: ChatMessage[]; timeZone?: string };
 
 const asThread = (message: ChatMessage & { src?: string }): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
   content: [{ type: "text", text: message.body }, ...(message.src ? [{ type: "image" as const, image: message.src }] : [])], createdAt: new Date(message.at) });
@@ -107,7 +108,7 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
               {open.length > 0 && <label>Reply to
                 <select style={{ width: "100%", minHeight: 44 }} value={replyTo} onChange={event => setReplyTo(event.target.value)}>
                   <option value="">New message</option>
-                  {open.map(m => <option key={m.id} value={m.id}>{new Date(m.at).toLocaleString()} · {m.body}</option>)}
+                  {open.map(m => <option key={m.id} value={m.id}>{cafeWords(m.at, initial.timeZone, dateTime)} · {m.body}</option>)}
                 </select>
               </label>}
             </> : undefined,
@@ -161,7 +162,9 @@ export function StaffSection() {
     setOpen(current => current?.id === id ? { id, messages: found.messages } : current);
   }
   async function remove(id: string) {
-    await data.request("/api/workforce/staff/" + id, { method: "DELETE" }).catch(() => undefined);
+    setFailure(null);
+    try { await data.request("/api/workforce/staff/" + id, { method: "DELETE" }); }
+    catch (error) { setFailure(error instanceof Error ? error.message : "They weren't removed. Try again."); }
     await load();
   }
   return (
@@ -173,7 +176,8 @@ export function StaffSection() {
           <div className="lrow" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto" }}>
             <span className="tt"><b style={{ fontWeight: 600 }}>{member.name ?? member.email}</b><small>{member.email}</small></span>
             <button className="btn sm ghost" aria-expanded={open?.id === member.id} onClick={() => void read(member.id)}>Chat</button>
-            <button className="btn sm ghost" onClick={() => void remove(member.id)}>Remove</button>
+            <AreYouSure question={`Remove ${member.name ?? member.email ?? "this person"}?`} action="Remove" onYes={() => void remove(member.id)}
+              button={<button className="btn sm ghost">Remove</button>}>They can no longer sign in here. You can invite them again.</AreYouSure>
           </div>
           {open?.id === member.id && (open.messages === null ? <p className="staff-empty">Loading…</p>
             : !open.messages.length ? <p className="staff-empty">No messages yet.</p>

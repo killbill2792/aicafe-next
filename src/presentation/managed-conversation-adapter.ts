@@ -2,15 +2,16 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
+  CompositeAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, unstable_convertExternalMessages, unstable_createExternalMessageConversionCache, type Unstable_ExternalMessageConversionCache, useExternalStoreRuntime, type AppendMessage, type MessageStatus,
   type ThreadMessageLike, type ThreadMessage, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
+import { PhotoAttachmentAdapter, WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  colleagueReads, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, sameInput, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  colleagueReads, drawingTools, planMessage, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, approvalTool, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, sameInput, type ConversationApproval, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
+import { isActionId, type ActionAnswer } from "../application/owner-actions";
 
 
 // ExternalStoreRuntime invalidates its native conversion cache when this callback changes.
@@ -57,11 +58,11 @@ async function appFailed(response: Response) {
 }
 /** The owner's answer to a waiting computer request, as opposed to a step on the computer itself. */
 export const answersComputer = (action: Record<string, unknown>) => ["allow", "done", "decline"].includes(String(action.type));
-/** Actions that end the employee's request once the computer confirms them: an answer, or giving the computer back or up. */
-const endsRequest = (action: Record<string, unknown>) => answersComputer(action) || ["release", "stop", "forget"].includes(String(action.type));
-/** Whether what the owner did on the computer answered the request it was asked for. */
+/** Actions that can end the employee's request: an answer, a login, or giving the computer back as done. */
+const endsRequest = (action: Record<string, unknown>) => answersComputer(action) || action.type === "signin" || action.type === "release" && action.done === true;
+/** Whether what the owner did answered the request it was asked for. Giving the computer back or turning it off does not. */
 export const endedRequest = (result: unknown) => !!result && typeof result === "object" &&
-  ["allowed", "done", "declined", "released", "stopped", "forgotten"].some(end => (result as Record<string, unknown>)[end] === true);
+  (["allowed", "done", "declined"].some(end => (result as Record<string, unknown>)[end] === true) || (result as { signIn?: unknown }).signIn === "signed_in");
 
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */
@@ -77,11 +78,11 @@ export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: st
  * request was carried out at once (an email, a post, a routine). */
 export async function postApproval(fetchAuthorized: BrowserFetch, endpoint: string, requestId: string,
   { approved, reason, text }: { approved?: boolean; reason?: string; text?: string }) {
-  const binding = approved && reason && (requestId.startsWith("email:") || requestId.startsWith("publication:"))
-    ? reason.startsWith("{") ? JSON.parse(reason) : { sendBinding: reason } : {};
+  // What the card had on screen goes back with a yes (ActionAnswer), in the one field Assistant UI's response has for it.
+  const shown = approved && reason && isActionId(requestId) ? JSON.parse(reason) as ActionAnswer : {};
   const response = await keepSending(fetchAuthorized)(endpoint + "/approvals", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...binding, requestId, decision: approved ? "approve" : "deny", ...(text?.trim() ? { note: text.trim() } : {}) }),
+    body: JSON.stringify({ ...shown, requestId, decision: approved ? "approve" : "deny", ...(text?.trim() ? { note: text.trim() } : {}) }),
   });
   const body = await response.json().catch(() => null) as { error?: string; status?: string; reason?: string } | null;
   if (!response.ok) throw new Error(body?.error ?? "The approval was not confirmed. Try again.");
@@ -333,7 +334,7 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>, group
       attachments.push({ id, type: "document", name: unescapeName(file[1]), contentType: "text/plain", status: { type: "complete" }, content: [{ type: "text", text: part.text }] });
       return;
     }
-    const read = content.length || quote !== undefined ? { text: part.text } : readQuote(part.text);
+    const read = content.length || quote !== undefined ? { text: part.text } : planMessage(part.text) ?? readQuote(part.text);
     quote ??= read.quote;
     if (read.text) content.push({ type: "text", text: read.text });
   });
@@ -365,7 +366,7 @@ function assistantParts(
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
-    const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
+    const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, source: _source, ...details } = item;
     const shared = type === "mcp_call" && server_label === "aicafe" && name === "computer" && args?.action === "screenshot" && args?.share === true;
     const toolName = shared ? "shared_browser_screenshot" : type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
@@ -464,7 +465,7 @@ export function toAssistantMessages(
     const approved = answeredApprovals[approval.id], handoff = approval.id.startsWith("desktop:");
     const input = handoff && call && "arguments" in call ? parsedArguments(call.arguments) : approval.arguments;
     return { type:"tool-call",toolCallId:call && "call_id" in call && call.call_id ? call.call_id : "approval:"+approval.id,
-      toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
+      toolName:handoff?"request_desktop_handoff":approvalTool(approval),
       args:(input??{}) as never,...(!input?{argsText:""}:{}),
       // The café's own requests can be answered in words too. A native approval takes only a yes or a no.
       approval:{id:approval.id,prompt:approval.message,...(call && !handoff?{allowFreeform:true}:{}),...(approved===undefined?{}:{approved})} };
@@ -509,6 +510,10 @@ export function toAssistantMessages(
   // A card the employee then corrected, or was told a colleague can't see, is no failure to the owner.
   const settled = new Set(cards.filter((card, index) => errors.has(card.key) && (card.refused
     || cards.slice(index + 1).some(later => !errors.has(later.key) && (card.title === undefined ? later.turn === card.turn : later.title === card.title)))).map(card => card.key));
+  // What each turn read, for the line under its answer. What a helper read belongs to the turn that asked it.
+  const sources = new Map<string, Set<string>>();
+  for (const item of rootItems) for (const read of [item, ...(nested.get(item.id) ?? [])])
+    if ("source" in read && typeof read.source === "string") sources.set(item.turn_id, (sources.get(item.turn_id) ?? new Set()).add(read.source));
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (settled.has(item.id)) return [];
@@ -602,11 +607,15 @@ export function toAssistantMessages(
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
       ? message.metadata.custom.feedbackItemId : undefined;
     const saved = feedback.find(rating => rating.messageId === feedbackItemId);
-    const artifacts = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId)
-      ? history.artifacts.filter(file => file.turnId === runId) : [];
+    const lastOfTurn = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId);
+    const artifacts = lastOfTurn ? history.artifacts.filter(file => file.turnId === runId) : [];
+    // Only an answer has a source: words, a card or a question, once it is all there.
+    const answers = lastOfTurn && (status.type === "complete" || status.type === "requires-action") && message.content.some(part => part.type === "text"
+      || part.type === "tool-call" && (part.approval || part.toolName !== "read_me" && drawingTools.has(part.toolName)));
+    const read = answers ? [...sources.get(runId ?? "") ?? []] : [];
     return {...message,status,metadata:{...message.metadata,custom:{
       ...(previousAnswers.has(index) ? {earlierAnswer:true} : {}),
-      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&!unpairedResultTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(read.length?{sources:read}:{}),...(!userTurns.has(runId??"")&&!unpairedResultTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
       ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }
@@ -751,7 +760,7 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
 function composerAdapters() {
   const browser = typeof window !== "undefined";
   return {
-    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new WorkspaceDocumentAttachmentAdapter()]),
+    attachments: new CompositeAttachmentAdapter([new PhotoAttachmentAdapter(), new WorkspaceDocumentAttachmentAdapter()]),
     ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
     ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
   };

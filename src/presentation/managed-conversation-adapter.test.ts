@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { colleagueReads } from "../application/conversation-contract";
+import { colleagueReads, planPrefix, planReply } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import { keepSending, postNativeToolResult } from "./managed-conversation-adapter";
 import {
@@ -31,6 +31,25 @@ it("connects native tool activity received on the stream to Assistant UI parts",
   expect(toAssistantMessages({ ...history, items: [{ ...item, messages: [completed] }] })).toMatchObject([{
     content: [{ type: "tool-call", messages: [{ role: "assistant", content: [{ type: "text", text: "Stock **verified**." }] }] }],
   }]);
+});
+
+it("reads every live event once however the network cuts the stream, and passes over what is not an event", async () => {
+  const events = ["Stock — 4 l", "Café ☕ is open", "Done"].map((text, index) =>
+    ({ type: "agent.session.turn.output_text.delta", item_id: "m1", turn_id: "t1", content_index: index, text }));
+  const block = (event: object, end: string) => ["event: message", "id: 7", "data: " + JSON.stringify(event), "", ""].join(end);
+  // A byte order mark, a keep-alive comment, each kind of line ending, a line that is no field, and an event the connection never finished.
+  const bytes = new TextEncoder().encode("\uFEFF" + block(events[0], "\n") + ": keep-alive\n\n" + block(events[1], "\r\n") +
+    "nonsense\n" + block(events[2], "\r") + "data: {\"type\":\"cut");
+  for (const size of [1, 2, 3, 7, 64, bytes.length]) {
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({ start(controller) {
+      controller.enqueue(new Uint8Array());
+      for (let at = 0; at < bytes.length; at += size) controller.enqueue(bytes.slice(at, at + size));
+      controller.close();
+    } });
+    const read: unknown[] = [];
+    for await (const event of readConversationEvents(new Response(body))) read.push(event);
+    expect(read, "chunks of " + size).toEqual(events);
+  }
 });
 
 it("projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery", async () => {
@@ -219,31 +238,28 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
   expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
 });
 
-it("projects an open routine request once as an Add or Dismiss decision, and closes it with its result", () => {
-  const schedule = { type: "periodic", name: "Review", expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review the week." };
-  const item: ConversationItem = { id:"routine-item",type:"function_call",name:"request_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{schedule} };
-  const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
-  expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”",allowFreeform:true}}
+it("projects an open request once as a decision about its exact content, and closes it with its result", () => {
+  const details = { to: ["a@example.test"], subject: "Menu", body: "Hi" }, args = { request: { action: "send_email", details }, services: ["gmail"] };
+  const item: ConversationItem = { id:"email-item",type:"function_call",name:"request_action",call_id:"call",turn_id:"turn",status:"completed",arguments:args };
+  const parts = (given: object) => toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,...given} as ConversationItem]}).flatMap(row=>Array.isArray(row.content)?row.content:[]);
+  expect(parts({})).toMatchObject([
+    {type:"tool-call",toolCallId:"call",toolName:"request_action",args,approval:{id:expect.stringMatching(/^action:turn:call:/),prompt:"Can I send this email? Menu",allowFreeform:true}}
   ]);
-  const decided = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"created"}} as ConversationItem]});
+  const decision = (given: object) => JSON.stringify(parts(given)).match(/action:turn:call:[^"]+/)?.[0];
+  expect(decision({arguments:{...args,request:{...args.request,details:{...details,body:"Different message"}}}})).not.toEqual(decision({}));
   // The same part shows what came of it, so the card stays where it was answered.
-  expect(decided.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([{type:"tool-call",toolCallId:"call",result:{status:"created"}}]);
-  expect(JSON.stringify(decided)).not.toContain("routine:turn:call");
+  expect(parts({output:{status:"done"}})).toMatchObject([{type:"tool-call",toolCallId:"call",result:{status:"done"}}]);
+  expect(decision({output:{status:"done"}})).toBeUndefined();
 });
 
-it("projects an open email request once as a Send or Discard decision, and closes it with its result", () => {
-  const email = { to: ["a@example.test"], subject: "Menu", body: "Hi" };
-  const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
-  const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
-  expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"call",toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”",allowFreeform:true}}
-  ]);
-  const edited = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,arguments:{...email,body:"Different message"}} as ConversationItem]});
-  const decision = (messages: unknown) => JSON.stringify(messages).match(/email:turn:call:[^"]+/)?.[0];
-  expect(decision(edited)).not.toEqual(decision(rows));
-  const sent = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"sent"}} as ConversationItem]});
-  expect(JSON.stringify(sent)).not.toContain("email:turn:call");
+it("keeps a request saved before there was one form open under the approval it had", () => {
+  const schedule = { type: "periodic", name: "Review", expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review the week." };
+  const content = { type: "image", imageId: "11111111-1111-4111-8111-111111111111", caption: "Hi" };
+  const open = (name: string, args: Record<string, unknown>) => toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[
+    { id:"item",type:"function_call",name,call_id:"call",turn_id:"turn",status:"completed",arguments:args } as ConversationItem]}).flatMap(row=>Array.isArray(row.content)?row.content:[]);
+  expect(open("request_routine", { schedule })).toMatchObject([{toolName:"request_routine",approval:{id:"routine:turn:call"}}]);
+  expect(open("send_email", { to:["a@example.test"], subject:"Menu", body:"Hi" })).toMatchObject([{toolName:"send_email",approval:{id:"email:turn:call:b8267f01-c764-5296-a308-ad113a6580dd"}}]);
+  expect(open("request_instagram", { accountId:"301", content })).toMatchObject([{toolName:"request_instagram",approval:{id:expect.stringMatching(/^publication:turn:call:/)}}]);
 });
 
 it("round-trips composer quotes, images and text files through native input", () => {
@@ -267,6 +283,23 @@ it("round-trips composer quotes, images and text files through native input", ()
     attachments: [{ type: "image", content: [{ image: "data:image/png;base64,AA" }] }, { type: "document", name: "stock & counts.csv" }],
     metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday." } } },
   });
+});
+
+it("shows the owner their own words about a plan, not what the app wrote around them for the employee", () => {
+  const plan = "Sundays are slow.\nOffer half-price samosas on Sunday.", decision = { id: "p1", revision: 2 };
+  const shown = (text: string) => {
+    const [message] = toAssistantMessages({ ...initial, kind: "work", items: [{ id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text }] }] });
+    return [(message.content as { type: string; text: string }[]).map(({ type, text: words }) => ({ type, text: words })), message.metadata?.custom?.quote];
+  };
+  // The shapes saved conversations already hold.
+  expect(shown(planReply + plan + "\n" + JSON.stringify({ decision, ownerWords: "try Tuesday\nnot \"Sunday\"" })))
+    .toEqual([[{ type: "text", text: "try Tuesday\nnot \"Sunday\"" }], { text: plan, messageId: "" }]);
+  const approved = (more: object) => planPrefix + plan + "\n" + JSON.stringify({ decision, measure: { metric: "samosas" }, ...more, appDoes: [] });
+  expect(shown(approved({ ownerNote: "Small ones only" }))).toEqual([[{ type: "text", text: "Small ones only" }], { text: plan, messageId: "" }]);
+  expect(shown(approved({}))).toEqual([[{ type: "text", text: "Approved" }], { text: plan, messageId: "" }]);
+  // Anything else stays as it was written, whatever it starts with.
+  for (const text of ["try Tuesday", planReply + "Can it be smaller?", planPrefix + plan, planReply + plan + "\n{}", 'Why does it say {"decision":1}?'])
+    expect(shown(text)).toEqual([[{ type: "text", text }], undefined]);
 });
 
 it("reads standard SSE frames across chunk boundaries", async () => {
@@ -632,6 +665,25 @@ it("restores native Interactables history from a saved Managed Sessions input wi
  ]);
  // A single ordinary owner message is never treated as a metadata block.
  expect(toAssistantMessages({...initial,items:[{...user,content:[content[1]]}]} )[0]).toMatchObject({content:[{type:"text",text:content[1].type==="input_text"?content[1].text:""}]});
+});
+
+it("names under an answer what its own turn read, and nothing under one that read nothing", () => {
+  const say = (turn_id: string, role: "user" | "assistant", text: string): ConversationItem => ({ id: turn_id + role, type: "message", turn_id, role, status: "completed",
+    phase: role === "user" ? null : "final_answer", content: [role === "user" ? { type: "input_text", text } : { type: "output_text", text }] });
+  const read = (turn_id: string, id: string, source?: string): ConversationItem => ({ id, type: "mcp_call", turn_id, server_label: "aicafe", name: "a_read", status: "completed", failed: !source, ...(source ? { source } : {}) });
+  const sources = (history: Partial<ConversationHistory>) => toAssistantMessages({ ...initial, ...history }).filter(message => message.role === "assistant").map(message => message.metadata.custom.sources);
+  const items = [say("t1", "user", "How did we do?"), read("t1", "r1", "toast"), read("t1", "r2", "toast"), read("t1", "r3", "google_gmail"), read("t1", "r4"), say("t1", "assistant", "Well."),
+    say("t2", "user", "Why?"), say("t2", "assistant", "It was sunny.")];
+  expect(sources({ items })).toEqual([["toast", "google_gmail"], undefined]);
+  // Not while it is still being written, when it was stopped, or under a step that answers nothing.
+  expect(sources({ items: items.slice(0, 6), status: "in_progress", activeTurnId: "t1", latestTurn: { id: "t1", status: "in_progress" } })).toEqual([undefined]);
+  expect(sources({ items: items.slice(0, 6), latestTurn: { id: "t1", status: "cancelled" } })).toEqual([undefined]);
+  expect(sources({ items: items.slice(0, 5) })).toEqual([undefined]);
+  // A card or a question answers too, and what a helper read belongs to the turn that asked it.
+  const card: ConversationItem = { id: "card", type: "mcp_call", turn_id: "t1", server_label: "aicafe", name: "render_spec", status: "completed", arguments: { title: "Sales", spec: {} }, output: { ok: true } };
+  expect(sources({ items: [...items.slice(0, 2), card] })).toEqual([["toast"]]);
+  const task: ConversationItem = { id: "delegate", type: "send_subagent_input_call", turn_id: "t1", status: "completed", sender_agent_id: "parent", recipient_agent_id: "helper" };
+  expect(sources({ items: [items[0], task, read("child", "r5", "square"), items[5]], subagentTurns: { child: "helper" } })).toEqual([["square"]]);
 });
 
 it("native MCP Apps metadata originates in the trusted catalog and is bound to the saved call",()=>{

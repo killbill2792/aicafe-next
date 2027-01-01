@@ -9,7 +9,7 @@
       "paths": [
         "public/meeting-mic.js"
       ],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer. Work groups review results by café day with original evidence on demand.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer. Work groups review results by café day with original evidence on demand. A computer request that names a sign-in page takes the login on its card in the chat, on Home and in Work, and stays until it is settled. Connections lists the saved website logins.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
       "roots": [
         "src/presentation/"
@@ -49,7 +49,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending. The existing knowledge tool enforces separate relatedTo, search and reference queries with authorized paging.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending. The existing knowledge tool enforces separate relatedTo, search and reference queries with authorized paging. A website login is typed by the worker on the owner's clean screen; owner-app.spec.cjs runs those steps in a real browser against look-alike addresses, redirects, frames and pages that send it elsewhere.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -60,7 +60,7 @@
       "block": "business",
       "status": "active",
       "paths": [],
-      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions. Source handoffs survive overlapped native turns and clear only when the same signed operation succeeds or the owner supplies evidence. Business record tests cover effective citations, competing claims, scoped endpoints, concept labels, cross-role exclusion, immutable calculation provenance, a changed input and a decision review.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions. Source handoffs survive overlapped native turns and clear only when the same signed operation succeeds or the owner supplies evidence. Business record tests cover effective citations, competing claims, scoped endpoints, concept labels, cross-role exclusion, immutable calculation provenance, a changed input and a decision review. Saved website logins are locked for their owner, café and website, used once for a request and read by nobody else, on disposable PostgreSQL.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"
@@ -76,15 +76,18 @@
     "src/business/business-records.ts",
     "src/application/conversation-contract.ts",
     "src/application/workspace-contract.ts",
+    "src/application/owner-actions.ts",
     "src/presentation/workspace.tsx",
     "src/application/generative-ui.ts",
     "src/integration/google-workspace.ts",
-    "src/integration/composio-instagram.ts",
+    "src/integration/composio.ts",
+    "src/integration/social.ts",
     "src/integration/square-mcp.ts",
     "src/integration/square-sandbox-bridge.ts",
     "src/integration/pos/security/tokenCrypto.ts",
     "src/integration/vercel-desktop.ts",
-    "src/integration/desktop-viewer.ts"
+    "src/integration/desktop-viewer.ts",
+    "src/application/cafe-clock.ts"
   ],
   "connections": [
     {
@@ -219,13 +222,43 @@
     },
     {
       "from": "application",
-      "to": "src/integration/composio-instagram.ts",
-      "reason": "Use Composio managed OAuth link and native callback verifier for owner Instagram access, no Meta application.",
+      "to": "src/integration/composio.ts",
+      "reason": "Use Composio managed OAuth link and native callback verifier for the owner's Instagram and Facebook access, no Meta application.",
       "inputs": "Server-derived workspace/owner authorization identity, native opaque connection reference, verifier session URI",
       "outputs": "Hosted consent link and confirmed account status only",
       "identity": "Existing owner auth and authorization version, Composio private account ownership, native verifier and existing receipt",
       "errors": "Fixed provider diagnostic stage; never expose raw payload, keys or tokens",
       "replacementImpact": "Provider OAuth and tokens remain with Composio; existing owner surface and receipt lifecycle remain authoritative."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/social.ts",
+      "reason": "One entry for each social service: its Composio toolkit and the reads employees may use.",
+      "inputs": "The service's name from the list of services.",
+      "outputs": "The service's toolkit: its account, comment, reply and publish steps.",
+      "identity": "None; static definitions. Each call runs in the owner's own Composio session.",
+      "errors": "Fixed provider diagnostic stages; never raw payloads.",
+      "replacementImpact": "A new social service adds its toolkit here and its entry in the application's list."
+    },
+    {
+      "from": "integration",
+      "to": "src/application/owner-actions.ts",
+      "reason": "A toolkit exists for each social service in the application's one list, checked by its type.",
+      "inputs": "The type of the list's social services.",
+      "outputs": "No runtime value.",
+      "identity": "None; type only.",
+      "errors": "A service without a toolkit does not compile.",
+      "replacementImpact": "The list stays with the application."
+    },
+    {
+      "from": "presentation",
+      "to": "src/application/owner-actions.ts",
+      "reason": "The one card draws a saved request with the same reading, words and checks the server uses.",
+      "inputs": "The saved call of request_action, or one saved in an earlier form.",
+      "outputs": "What to show, why a yes cannot be given yet, and the shape of the owner's answer.",
+      "identity": "None in the module. The server checks the owner, the account and the content again before anything is done.",
+      "errors": "An action the module does not know is shown whole and cannot be approved.",
+      "replacementImpact": "A new action adds its entry; the card does not change."
     },
     {
       "from": "application",
@@ -249,20 +282,20 @@
     },
     {
       "to": "src/integration/pos/security/tokenCrypto.ts",
-      "reason": "Encrypt the owner's Gmail send grant at rest with the existing credential cipher",
-      "inputs": "Google refresh token granted gmail.send",
-      "outputs": "AES-256-GCM ciphertext and its plaintext only when the owner presses Send",
+      "reason": "Encrypt the owner's Gmail send grant and saved website logins at rest with the existing credential cipher",
+      "inputs": "Google refresh token granted gmail.send; a website login with its café, owner and website",
+      "outputs": "AES-256-GCM ciphertext and its plaintext only when the owner presses Send, or when the café computer signs in to that website",
       "identity": "Server-only TOKEN_ENCRYPTION_KEY",
       "errors": "Missing key or invalid ciphertext errors",
-      "replacementImpact": "Re-encrypt stored send grants with the replacement cipher",
+      "replacementImpact": "Re-encrypt stored send grants and website logins with the replacement cipher",
       "from": "application"
     },
     {
       "to": "src/integration/vercel-desktop.ts",
       "from": "application",
       "reason": "Connect the authorized conversation to a shared Chromium session and a native blocking handoff.",
-      "inputs": "Server-confirmed business, owner, employee and native session identity; reviewed read-only origins, exact private login endpoints and pinned VM image; current authorization callback",
-      "outputs": "Browser actions and screenshots, owner-only private control and native action status",
+      "inputs": "Server-confirmed business, owner, employee and native session identity; reviewed read-only origins, exact private login endpoints and pinned VM image; current authorization callback; for a sign-in, the owner's login and the one website it belongs to",
+      "outputs": "Browser actions and screenshots, owner-only private control, how a sign-in went and native action status",
       "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
       "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",
       "replacementImpact": "Integration owns the café computer: the browser, and since PR 163 the employee's commands and workspace files (shell tool, tools account). OpenAI hosted environments, hosted tasks and hosted computer approvals are retired."
@@ -276,6 +309,26 @@
       "identity": "No identity; the relay accepts only a Screen Relay grant minted for the authorized owner",
       "errors": "Throws if the packaged viewer changed shape, so the route fails instead of serving a modified viewer",
       "replacementImpact": "Replace with the relay's own viewer page if Screen Relay allows framing"
+    },
+    {
+      "to": "src/application/cafe-clock.ts",
+      "reason": "Show every date and time on the café's clock, whatever device it is read on",
+      "inputs": "A saved moment or calendar day, the café's IANA time zone and how to word it",
+      "outputs": "The café's date, time or day in words, or the same exact moment written on the café's clock",
+      "identity": "None; pure arithmetic on the café's own time zone",
+      "errors": "A missing or unknown time zone falls back to America/Los_Angeles",
+      "replacementImpact": "Replace the one clock; screens keep no date rules of their own",
+      "from": "presentation"
+    },
+    {
+      "to": "src/application/cafe-clock.ts",
+      "reason": "Give employees the times in tool results on the café's clock, and find Toast's business day",
+      "inputs": "A saved moment or calendar day, the café's IANA time zone and how to word it",
+      "outputs": "The café's date, time or day in words, or the same exact moment written on the café's clock",
+      "identity": "None; pure arithmetic on the café's own time zone",
+      "errors": "A missing or unknown time zone falls back to America/Los_Angeles",
+      "replacementImpact": "Replace the one clock; stored values and what Toast sent do not change",
+      "from": "integration"
     }
   ],
   "outcomes": [

@@ -195,6 +195,44 @@ it("continues one native session with only new messages and never resends transc
   ]);
 });
 
+it("sends the café's time with everything an employee is told, and nobody else ever meets it", async () => {
+  const bodies: Record<string, any>[] = [], now = "Sunday, Dec 27, 2026, 7:28 PM (Pacific Time)", stamp = { type: "input_text", text: `<cafe_time>${now}</cafe_time>` };
+  let saved: unknown[] = [];
+  const api = new OpenAI({ apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+    const { pathname } = new URL(String(request));
+    if (init?.body) bodies.push(JSON.parse(String(init.body)));
+    if (init?.method === "POST") return pathname.endsWith("/events") ? new Response(null, { status: 202 }) : Response.json({ id: "chat" });
+    if (pathname.endsWith("/events")) return new Response(saved.map(item => "data: " + JSON.stringify({ type: "agent.session.turn.item.done", item }) + "\n\n").join(""),
+      { headers: { "Content-Type": "text/event-stream" } });
+    if (pathname.endsWith("/items")) return Response.json({ object: "list", data: saved, has_more: false });
+    return Response.json({ id: "chat", status: "idle", environment: { type: "none" }, agent: { model: "m", tools: [] } });
+  } });
+  const agents = new ManagedAgents(api, "m", "https://cafe.test/api/employee-mcp"), photo = { type: "input_image" as const, image_url: "https://cafe.test/a.jpg" };
+  const words = { type: "input_text" as const, text: "What did we sell today?" };
+  // The first message, one with words alone too, and where web search looks from.
+  await agents.createSession({ agentId: "a", tools: [{ type: "web_search" }], metadata: {}, input: words.text, clock: { now, zone: "America/Los_Angeles" } });
+  expect(bodies[0]).toMatchObject({ input: [{ role: "user", content: [words, stamp] }], agent: { tools: [{ type: "web_search", location: { timezone: "America/Los_Angeles" } }] } });
+  // The same message sent again is the same to the letter, so OpenAI takes it once.
+  await agents.steer("chat", [words, photo], "key", undefined, undefined, now);
+  await agents.steer("chat", [words, photo], "key", undefined, undefined, now);
+  expect(bodies[1].events[0].input[0].content).toEqual([words, photo, stamp]);
+  expect(bodies[2]).toEqual(bodies[1]);
+  await agents.submitToolResult("chat", { callId: "c", turnId: "t", output: '{"answers":{"q":{"text":"Yes"}}}' }, "answer", undefined, now);
+  expect(JSON.parse(bodies[3].events[0].output)).toEqual({ answers: { q: { text: "Yes" } }, cafeTime: now });
+
+  // Every way saved items are read gives back what was said, and an owner's own words are never taken for the time.
+  const user = (...content: object[]) => ({ type: "message", id: "u", role: "user", turn_id: "t", content });
+  const answer = (output: unknown) => ({ type: "function_call_output", id: "o", call_id: "c", turn_id: "t", output });
+  const typed = user(words, { type: "input_text", text: "At <cafe_time>noon</cafe_time> please" }), alone = user(stamp);
+  saved = [user(words, photo, stamp), typed, alone, answer(bodies[3].events[0].output), answer([{ type: "input_text", text: bodies[3].events[0].output }])];
+  const read = [user(words, photo), typed, alone, answer('{"answers":{"q":{"text":"Yes"}}}'), answer([{ type: "input_text", text: '{"answers":{"q":{"text":"Yes"}}}' }])];
+  const all = async (list: AsyncIterable<unknown>) => { const found = []; for await (const item of list) found.push(item); return found; };
+  expect(await all(agents.items("chat"))).toEqual(read);
+  expect((await agents.items("chat")).data).toEqual(read);
+  expect(await all(agents.turnItems("chat", "t"))).toEqual(read);
+  expect((await all(await agents.subscribe("chat", new AbortController().signal))).map(event => (event as { item: unknown }).item)).toEqual(read);
+});
+
 it("never attaches the business credential to a changed MCP origin", async () => {
   const client = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -743,4 +781,31 @@ it("keeps every text it asks the meaning of within the model's token limit, so o
   expect(Buffer.byteLength(input[1])).toBeLessThanOrEqual(8192);
   expect(input[1].length).toBeGreaterThan(2000);
   expect(long.startsWith(input[1])).toBe(true);
+});
+
+it("compares two questions by what the owner has to do, and checks and printed pieces as before", async () => {
+  type Sent = { instructions: string; input: string; text: { format: { schema: { properties: Record<string, { properties: Record<string, { description?: string }> }> } } } };
+  const sent: Sent[] = [];
+  let reads: { differs: string; another: boolean; same: boolean }[] = [];
+  const client = new OpenAI({ apiKey: "synthetic", baseURL: "https://fixture.test/v1", fetch: async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body)) as Sent);
+    const text = JSON.stringify(Object.fromEntries(reads.map((read, i) => [String(i + 1), read])));
+    return Response.json({ id: "r", object: "response", status: "completed", model: "fixture", output: [{ type: "message", id: "m", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] }] });
+  } });
+  const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
+  // One thing to do for two reasons is one question. Another product is another thing to do, and so is anything unsure.
+  const reconnect = "Reconnect the till for the sandwich readout: Can you reconnect the till?\nWhy: The readout is blocked.\nChoices: I'll reconnect it; Try again later";
+  reads = [{ differs: "nothing", another: false, same: true }, { differs: "the product", another: true, same: true }, { differs: "", another: false, same: false }];
+  expect((await agents.repeats("question", "Till access: Can you connect the till so Operations can run the stock checks?", [reconnect, "Order oat milk?", "When is rent due?"])).at).toEqual([0]);
+  reads = [{ differs: "nothing", another: false, same: true }];
+  for (const kind of ["check", "piece"] as const) expect((await agents.repeats(kind, "New", ["Kept"])).at).toEqual([0]);
+  const [question, check, piece] = sent.map(({ instructions, text }) => ({ instructions, ...Object.fromEntries(Object.entries(text.format.schema.properties["1"].properties).map(([name, { description }]) => [name, description])) }));
+  // The questions are sent whole; what counts is said once, in the instruction and in each answer the model gives.
+  expect(JSON.parse(sent[0].input).existing[0]).toEqual({ id: "1", text: reconnect });
+  expect(question).toMatchObject({ instructions: expect.stringMatching(/has to do or decide[^]*on that alone[^]*Why they ask[^]*not part of it/), differs: expect.stringContaining("have to do or decide differently"),
+    another: expect.stringMatching(/another action[^]*another product[^]*not just another reason/), same: expect.stringContaining("doing or deciding one thing once") });
+  const particular = { differs: "What the two name differently, in a few words, or nothing",
+    another: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" };
+  expect(check).toEqual({ ...particular, instructions: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.", same: "Whether doing both would do the same work twice" });
+  expect(piece).toEqual({ ...particular, instructions: "Compare each printed piece the café has with the new piece someone in its team wants to make.", same: "Whether the café can use the one it has as it is instead of the new one" });
 });
