@@ -1388,7 +1388,17 @@ it("sends even when OpenAI cannot be listened to, and says the line was interrup
     expect(response.status).toBe(202);
     expect(frames(await response.text()).map(event => event.type)).toEqual(["aicafe.stream.subscribed", "aicafe.stream.interrupted"]);
     expect(chat.order).toEqual(["sent"]);
-  } finally { warn.mockRestore(); }
+    // One that never opens holds it for three seconds at most.
+    vi.useFakeTimers();
+    const slow = restingChat();
+    slow.workforce.agents.subscribe = () => new Promise<never>(() => {});
+    const pending = slow.post({ key: "second", content: [{ type: "input_text", text: "Order cups" }] });
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(slow.order).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect([(await pending).status, slow.order]).toEqual([202, ["sent"]]);
+    await (await pending).body!.cancel();
+  } finally { vi.useRealTimers(); warn.mockRestore(); }
 });
 
 it("rests at once when a message sent again was already answered", async () => {

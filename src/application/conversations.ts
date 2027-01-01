@@ -775,14 +775,15 @@ const accessRefreshMs = 30_000;
 // Vercel's default invocation limit is 300 seconds. End the view stream
 // gracefully and let the existing client reconnect to durable native items.
 const streamLifetimeMs = 120_000;
+const listenerWaitMs = 3_000;
 
 /** OpenAI sends each piece of an answer once, to whoever is listening at that moment, and never again. So a request that gives
  * an employee something to do opens the listener first, sends, and then carries the answer back itself. */
 export function listen(workforce: Workforce, id: string) {
   const controller = new AbortController();
   const events = (async () => workforce.agents.subscribe(id, controller.signal))();
-  // A listener that cannot be opened never holds back what the owner sends: the chat then picks the answer up by itself.
-  const ready = events.then(() => undefined, () => undefined);
+  // A listener that cannot be opened, or is slow to, never holds back what the owner sends: the chat then picks the answer up.
+  const ready = Promise.race([events.then(() => undefined, () => undefined), new Promise<undefined>(resolve => setTimeout(resolve, listenerWaitMs))]);
   return { events, ready, close: () => controller.abort() };
 }
 

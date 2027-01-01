@@ -11,13 +11,13 @@ This section supersedes every later passage in which a sender waits for a prepar
 **The contract now.**
 
 * A request that gives the employee something to do can carry the answer. With `X-AICafe-Stream: sending` the server opens OpenAI's event stream, sends the input, and returns the same stream the events route returns, on that response. This holds for a message, a retry, an answer to a question, an approval and a new chat. A new chat has nothing to listen to until OpenAI has created it, so its line opens right after that, within the seconds before the work starts. Its first event is `aicafe.stream.subscribed`, with what the plain request would have answered in `result`. Without the header the answer is a plain receipt, as before.
-* The listener opens beside the other checks. The owner's permission is read last, after the listener is ready and right before the input leaves. A listener that cannot be opened never holds the message back.
+* The listener opens beside the other checks. The owner's permission is read last, after the listener is ready and right before the input leaves. A listener that cannot be opened never holds the message back, and a slow one for three seconds at most.
 * The line rests only when a turn has taken up what was sent: its own message or answer appears on a turn that ran on this line. An idle session alone proves nothing. The 120-second lifetime, the renewal and the access check every 30 seconds are unchanged, so no line stays open on a quiet chat.
 * The GET line remains for opening a chat, a lost connection, the renewal of long work and work that started elsewhere.
 * While a message is on its way or its answer arrives, a "changed" signal is remembered and settled by the saved chat that ends the answer. It no longer closes the line. At rest it reads the chat as before, also for other devices and Home.
 * A message sent while the employee works uses the line that is already receiving.
 * A lost reply opens one line that waits for the work. Nothing is sent again unless the owner retries, with the same key.
-* The write route still cannot be cancelled by a closed page (see Request termination below). A closed phone leaves the turn running.
+* The write route still cannot be cancelled by a closed page (see Request termination below). A closed phone leaves the turn running, and the line it left ends with the answer or after two minutes.
 
 OpenAI's own `sessions.stream()` helper does this for one caller, but refuses a session that is not idle. An owner may write while the employee works or right after a colleague's message, so the server uses the two calls the helper is made of. The events API returns no turn ID for an accepted input, which is why the line looks for the input itself.
 

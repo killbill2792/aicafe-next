@@ -2907,6 +2907,30 @@ test("one message is one connection, whatever the app is told while it is sent a
   await expect(page.locator(savedMessage, { hasText: pieces(label) })).toHaveCount(1);
 });
 
+test("a change heard while a message is on its way opens nothing beside it", async ({ page, request }, testInfo) => {
+  const told = changesTold(page), label = "slow " + testInfo.project.name;
+  await signIn(page);
+  await openAtRest(page, request, testInfo);
+  // The app has the message and says so to every open page. On a slow phone that word can arrive before the message's own reply.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) => {
+      const response = await original(url, init);
+      if (init?.method === "POST" && /\/managed-conversations\/[^/]+$/.test(String(url))) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        window.replied = Date.now();
+      }
+      return response;
+    };
+  });
+  const start = Date.now();
+  await sendMessage(page, "UI one connection " + label);
+  const wire = await wireWhenAnswered(page, label), replied = await page.evaluate(() => window.replied);
+  expect(told.filter(at => at >= start && at < replied).length, "changed signals before the reply").toBeGreaterThanOrEqual(1);
+  expect.soft(wire.opened.map(line => line.does)).toEqual(["send"]);
+  expect.soft(Object.values(wire.pieces)).toEqual([pieces(label)]);
+});
+
 test("a message sent while the employee works joins on the connection that is already receiving", async ({ page, request }, testInfo) => {
   const first = "busy " + testInfo.project.name, second = "joined " + testInfo.project.name;
   await signIn(page);
