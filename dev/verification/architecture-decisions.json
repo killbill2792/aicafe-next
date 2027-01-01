@@ -43017,7 +43017,7 @@
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312",
-          "after": "f1042b6b8e1a8b2e0e49ccead6ee9ad17bb3f945e14607ce98f04beda1c01a79",
+          "after": "8b1a6f6be039850900ed7fc1377e0fe51d2f4dccea215998375afe6e616c3b75",
           "locations": [
             "docs/chat-delivery-147.md"
           ]
@@ -43089,7 +43089,7 @@
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312",
-          "after": "f1042b6b8e1a8b2e0e49ccead6ee9ad17bb3f945e14607ce98f04beda1c01a79",
+          "after": "8b1a6f6be039850900ed7fc1377e0fe51d2f4dccea215998375afe6e616c3b75",
           "locations": [
             "docs/chat-delivery-147.md"
           ]
@@ -43121,7 +43121,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "a85a4adfb4254ce8ce7b26728f7372981a3070267f2ddf3a59bf3050137a1f23",
-          "after": "72ad0204bf748451435c45fce469b2204d4a7f2e1a9dca19a92d94b759e1d93e",
+          "after": "b9b2bac3a679a5f921bfeab122f774887db128aa93a9af1ecc4fa326a8e1a105",
           "locations": [
             "src/application/conversations.test.ts"
           ]
@@ -43129,7 +43129,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "d0eb2ef2c0c415820498aef13adde29270c377c0746ad5a4a8f3f125ce6637ec",
-          "after": "1e3931fc779f50528392e277fce1ce0e5b6090b56ac68786d101ce32a96629b9",
+          "after": "e2611c9654630a1af1ad4154c9256101efe978ab67528ad27acba55138bf4cb5",
           "locations": [
             "src/application/conversations.ts"
           ]
@@ -43137,7 +43137,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "b5edb88cfa47d697933615ceeb429e63fc27b38810cca36fd8661385828da789",
-          "after": "c8c5a665bfd2d35e96fd451b951fa2f595581c20dd228e5a28fdeaa397adb5a8",
+          "after": "ceb048824f523108195293217d44ee4e79d81f707219d288b81ca9f63f145bc6",
           "locations": [
             "src/application/workforce-http.ts"
           ]
@@ -43145,7 +43145,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "89c28af942639d9de7b9093d33fa3610e576be3400356267d54d39ee5a7a4b89",
-          "after": "e63f7bf33802d4dbb3c2fbc4a2c9def9548c476b7ed156baacf4afafbe118357",
+          "after": "10d63e1430a7b95db5bbabfa9a02f191176fe31baa1bb1ca3830ed1aa77800e5",
           "locations": [
             "src/application/workforce.ts"
           ]

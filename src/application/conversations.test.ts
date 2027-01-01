@@ -1308,7 +1308,7 @@ it("never treats an employee hint as authority to send to a different session", 
 /** One saved chat whose employee starts only when the test says so, as OpenAI does about three seconds after it accepts something. */
 function restingChat() {
   const owner = { businessId: "b", userId: "u" }, employee = { id: "f39c6e40-4444-4abc-aabb-fb69d2c99999", state: "active" };
-  const session = { id: "chat", status: "idle", environment: { type: "none" } }, items: object[] = [], order: string[] = [];
+  const session = { id: "chat", status: "idle", environment: { type: "none" } }, items: object[] = [], turns: object[] = [], order: string[] = [];
   const queue: object[] = [];
   let wake: () => void = () => {}, signal: AbortSignal | undefined;
   const workforce = {
@@ -1319,9 +1319,9 @@ function restingChat() {
       const value = await read(); emit(value); return value;
     },
     employee: async () => employee,
-    submitConversation: vi.fn(async (...args: unknown[]) => { await args[7]; order.push("sent"); }),
+    submitConversation: vi.fn(async (...args: unknown[]) => { await args[7]; order.push("sent"); return 100_500; }),
     agents: {
-      session: async () => session, async *items() { yield* items; }, async *turns() {},
+      session: async () => session, async *items() { yield* items; }, async *turns() { yield* turns; },
       subscribe: async (_id: string, given: AbortSignal) => {
         signal = given;
         await Promise.resolve();
@@ -1340,7 +1340,7 @@ function restingChat() {
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
   const post = (body: object, headers: Record<string, string> = { "X-AICafe-Stream": "sending" }) => managedConversationRequest(
     new Request("https://example.test/chat", { method: "POST", headers: { "X-AICafe-Employee-Id": employee.id, ...headers }, body: JSON.stringify(body) }), ["chat"]);
-  return { session, items, order, workforce, post, hear: (...events: object[]) => { queue.push(...events); wake(); }, closed: () => signal?.aborted };
+  return { session, items, turns, order, workforce, post, hear: (...events: object[]) => { queue.push(...events); wake(); }, closed: () => signal?.aborted };
 }
 const frames = (text: string) => text.trim().split("\n\n").map(frame => JSON.parse(frame.slice(6)));
 
@@ -1416,8 +1416,34 @@ it("rests at once when a message sent again was already answered", async () => {
   const chat = restingChat();
   const content = [{ type: "input_text", text: "Order oat milk" }];
   chat.items.push({ id: "sent", turn_id: "done", type: "message", role: "user", status: "completed", content });
+  // It joined work that had begun before it, and a helper of that work ended earlier still.
+  chat.turns.push({ id: "helper", subagent_id: "helper", status: "completed", created_at: 99, completed_at: 100 }, { id: "done", status: "completed", created_at: 98, completed_at: 103 });
   const response = await chat.post({ key: "receipt", content }, { "X-AICafe-Stream": "sending", "X-AICafe-Retry": "1" });
   expect(frames(await response.text()).map(event => event.type)).toEqual(["aicafe.stream.subscribed", "aicafe.session.snapshot", "aicafe.stream.idle"]);
+});
+
+it("keeps listening for a message sent again that only an earlier message with the same words could answer for", async () => {
+  const chat = restingChat();
+  const content = [{ type: "input_text", text: "Order oat milk" }];
+  const message = { type: "message", role: "user", status: "completed", content };
+  chat.items.push({ ...message, id: "earlier", turn_id: "before" });
+  chat.turns.push({ id: "before", status: "completed", created_at: 40, completed_at: 60 });
+  const response = await chat.post({ key: "receipt", content }, { "X-AICafe-Stream": "sending", "X-AICafe-Retry": "1" });
+  const reader = response.body!.getReader(), decoder = new TextDecoder();
+  let read = "";
+  const until = async (text: string, times = 1) => { while (read.split(text).length <= times) read += decoder.decode((await reader.read()).value); };
+  await until("aicafe.session.snapshot");
+  chat.hear({ type: "agent.session.idle", session: chat.session });
+  await until("aicafe.session.snapshot", 2);
+  expect(read).not.toContain("aicafe.stream.idle");
+  const sent = { ...message, id: "sent", turn_id: "now" };
+  chat.items.push(sent);
+  chat.hear({ type: "agent.session.turn.in_progress", turn_id: "now", turn: { id: "now", status: "in_progress" } },
+    { type: "agent.session.turn.item.added", item: sent },
+    { type: "agent.session.turn.output_text.delta", turn_id: "now", item_id: "reply", content_index: 0, delta: "Ordered." },
+    { type: "agent.session.idle", session: chat.session });
+  await until("aicafe.stream.idle");
+  expect(read.indexOf("Ordered.")).toBeGreaterThan(0);
 });
 
 it("preserves a live owner echo when the same input already landed in the sending snapshot", async () => {

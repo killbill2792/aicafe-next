@@ -795,8 +795,9 @@ type Sent = {
   status?: number;
   /** The turn an item shows to have taken it, where something in the chat shows that. */
   taken?: (item: Taken) => string | undefined;
-  /** It may have been taken up before this request: a new chat, or a message sent again under the same key. */
-  before?: boolean;
+  /** When it was first sent, if it may have been taken up before this request: a message sent again under its key, or 0 for
+   * the message a chat was created with. The same words in a turn that ended before then are an earlier message. */
+  since?: number;
 };
 type Taken = ConversationItem | Extract<ConversationEvent, { type: "agent.session.turn.item.added" }>["item"];
 export const takenMessage = (content: ConversationInput["content"]) => (item: Taken) =>
@@ -922,11 +923,19 @@ export function eventsResponse(workforce: Workforce, owner: Owner, employeeId: s
         // OpenAI starts about three seconds after it accepts an input, and the session reads idle until then. A line that
         // something was just sent on rests only once an employee's turn has taken that up.
         const ran = new Set(snapshot.activeTurnId ? [snapshot.activeTurnId] : []);
-        const tookUp = (saved: ConversationHistory, earlier = false) => saved.items.some(item => {
-          const turn = sent?.taken?.(item);
-          return !!turn && (earlier || ran.has(turn));
-        });
-        let waiting = sending && !(sent?.taken ? resting(snapshot) && tookUp(snapshot, sent.before) : ran.size);
+        const takers = (saved: ConversationHistory) => new Set(saved.items.flatMap(item => sent?.taken?.(item) ?? []));
+        const tookUp = (saved: ConversationHistory) => [...takers(saved)].some(turn => ran.has(turn));
+        const tookUpBefore = async () => {
+          const since = sent?.since, turns = since === undefined ? undefined : takers(snapshot);
+          if (!since || !turns?.size) return !!turns?.size;
+          for await (const turn of workforce.agents.turns(id, "desc", signal)) {
+            if (turn.subagent_id) continue;
+            if ((turn.completed_at ?? turn.created_at) * 1000 < since) return false;
+            if (turns.has(turn.id)) return true;
+          }
+          return false;
+        };
+        let waiting = sending && !(sent?.taken ? resting(snapshot) && await tookUpBefore() : ran.size);
         let park = activeOnly && !waiting && resting(snapshot);
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
@@ -1206,10 +1215,10 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
       const admitted = performance.now(), retry = request.headers.get("X-AICafe-Retry") === "1";
-      await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, decoded.data.documentTool, retry, listening?.ready);
+      const first = await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, decoded.data.documentTool, retry, listening?.ready);
       // Includes the post-dispatch grant check. This is not generation time.
       const timings = `admission;dur=${Math.round(admitted - started)}, submission;dur=${Math.round(performance.now() - admitted)}`;
-      const response = accepted(employeeId, { taken: takenMessage(decoded.data.content), before: retry });
+      const response = accepted(employeeId, { taken: takenMessage(decoded.data.content), ...(retry ? { since: first } : {}) });
       response.headers.set("Server-Timing", timings);
       return response;
     }

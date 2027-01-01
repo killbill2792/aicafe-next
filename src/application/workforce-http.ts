@@ -433,7 +433,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const created = { id: session.id, status: session.status };
       // As with every later message, the page can have the first answer on the request that sent the first message.
       const response = request.headers.get("X-AICafe-Stream") !== "sending" ? json(created, 201)
-        : eventsResponse(workforce, owner, id, session.id, request, start, undefined, { listening: listen(workforce, session.id), result: created, status: 201, before: true,
+        : eventsResponse(workforce, owner, id, session.id, request, start, undefined, { listening: listen(workforce, session.id), result: created, status: 201, since: 0,
           taken: takenMessage(typeof fields.input === "string" ? [{ type: "input_text", text: fields.input }] : fields.input) });
       response.headers.set("Server-Timing", timings.join(", "));
       return response;

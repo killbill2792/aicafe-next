@@ -4766,7 +4766,8 @@ export class Workforce {
     (connection) => this.verifyOwner(connection, owner));
   }
 
-  /** `listening` settles once the answer is being listened for: OpenAI sends each piece only to whoever listens at that moment. */
+  /** Returns when this message was first sent. `listening` settles once the answer is being listened for: OpenAI sends each
+   * piece only to whoever listens at that moment. */
   submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool, retry = false, listening?: Promise<void>) {
     return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const send = async () => {
@@ -4798,7 +4799,10 @@ export class Workforce {
       }
       // With Google configured, send() runs while this employee's lock is held.
       const binding = await this.restoreNativeLearning(employee, session, revalidate, !!this.externalConfigured, google);
-      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding, now);
+      if (!documentTool) {
+        await this.agents.steer(sessionId, input, key, revalidate, binding, now);
+        return first.getTime();
+      }
       // Learning restoration may have replaced the native tool list. Never
       // overwrite the new list with the earlier snapshot during document editing.
       if (this.nativeLearning) session = await this.agents.session(sessionId);
@@ -4815,7 +4819,8 @@ export class Workforce {
       await revalidate();
       await this.agents.updateDocumentTool(session, documentTool, binding.value, binding.header, binding.external);
       await revalidate();
-      return this.agents.steer(sessionId, input, key, revalidate, binding, now);
+      await this.agents.steer(sessionId, input, key, revalidate, binding, now);
+      return first.getTime();
       };
       if (!this.externalConfigured) return send();
       const settled = await this.store.lock([this.externalUse(owner), employeeId], async () => ({ result: await send() }));
